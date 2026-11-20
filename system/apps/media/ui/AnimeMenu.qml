@@ -542,7 +542,6 @@ PanelWindow {
         playerSize: root.playbackClient?.size ?? [0, 0]
         fullscreen: NiriService.fullscreenOutputs.includes(outputName)
         onActivated: root.send({action: "next_episode"})
-        onSkip: direction => root.send({action: "skip", direction: direction})
     }
     ListModel { id: shows }
     onActiveChanged: fillGridTimer.restart()
