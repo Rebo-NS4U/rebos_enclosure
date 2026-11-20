@@ -150,6 +150,7 @@ class VlcSession:  # pylint: disable=too-many-instance-attributes
         self.logpath.parent.mkdir(parents=True, exist_ok=True)
         args = ['vlc', '--ignore-config', '--no-one-instance', '--no-media-library', '--no-loop', '--no-repeat',
                 '--qt-continue=0', '--no-qt-video-autoresize',
+                '--key-jump-extrashort=Left', '--key-jump+extrashort=Right', '--extrashort-jump-size=10',
                 '--no-video-title-show', '--osd', '--no-qt-privacy-ask', '--no-metadata-network-access', '--verbose=2',
                 '--extraintf=luaintf', '--lua-intf=media_browser',
                 '--http-host=127.0.0.1', '--http-port=' + str(port),

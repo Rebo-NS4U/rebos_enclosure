@@ -20,6 +20,7 @@ PanelWindow {
     property bool seekAvailable: false
     property string seekTargetText: ""
     signal activated()
+    signal skip(string direction)
 
     screen: Quickshell.screens.find(value => value.name === outputName) ?? Quickshell.screens[0]
     anchors { top: true; bottom: true; left: true; right: true }
@@ -59,6 +60,14 @@ PanelWindow {
         id: nextCard
         visible: overlay.offered
         focus: overlay.offered
+        Keys.onLeftPressed: event => {
+            if (overlay.seekAvailable && event.modifiers === Qt.NoModifier) overlay.skip("back");
+            else event.accepted = false;
+        }
+        Keys.onRightPressed: event => {
+            if (overlay.seekAvailable && event.modifiers === Qt.NoModifier) overlay.skip("forward");
+            else event.accepted = false;
+        }
         Keys.onPressed: event => {
             if (overlay.offered && !event.isAutoRepeat
                     && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
