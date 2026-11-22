@@ -42,6 +42,7 @@ Commands:
     (none)                            Launch rebos_shell
     starwake                         Launch the cosmic cursor adventure
     update                            Update rebos_shell
+    reload                            Restart the Quickshell panel
     refresh                           Refresh local/dev profile (for developers)
     lock                              Activate lockscreen
     run <command>                     Send a shell command (e.g. wallpapers)
@@ -110,21 +111,6 @@ find_rebos_shell_pid_cached() {
 	echo "$pid"
 }
 
-restart_rebos_shell() {
-	PID=$(find_rebos_shell_pid_cached)
-	if [ -n "$PID" ]; then
-		echo "Stopping rebos_shell (PID $PID)..."
-		kill "$PID"
-		# Wait for process to exit
-		while kill -0 "$PID" 2>/dev/null; do
-			sleep 0.1
-		done
-	fi
-	echo "Starting rebos_shell..."
-	# Relaunch the script in background
-	nohup "$0" >/dev/null 2>&1 &
-}
-
 case "${1:-}" in
 starwake|mousedash)
 	pointer_library=$(bash "${SCRIPT_DIR}/scripts/build_starwake_pointer.sh") || exit 1
@@ -179,7 +165,7 @@ lock)
 	}
 	;;
 reload)
-	restart_rebos_shell
+	exec systemctl --user restart rebos-panel.service
 	;;
 quit)
 	PID=$(find_rebos_shell_pid_cached)

@@ -390,7 +390,7 @@
   "system/apps/shell/assets/wallpapers_example/rebos_shell-08.png": "512401bf14ea783f463fe770f7823db2cc527bca9c3f6886ffdffb16b6f7b5d9",
   "system/apps/shell/assets/wallpapers_example/rebos_shell-09.png": "84329138e82396d05b07947470a3f19f32842bf19b4d5afc545c037f1b38380e",
   "system/apps/shell/assets/wallpapers_example/rebos_shell-10.png": "6df757c444c1c9eb2e716cf75db3b034aee7e00f560e8e3af95d69066c151870",
-  "system/apps/shell/cli.sh": "4f8b4071689a06e9d06b0b2ee3f87f75d49217c67a0781cf83a974a1ae60f912",
+  "system/apps/shell/cli.sh": "800c3bc9e62fe3c3e2bf5dd93214db15d6d90cbe309e51929cbd3f40fee3b866",
   "system/apps/shell/config/Config.qml": "e91026a5e904fffe9cc023eb65cba54d4608661734040ed43abd33f549b979a0",
   "system/apps/shell/config/ConfigValidator.js": "857ff1ec78f3ddd3c81368f65f816095139f035acedab50d88f019e3057af868",
   "system/apps/shell/config/defaults/ai.js": "0af9d9d2e7b598221f2b7859bbd71062b864560d24ba6db8efe95d4f219bdc2d",

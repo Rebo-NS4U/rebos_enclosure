@@ -159,7 +159,8 @@ def apply_fetched_snapshot(snapshot, home, args):
     if greeter_setup.is_file():
         run('python3', str(greeter_setup))
     print(f'Applied GitHub commit {commit}. Recovery backup: {backup}')
-    print('Log out and back in to load the updated desktop. Package upgrades are not undone by file recovery.')
+    print('Run rebos_shell reload to reload the Quickshell panel. Log out and back in to load the full desktop update.')
+    print('Package upgrades are not undone by file recovery.')
 
 
 def fetch_snapshot(snapshot, args, linked=None):
