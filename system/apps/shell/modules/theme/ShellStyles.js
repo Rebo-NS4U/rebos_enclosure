@@ -6,12 +6,12 @@ var styles = [
     {id: "metropolis", label: "Metropolis", font: "DejaVu Sans", description: "Stepped towers and lit windows frame a low city skyline."},
     {id: "glass-vault", label: "Glass Vault", font: "Noto Sans", description: "Thick glass blocks with stepped rims and rounded corner clasps."},
     {id: "radar-station", label: "Radar Station", font: "DejaVu Sans", description: "Etched bearing scales, radial divisions and a marked sector."},
-    {id: "suspended-film", label: "Suspended Film", font: "DejaVu Sans Mono", description: "A thin translucent membrane bows between two pin mounts."},
+    {id: "guilloche", label: "Guilloché", font: "Noto Sans", description: "A ribbon of fine engraved lines twists across softly tinted panels."},
     {id: "monolith", label: "Monolith", font: "Noto Sans", description: "Layered slate with a diagonal fault, tapered mineral seams and exposed edges."},
     {id: "blueprint", label: "Blueprint", font: "JetBrains Mono", description: "Architectural drafting sheets, truss details, ruled scales and wire controls."},
     {id: "terminal-hardware", label: "Terminal Hardware", font: "DejaVu Sans Mono", description: "Flat machined panels, inset bezels and sparse cooling vents."},
-    {id: "frosted", font: "DejaVu Sans Mono", label: "Frosted Glass", description: "Satin glass with a sandblasted margin and a fine polished rim."},
-    {id: "colorful", font: "DejaVu Sans", label: "Tinted", description: "A translucent pane with a uniform tint from the selected accent."},
+    {id: "frosted", font: "DejaVu Sans Mono", label: "Frosted Glass", description: "Softly tinted glass with a fine accent rim and a blurred backdrop."},
+    {id: "colorful", font: "DejaVu Sans", label: "Tinted", description: "Smooth accent-tinted glass with a fine border and softly raised panels."},
     {id: "clear-glass", label: "Clear Glass", font: "Noto Sans", description: "Clear glazing with a fine perimeter line and a narrow lower lip."}
 ];
 
@@ -123,7 +123,7 @@ function surface(style, variant, p, ditherStrength) {
         if (outer || inner || focused) {
             fill = mix(mix(p.background, p.foreground, outer ? 0.12 : 0.065), p.primary, focused ? 0.14 : 0.055);
             opacity = outer ? 0.68 : focused ? 0.84 : 0.48;
-            border = [focused ? p.primary : "#40" + p.foreground.slice(-6), 1];
+            border = [focused ? p.primary : (outer ? "#60" : "#38") + p.primary.slice(-6), 1];
         }
     }
     // Render treatments use semantic palette roles without choosing a color scheme.
@@ -158,18 +158,20 @@ function surface(style, variant, p, ditherStrength) {
             if (focused) border[0] = p.primary;
         }
     }
-    // Three distinct structural treatments with translucent centers.
-    var vault=style === "glass-vault", radar=style === "radar-station", film=style === "suspended-film";
+    // Glass and engraved finishes preserve the selected palette.
+    var vault=style === "glass-vault", radar=style === "radar-station", engraved=style === "guilloche";
     if ((vault || radar) && neutral) {
         fill=mix(p.background,p.foreground,inset?0.012:focused?0.07:0.03);
         item=p.foreground;
         opacity=vault?(inset?0.82:focused?0.94:0.70):(inset?0.76:focused?0.92:0.64);
         border=[focused?p.primary:mix(fill,p.foreground,vault?0.24:0.34),1];
     }
-    if (film && neutral) {
-        fill = mix(p.background, p.primary, focused ? 0.14 : inset ? 0.025 : 0.06);
-        opacity = focused ? 0.86 : inset ? 0.44 : outer ? 0.58 : 0.50;
-        border = [focused ? p.primary : mix(fill, p.foreground, 0.22), outer || focused ? 1 : 0];
+    if (engraved && neutral) {
+        var raised = outer || variant === "bar";
+        fill = mix(p.background, p.primary, inset ? 0.025 : focused ? 0.12 : 0.065);
+        item = p.foreground;
+        opacity = focused ? 0.93 : raised ? 0.85 : inset ? 0.76 : 0.83;
+        border = [focused ? p.primary : mix(fill, p.foreground, raised ? 0.21 : 0.13), 1];
     }
     var clearGlass = style === "clear-glass";
     if (clearGlass && neutral) {
@@ -179,10 +181,12 @@ function surface(style, variant, p, ditherStrength) {
         border = [focused ? p.primary : mix(fill, p.foreground, outer ? 0.22 : 0.12), outer || focused || inset ? 1 : 0];
     }
     if (colorful && neutral) {
-        fill=mix(mix(p.background,p.foreground,0.025),p.primary,focused?0.22:inset?0.10:0.19);
-        item=p.foreground;
-        opacity=focused?0.86:inset?0.50:outer?0.74:0.62;
-        border=[focused?p.primary:mix(fill,p.primary,outer?0.38:0.20),outer||focused?1:0];
+        var framed = outer || variant === "bar";
+        var accentWeight = focused ? 0.23 : inset ? 0.10 : framed ? 0.16 : 0.20;
+        fill = mix(mix(p.background, p.foreground, 0.025), p.primary, accentWeight);
+        item = p.foreground;
+        opacity = focused ? 0.86 : inset ? 0.50 : outer ? 0.74 : 0.62;
+        border = [focused ? p.primary : mix(fill, p.primary, 0.38), framed || focused ? 1 : 0];
     }
     var canopy=style === "canopy", orbital=style === "orbital", metro=style === "metropolis";
     if (orbital && neutral) {

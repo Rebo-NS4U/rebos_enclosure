@@ -266,69 +266,6 @@ ClippingRectangle {
         radius: root.radius
     }
 
-    // Layered accent planes for Tinted.
-    Loader {
-        anchors.fill: parent
-        active: !root.hasFillColor && root.rectOpacity > 0
-            && ["bg", "popup", "pane", "surface", "surfaceContainer", "internalbg", "focus"].indexOf(root.variant) !== -1
-            && (root.styleOverride || Styling.shellStyle) === "colorful"
-        sourceComponent: Item {
-            id: classic
-            readonly property bool outer: root.variant === "bg" || root.variant === "popup"
-            readonly property color ink: root.itemColor
-            readonly property color accent: Colors.primary
-            opacity: root.rectOpacity
-            Canvas {
-                anchors.fill: parent
-                readonly property color pigment: classic.ink
-                readonly property bool outer: classic.outer
-                onOuterChanged: requestPaint()
-                readonly property color accent: classic.accent
-                objectName: "classic-glass-canvas"
-                readonly property real cornerRadius: root.effectiveCornerRadius
-                onCornerRadiusChanged: requestPaint()
-                onPigmentChanged: requestPaint()
-                onAccentChanged: requestPaint()
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-                onPaint: {
-                    const ctx=getContext("2d");ctx.clearRect(0,0,width,height);
-                    if(width<24 || height<24)return;
-                    const ink=a=>Qt.rgba(pigment.r,pigment.g,pigment.b,a);
-                    const tint=a=>Qt.rgba(accent.r,accent.g,accent.b,a);
-                    ctx.save();if(root.traceThemeFrame(ctx,0))ctx.clip();
-                    ctx.lineWidth=1;
-                    // Offset accent planes, quiet inner keylines and open frame corners.
-                    const band=classic.outer?7:3;
-                    ctx.fillStyle=tint(0.22);ctx.fillRect(0,12,band,Math.max(0,height-24));
-                    ctx.fillStyle=tint(0.12);ctx.fillRect(band+2,22,2,Math.max(0,height-44));
-                    ctx.strokeStyle=tint(0.30);ctx.beginPath();
-                    const r=root.themeInsetRadius(5);
-                    ctx.moveTo(Math.max(18,5+r),5);ctx.lineTo(width-5-r,5);
-                    ctx.quadraticCurveTo(width-5,5,width-5,5+r);
-                    ctx.lineTo(width-5,Math.max(5+r,height*0.32));ctx.stroke();
-                    ctx.strokeStyle=ink(0.09);ctx.beginPath();ctx.moveTo(Math.max(16,11+root.themeInsetRadius(11)),11);ctx.lineTo(width-Math.max(22,11+root.themeInsetRadius(11)),11);ctx.stroke();
-                    ctx.fillStyle=tint(0.23);ctx.beginPath();
-                    ctx.moveTo(width-34,height-5);ctx.lineTo(width-5,height-5);ctx.lineTo(width-5,height-16);ctx.lineTo(width-23,height-16);ctx.closePath();ctx.fill();
-                    if(classic.outer){
-                        // Layered colored glass planes recede into the upper and lower margins.
-                        for(let plane=0;plane<3;plane++){
-                            const depth=12+plane*8;
-                            const wash=ctx.createLinearGradient(0,0,0,depth+10);
-                            wash.addColorStop(0,tint(0.10-plane*0.02));wash.addColorStop(1,tint(0));
-                            ctx.fillStyle=wash;ctx.beginPath();ctx.moveTo(width*0.36+plane*18,0);
-                            ctx.lineTo(width,0);ctx.lineTo(width,depth);
-                            ctx.lineTo(width*0.51+plane*14,depth);ctx.closePath();ctx.fill();
-                        }
-                        ctx.fillStyle=tint(0.35);
-                        for(let i=0;i<3;i++)ctx.fillRect(18+i*9,height-7,5,2);
-                    }
-                    ctx.restore();
-                }
-            }
-        }
-    }
-
     // Structural glass: perimeter details leave the central reading area clear.
     Loader {
         anchors.fill: parent
@@ -786,7 +723,7 @@ ClippingRectangle {
         readonly property bool panel: ["bg", "popup", "pane", "surface", "surfaceContainer", "internalbg", "focus", "surfaceVariant"].includes(root.variant)
         active: !root.hasFillColor && root.rectOpacity > 0 && (finish === "monolith"
             ? panel || root.controlSurface || ["common", "primary", "primaryfocus", "secondary", "secondaryfocus", "tertiary", "tertiaryfocus", "error", "errorfocus"].includes(root.variant)
-            : !root.controlSurface && ["frosted", "suspended-film"].includes(finish) && (panel || root.variant === "bar"))
+            : finish === "guilloche" && !root.controlSurface && (root.barSurface || ["bg", "popup", "bar"].includes(root.variant)))
         sourceComponent: Canvas {
             objectName: "surface-edge-canvas"
             anchors.fill: parent
@@ -843,54 +780,41 @@ ClippingRectangle {
                 bed([[.76,.895,0],[.83,.795,.10],[.86,.78,.19],[.95,.729,0]], pigment, 0.26)
             }
 
-            function paintFrost(ctx) {
-                const band = Math.min(outer ? 14 : 6, height * 0.18, width * 0.18)
-                // The polished rim encloses a sandblasted margin. Bias the grains
-                // towards the edge and keep their arrangement stable on repaint.
-                ctx.lineWidth = 1
-                ctx.strokeStyle = Qt.alpha(pigment, outer ? 0.36 : 0.19)
-                if (root.traceThemeFrame(ctx, 2.5)) ctx.stroke()
-                let seed = 3947
-                function sample() {
-                    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-                    return seed / 4294967296
-                }
-                const perimeter = 2 * (width + height)
-                ctx.fillStyle = Qt.alpha(pigment, outer ? 0.31 : 0.21)
-                for (let i = 0; i < Math.min(2400, perimeter * band / 6); ++i) {
-                    const along = sample() * perimeter
-                    const inset = 1 + Math.pow(sample(), 2) * band
-                    let x, y
-                    if (along < width) { x = along; y = inset }
-                    else if (along < width + height) { x = width - inset; y = along - width }
-                    else if (along < 2 * width + height) { x = along - width - height; y = height - inset }
-                    else { x = inset; y = along - 2 * width - height }
-                    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1)
-                }
-            }
+            readonly property bool ribbonBar: root.barSurface || root.variant === "bar"
+            onRibbonBarChanged: requestPaint()
 
-            function paintFilm(ctx) {
-                const mount = Math.min(width * 0.22, Math.max(8, cornerRadius + 3))
-                const lip = outer ? 4 : 2.5
-                const sag = Math.min(outer ? 24 : 8, height * 0.23)
-                // The return edge bows farther than the upper edge of the film.
-                ctx.beginPath()
-                ctx.moveTo(mount, lip)
-                ctx.quadraticCurveTo(width * 0.54, lip + sag * 0.48, width - mount, lip)
-                ctx.quadraticCurveTo(width * 0.62, lip + sag * 1.8, mount, lip)
-                ctx.closePath()
-                ctx.fillStyle = Qt.alpha(accent, outer ? 0.32 : 0.19)
-                ctx.fill()
-                ctx.strokeStyle = Qt.alpha(pigment, 0.39)
+            function paintGuilloche(ctx) {
+                const vertical = ribbonBar && height > width
+                const length = vertical ? height : width
+                const breadth = vertical ? width : height
+                const compact = ribbonBar || breadth < 70
+                const strands = ribbonBar ? 3 : compact ? 5 : 13
+                const steps = Math.min(240, Math.max(48, Math.ceil(length / 5)))
+                const amplitude = ribbonBar ? Math.min(3, breadth * 0.08) : breadth * 0.21
+                const ink = ctx.createLinearGradient(0, 0, vertical ? 0 : length, vertical ? length : 0)
+                ink.addColorStop(0, Qt.alpha(accent, 0.32))
+                ink.addColorStop(0.43, Qt.alpha(pigment, 0.12))
+                ink.addColorStop(0.65, Qt.alpha(accent, 0.19))
+                ink.addColorStop(1, Qt.alpha(accent, 0.32))
+                ctx.strokeStyle = ink
                 ctx.lineWidth = 1
-                ctx.stroke()
-                if (outer) {
-                    for (const x of [mount, width - mount]) {
-                        ctx.beginPath()
-                        ctx.arc(x, lip, 2, 0, Math.PI * 2)
-                        ctx.fillStyle = pigment
-                        ctx.fill()
+                // Parallel cuts fan open, twist through one another, then
+                // spread again along a shallow S-shaped sweep.
+                for (let strand = 0; strand < strands; ++strand) {
+                    const offset = strand / (strands - 1) - 0.5
+                    ctx.beginPath()
+                    for (let step = 0; step <= steps; ++step) {
+                        const t = step / steps
+                        const sweep = Math.sin(2 * Math.PI * (t - 0.12))
+                        const axis = ribbonBar ? breadth * 0.85 : breadth * (0.50 + 0.22 * sweep)
+                        const twist = 2 * Math.PI * (1.45 * t + 0.10 * sweep)
+                        const cross = axis + amplitude * Math.sin(twist + offset * 2.8)
+                        const x = vertical ? cross : t * length
+                        const y = vertical ? t * length : cross
+                        if (step === 0) ctx.moveTo(x, y)
+                        else ctx.lineTo(x, y)
                     }
+                    ctx.stroke()
                 }
             }
 
@@ -901,8 +825,7 @@ ClippingRectangle {
                 ctx.save()
                 if (root.traceThemeFrame(ctx, 0)) ctx.clip()
                 if (finish === "monolith") paintSlateFace(ctx)
-                else if (finish === "frosted") paintFrost(ctx)
-                else paintFilm(ctx)
+                else paintGuilloche(ctx)
                 ctx.restore()
             }
         }

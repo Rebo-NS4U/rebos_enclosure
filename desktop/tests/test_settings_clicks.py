@@ -53,6 +53,10 @@ ShellRoot {
     for (let child of item.children || []) { let found = fixture.find(child, name); if (found) return found; }
     return null;
    }
+   function waitForLid(condition, message) {
+    for (let attempt = 0; attempt < 60 && !condition(); attempt++) tester.wait(50);
+    fixture.check(condition(), message);
+   }
    function check(ok, message) { if (!ok) throw new Error(message); }
    Timer {
     interval: 1800; running: true
@@ -99,6 +103,34 @@ ShellRoot {
       fixture.check(ai.status === Component.Ready, ai.errorString());
       keys.visible = false;
       samples.visible = false;
+      let displayComponent = Qt.createComponent("modules/widgets/dashboard/controls/DisplayPanel.qml");
+      let desktop = displayComponent.createObject(fixture, {width: 700, height: 600});
+      tester.wait(250);
+      fixture.check(!fixture.find(desktop, "display-laptop-lid").visible, "Desktop hides lid controls");
+      desktop.destroy();
+      let laptop = displayComponent.createObject(fixture, {width: 700, height: 600});
+      let lid = fixture.find(laptop, "display-laptop-lid");
+      let lidChoice = fixture.find(lid, "display-lid-action");
+      fixture.waitForLid(() => lid.visible && lidChoice.enabled, "Laptop exposes lid control");
+      fixture.check(lidChoice.currentValue === "suspend", "Legacy suspend selection is restored");
+      fixture.check(lidChoice.indexOfValue("hibernate") === -1, "Unsupported actions are hidden");
+      for (let action of ["nothing", "lock", "suspend", "poweroff"]) {
+       lidChoice.currentIndex = lidChoice.indexOfValue(action);
+       lidChoice.activated(lidChoice.currentIndex);
+       fixture.waitForLid(() => lidChoice.enabled && lidChoice.currentValue === action,
+                          "Lid action can be set to " + action);
+      }
+      laptop.destroy();
+      laptop = displayComponent.createObject(fixture, {width: 700, height: 600});
+      lid = fixture.find(laptop, "display-laptop-lid");
+      lidChoice = fixture.find(lid, "display-lid-action");
+      fixture.waitForLid(() => lid.visible && lidChoice.currentValue === "poweroff",
+                         "Lid action survives panel reopen");
+      lidChoice.currentIndex = lidChoice.indexOfValue("default");
+      lidChoice.activated(lidChoice.currentIndex);
+      fixture.waitForLid(() => lidChoice.enabled && lidChoice.currentValue === "default",
+                         "System default can be restored");
+      laptop.destroy();
       for (let name of ["ShellPanel", "ThemePanel"]) {
        let component = Qt.createComponent("modules/widgets/dashboard/controls/" + name + ".qml");
        if (name === "ThemePanel") {
@@ -384,7 +416,7 @@ ShellRoot {
       }
       fixture.check(paletteGrid.columns === 1 && loader.item.contentWidth < narrowWidth, "Color sections reflow when shrinking");
       fixture.check(!fixture.find(loader.item, "palette-navigation"), "No color subsection navigation");
-      for (const pageId of ["picker", "presets", "wallpaper", "apps", "palette"])
+      for (const pageId of ["picker", "presets", "apps", "palette"])
        fixture.check(fixture.find(loader.item, "palette-page-" + pageId).visible, "Color controls visible together: " + pageId);
       let scroll = fixture.find(settings, "settings-category-scroll");
       fixture.check(scroll.contentHeight > scroll.height, "Category scrolls through combined panels");
@@ -401,6 +433,7 @@ ShellRoot {
       const expectedTabs = [
        {id: "style", anchors: []},
        {id: "colors", anchors: ["colors"]},
+       {id: "wallpaper", anchors: ["wallpaper"]},
        {id: "typography", anchors: ["general"]},
        {id: "effects", anchors: ["performance", "motion", "blur", "shadow", "variants", "variants"]},
        {id: "panels", anchors: ["weather", "storage", "bar", "lockscreen", "system", "sidebar"]}
@@ -484,7 +517,7 @@ ShellRoot {
 
 
 class SettingsClickTests(unittest.TestCase):
-    @unittest.skipUnless(shutil.which('qs'), 'Quickshell is required')
+    @unittest.skipUnless(shutil.which('qs') and shutil.which('niri'), 'Quickshell and Niri are required')
     def test_controls_and_search(self):
         with tempfile.TemporaryDirectory(prefix='settings-clicks-') as temporary:
             root = Path(temporary)
@@ -499,6 +532,30 @@ class SettingsClickTests(unittest.TestCase):
                 'Path("review-request.json").write_text(json.dumps(data))\n'
                 'print(json.dumps({"ok":True,"issues":True,"message":"Check found issues",'
                 '"output":"staged whitespace", "refresh":False}))\n')
+            for name in ('lid_settings.py', 'window_rules.py', 'list_keybindings.py'):
+                shutil.copyfile(APP / 'scripts' / name, root / name)
+            (root / 'scripts/lid_settings.py').write_text(
+                'import json, sys\nfrom pathlib import Path\n'
+                'root = Path(__file__).resolve().parents[1]\n'
+                'sys.path.insert(0, str(root))\n'
+                'import lid_settings\n'
+                'lid_settings.is_available = lambda method: method in (None, "CanSuspend", "CanPowerOff")\n'
+                'from lid_settings import settings\n'
+                'probe = root / "probe"\n'
+                'inputs = root / ("input-devices" if probe.exists() else "desktop-inputs")\n'
+                'probe.touch()\n'
+                'print(json.dumps(settings(sys.argv[1], root / "XDG_CONFIG_HOME", inputs)))\n')
+            capability = root / 'input-devices/input0/capabilities'
+            capability.mkdir(parents=True)
+            (capability / 'sw').write_text('1\n')
+            niri_config = root / 'XDG_CONFIG_HOME/niri/config.kdl'
+            niri_config.parent.mkdir(parents=True)
+            original_niri = '// Existing lid behavior\nswitch-events { lid-open { spawn "true"; }; }\n'
+            fragment = root / 'XDG_CONFIG_HOME/quickshell/scripts/lid-suspend.kdl'
+            fragment.parent.mkdir(parents=True)
+            shutil.copyfile(APP / 'scripts/lid-suspend.kdl', fragment)
+            shutil.copytree(APP / 'scripts/lid-actions', fragment.parent / 'lid-actions')
+            niri_config.write_text(original_niri + f'include optional=true "{fragment}" // Enclosure lid suspend\n')
             (root / 'shell.qml').write_text(HARNESS)
             (root / 'runtime').mkdir(mode=0o700)
             env = dict(os.environ, HOME=temporary, XDG_RUNTIME_DIR=str(root / 'runtime'),
@@ -512,6 +569,7 @@ class SettingsClickTests(unittest.TestCase):
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
             self.assertIn('SETTINGS CLICK TESTS PASSED', output)
+            self.assertEqual(niri_config.read_text(), original_niri)
             self.assertEqual(json.loads((root / 'review-request.json').read_text()),
                              {'action': 'review', 'path': '/example/selected-repository'})
 

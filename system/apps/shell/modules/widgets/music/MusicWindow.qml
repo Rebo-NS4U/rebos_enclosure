@@ -204,7 +204,7 @@ Window {
             advancedSuggestionUri = "";
             return;
         }
-        if (advancedSuggestionUri !== current.spotifyUri) next(true);
+        if (advancedSuggestionUri !== current.spotifyUri) next();
     }
     readonly property var nextQueueTrack: spotifyPreview ? nextSuggestion : queue[nextLocalIndex] || null
     readonly property bool canNext: spotifyPreview ? !!nextSuggestion || !!spotifyPlayer?.canGoNext : nextLocalIndex >= 0
@@ -246,7 +246,9 @@ Window {
         const position = reset ? 0 : suggestionsList.contentY;
         spotifySuggestions = data;
         Qt.callLater(() => {
-            if (detail === data.playlist) suggestionsList.contentY = Math.max(0, Math.min(position, suggestionsList.contentHeight - suggestionsList.height));
+            if (detail !== data.playlist) return;
+            if (suggestionsList.playingIndex >= 0) suggestionsList.followPlayingTrack();
+            else suggestionsList.contentY = Math.max(0, Math.min(position, suggestionsList.contentHeight - suggestionsList.height));
         });
     }
     function loadMoreSuggestions() {
@@ -344,7 +346,24 @@ Window {
     function load(data) {
         busy = false;
         if (!data) return;
+        const list = suggestionsList;
+        const first = list.visible && list.count
+            ? list.indexAt(1, list.contentY + 0.5) : -1;
+        const anchor = suggestedTracks[first]?.uri;
+        const offset = anchor ? list.contentY - list.itemAtIndex(first).y : 0;
         tracks = data.tracks; favorites = data.state.favorites; playlists = data.state.playlists; folders = data.state.folders;
+        if (anchor && suggestedTracks.length) {
+            // Keep the same visible track, or its successor if it was added.
+            const index = suggestedTracks.findIndex(track => track.uri === anchor);
+            const target = index >= 0 ? index : Math.min(first, suggestedTracks.length - 1);
+            list.forceLayout();
+            list.positionViewAtIndex(target, ListView.Beginning);
+            const row = list.itemAtIndex(target);
+            if (row) {
+                list.contentY = row.y + offset;
+                list.returnToBounds();
+            }
+        }
         notice = data.errors.length ? data.errors.length + " files could not be read" : "";
     }
     function scan() { if (busy) return; busy = true; request("scan", {}, load); }
@@ -404,7 +423,7 @@ Window {
             sync();
         });
     }
-    function next(automatic) {
+    function next() {
         if (nextSuggestion) {
             advancedSuggestionUri = currentSpotifyUrl;
             previewSuggestion(nextSuggestion.uri);
@@ -415,7 +434,6 @@ Window {
             return;
         }
         if (!queue.length) return;
-        if (automatic && repeatMode === "Track") { player.position = 0; player.play(); return; }
         const index = nextLocalIndex;
         if (index < 0) return;
         if (shuffle && queue.length > 1 && currentIndex >= 0) {
@@ -469,7 +487,7 @@ Window {
         case "Play": if (spotifyPreview) { if (spotifyPlayer?.canPlay) spotifyPlayer.play(); } else if (current) player.play(); break;
         case "Pause": if (spotifyPreview) { if (spotifyPlayer?.canPause) spotifyPlayer.pause(); } else player.pause(); break;
         case "Stop": if (spotifyPreview) spotifyPlayer?.stop(); else player.stop(); break;
-        case "Next": next(false); break;
+        case "Next": next(); break;
         case "Previous": previous(); break;
         case "Volume": if (spotifyPreview) { if (spotifyPlayer?.volumeSupported) spotifyPlayer.volume = Math.max(0,Math.min(1,message.value)); } else volume = Math.max(0,Math.min(1,message.value)); break;
         case "Shuffle": if (spotifyPreview) { if (spotifyPlayer?.shuffleSupported) spotifyPlayer.shuffle = message.value; } else shuffle = message.value; break;
@@ -500,11 +518,12 @@ Window {
     MediaDevices { id: mediaDevices }
     MediaPlayer {
         id: player
+        loops: root.repeatMode === "Track" ? MediaPlayer.Infinite : MediaPlayer.Once
         audioOutput: AudioOutput {
             volume: root.volume
             device: mediaDevices.defaultAudioOutput
         }
-        onMediaStatusChanged: if (!root.spotifyPreview && mediaStatus === MediaPlayer.EndOfMedia) root.next(true)
+        onMediaStatusChanged: if (!root.spotifyPreview && mediaStatus === MediaPlayer.EndOfMedia) root.next()
         onErrorOccurred: (error, errorString) => { root.notice = errorString; }
     }
     Timer { interval: 500; running: root.playing; repeat: true; onTriggered: root.sync() }
@@ -892,6 +911,17 @@ Window {
                             Layout.preferredHeight: Math.min(count, 4) * root.suggestionRowHeight
                             Layout.maximumHeight: Layout.preferredHeight
                             clip: true; model: root.suggestedTracks
+                            readonly property int playingIndex: root.spotifyPreview
+                                ? root.suggestedTracks.findIndex(track => track.uri === root.currentSpotifyUri) : -1
+                            function followPlayingTrack() {
+                                if (!visible || height <= 0 || playingIndex < 0) return;
+                                forceLayout();
+                                positionViewAtIndex(playingIndex, ListView.Contain);
+                            }
+                            onPlayingIndexChanged: Qt.callLater(followPlayingTrack)
+                            onModelChanged: Qt.callLater(followPlayingTrack)
+                            onVisibleChanged: if (visible) Qt.callLater(followPlayingTrack)
+                            onHeightChanged: Qt.callLater(followPlayingTrack)
                             // ListView creates rows on demand as they enter the viewport.
                             reuseItems: true
                             onContentYChanged: {
@@ -1087,7 +1117,7 @@ Window {
                         ThemeButton { text: "Shuffle"; checked: root.shuffle; onClicked: root.shuffle = !root.shuffle }
                         ThemeButton { text: "⏮"; Accessible.name: "Previous track"; enabled: !!root.current; onClicked: root.previous() }
                         ThemeButton { objectName: "music-play"; text: root.playing ? "Pause" : "Play"; highlighted: true; enabled: root.queue.length > 0 || root.shownTracks.length > 0; onClicked: root.toggle() }
-                        ThemeButton { text: "⏭"; Accessible.name: "Next track"; enabled: root.canNext; onClicked: root.next(false) }
+                        ThemeButton { text: "⏭"; Accessible.name: "Next track"; enabled: root.canNext; onClicked: root.next() }
                         ThemeButton {
                             objectName: "music-repeat"
                             text: root.repeatMode === "Track" ? "Repeat song" : root.repeatMode === "Playlist" ? "Repeat all" : "Repeat off"
@@ -1101,9 +1131,19 @@ Window {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        StyledText { text: root.time(player.position); font.pixelSize: Styling.fontSize(-2) }
-                        ThemeSlider { id: seekSlider; Layout.fillWidth: true; from: 0; to: Math.max(1,player.duration); value: player.position; playing: player.playbackState === MediaPlayer.PlayingState; enabled: !!root.current; Accessible.name: "Seek"; onMoved: root.seek(value) }
-                        StyledText { text: root.time(player.duration); font.pixelSize: Styling.fontSize(-2) }
+                        StyledText { text: root.time(root.playbackPosition); font.pixelSize: Styling.fontSize(-2) }
+                        ThemeSlider {
+                            objectName: "music-seek"
+                            Layout.fillWidth: true
+                            to: Math.max(1, root.playbackDuration)
+                            value: root.playbackPosition
+                            playing: root.playing
+                            enabled: root.spotifyPreview ? !!root.spotifyPlayer?.canSeek : !!root.current
+                            snapValueOnMove: false
+                            Accessible.name: "Seek"
+                            onMoved: root.seek(pressed ? snapQuarter(value / to) * to : value)
+                        }
+                        StyledText { text: root.time(root.playbackDuration); font.pixelSize: Styling.fontSize(-2) }
                     }
                 }
             }
@@ -1583,7 +1623,18 @@ Window {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 14
                     StyledText { text: root.time(root.playbackPosition); color: Colors.overSurfaceVariant }
-                    ThemeSlider { objectName: "music-fullscreen-seek"; Layout.fillWidth: true; stepSize: Math.min(5000, Math.max(100, root.playbackDuration / 20)); from: 0; to: Math.max(1, root.playbackDuration); value: root.playbackPosition; playing: root.playing; enabled: root.spotifyPreview ? !!root.spotifyPlayer?.canSeek : !!root.current; Accessible.name: "Seek"; onMoved: root.seek(value) }
+                    ThemeSlider {
+                        objectName: "music-fullscreen-seek"
+                        Layout.fillWidth: true
+                        stepSize: Math.min(5000, Math.max(100, root.playbackDuration / 20))
+                        to: Math.max(1, root.playbackDuration)
+                        value: root.playbackPosition
+                        playing: root.playing
+                        enabled: root.spotifyPreview ? !!root.spotifyPlayer?.canSeek : !!root.current
+                        snapValueOnMove: false
+                        Accessible.name: "Seek"
+                        onMoved: root.seek(pressed ? snapQuarter(value / to) * to : value)
+                    }
                     StyledText { text: root.time(root.playbackDuration); color: Colors.overSurfaceVariant }
                 }
                 RowLayout {
@@ -1593,7 +1644,7 @@ Window {
                     KeyboardButton { objectName: "music-fullscreen-shuffle"; text: "Shuffle"; checked: root.spotifyPreview ? !!root.spotifyPlayer?.shuffle : root.shuffle; enabled: !root.spotifyPreview || !!root.spotifyPlayer?.shuffleSupported; onClicked: { if (root.spotifyPreview) root.spotifyPlayer.shuffle = !root.spotifyPlayer.shuffle; else root.shuffle = !root.shuffle; } }
                     KeyboardButton { id: fullscreenPrevious; objectName: "music-fullscreen-previous"; text: "⏮"; Accessible.name: "Previous track"; enabled: root.spotifyPreview ? !!root.previousSuggestion || !!root.spotifyPlayer?.canGoPrevious : root.canPreviousLocal; onClicked: root.previous(true) }
                     KeyboardButton { id: fullscreenPlay; objectName: "music-fullscreen-play"; text: root.playing ? "Pause" : "Play"; highlighted: true; Layout.preferredWidth: 120; implicitHeight: 52; enabled: root.spotifyPreview ? !!root.spotifyPlayer?.canTogglePlaying : root.queue.length > 0 || root.shownTracks.length > 0; onClicked: root.toggle() }
-                    KeyboardButton { id: fullscreenNext; objectName: "music-fullscreen-next"; text: "⏭"; Accessible.name: "Next track"; enabled: root.canNext; onClicked: root.next(false) }
+                    KeyboardButton { id: fullscreenNext; objectName: "music-fullscreen-next"; text: "⏭"; Accessible.name: "Next track"; enabled: root.canNext; onClicked: root.next() }
                     KeyboardButton { objectName: "music-fullscreen-repeat"; text: root.spotifyPreview ? (root.spotifyPlayer?.loopState === MprisLoopState.Track ? "Repeat song" : "Repeat all") : root.repeatMode === "Track" ? "Repeat song" : "Repeat all"; checked: root.spotifyPreview ? root.spotifyPlayer?.loopState !== MprisLoopState.None : root.repeatMode !== "None"; enabled: !root.spotifyPreview || !!root.spotifyPlayer?.loopSupported; onClicked: {
                         if (root.spotifyPreview) root.spotifyPlayer.loopState = root.spotifyPlayer.loopState === MprisLoopState.None ? MprisLoopState.Playlist : root.spotifyPlayer.loopState === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None;
                         else root.repeatMode = root.repeatMode === "None" ? "Playlist" : root.repeatMode === "Playlist" ? "Track" : "None";

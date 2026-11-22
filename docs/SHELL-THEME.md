@@ -27,8 +27,8 @@ Instrument mode gives the island bar the same 4px corners, opaque background and
 ## Frosted Glass
 
 Choose **Frosted Glass** in Settings → Appearance → Theme style for translucent
-satin panels. A polished line follows each panel’s rim. Fine stippling thins
-toward the center, leaving the area behind text clear. The corner radius
+satin panels with an even tint and a fine accent-colored rim. Inset surfaces use a lighter
+wash, and focused controls pick up the selected accent. The corner radius
 setting applies to the rim, including zero for square corners.
 
 Selecting this style uses 32% background transparency and enables shell blur if
@@ -56,14 +56,17 @@ Stepped towers with fluted facades and small lit windows frame a low skyline.
 Large panes carry a subdued skyline. Compact bars show rooftop clusters at either end,
 leaving the clock clear.
 
-## Monolith and Suspended Film
+## Monolith and Guilloché
 
 Monolith uses an opaque slate face. A diagonal fault crosses the window, with
 thin mineral seams along its broken edges and offset beds above and below.
 The markings recede on nested panes. Compact bars retain the exposed layers
-along the lower left edge. Suspended Film has a translucent face with a bowed
-strip of film held by two small pins along the top. Both scale down on bars
-and theme previews. Their accents follow the selected palette.
+along the lower left edge. Guilloché carries a ribbon of fine engraved lines across each window and popup.
+The strands fan out and twist together, fading through the middle of the panel.
+Bars carry a narrow three-strand version along one edge. Inner panes stay plain.
+Both themes follow the selected
+palette and saved corner radius. Existing Frosted Ceramic and Suspended Film selections migrate
+to Guilloché.
 
 ## Shared sizing and terminal styling
 

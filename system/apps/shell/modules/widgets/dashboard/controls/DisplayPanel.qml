@@ -93,6 +93,41 @@ Item {
             else refreshTimer.restart();
         }
     }
+    Process {
+        id: lidSettings
+        property string action: "status"
+        property bool busy: true
+        property bool laptop: false
+        property var options: []
+        property string savedAction: "default"
+        property string error: ""
+
+        function selectSavedAction(): void {
+            lidChoice.currentIndex = options.findIndex(option => option.value === savedAction);
+        }
+        Component.onCompleted: running = true
+        command: ["python3", Quickshell.shellPath("scripts/lid_settings.py"), lidSettings.action]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const result = JSON.parse(text);
+                    lidSettings.laptop = result.laptop;
+                    lidSettings.options = result.options ?? [];
+                    lidSettings.savedAction = result.action ?? "default";
+                    lidSettings.error = result.error ?? "";
+                } catch (error) {
+                    lidSettings.error = "Could not read lid settings.";
+                }
+            }
+        }
+        onExited: code => {
+            if (code !== 0)
+                lidSettings.error = "Could not load lid settings.";
+            lidSettings.selectSavedAction();
+            lidSettings.busy = false;
+        }
+    }
+
     Timer { id: refreshTimer; interval: 500; onTriggered: root.refresh() }
     Connections {
         target: NiriService
@@ -122,6 +157,34 @@ Item {
             statusText: reader.running ? "Loading…" : root.outputs.length + " connected"
             actions: [{icon: Icons.sync, tooltip: "Refresh displays", enabled: !reader.running && !writer.running,
                 onClicked: function () { root.refresh(); }}]
+        }
+        SettingsGroup {
+            objectName: "display-laptop-lid"
+            title: "Laptop lid"
+            visible: lidSettings.laptop
+            Caption { text: "When I close the lid" }
+            Choice {
+                id: lidChoice
+                objectName: "display-lid-action"
+                Accessible.name: "When I close the lid"
+                enabled: !lidSettings.busy
+                model: lidSettings.options
+                textRole: "label"
+                valueRole: "value"
+                onActivated: {
+                    if (currentValue === lidSettings.savedAction)
+                        return;
+                    lidSettings.busy = true;
+                    lidSettings.action = currentValue;
+                    lidSettings.error = "";
+                    lidSettings.running = true;
+                }
+            }
+            Caption {
+                visible: lidSettings.error.length > 0
+                text: lidSettings.error
+                color: Colors.error
+            }
         }
         Caption {
             visible: root.outputs.length === 0 && !reader.running

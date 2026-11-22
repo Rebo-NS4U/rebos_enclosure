@@ -9,9 +9,11 @@ from urllib.parse import quote, urlparse, parse_qs
 import app
 import youtube_account
 import media_sources
+import media_download
 import torbox_source
 from PIL import Image
 from gi.repository import GLib
+from live_subtitles import CAPTION_LANGUAGES
 
 def clean(text):
     return re.sub(r'\s+', ' ', app.html.unescape(re.sub(r'<[^>]+>', ' ', text))).strip()
@@ -104,7 +106,7 @@ def card_selection(show, history):
     return show, episodes, resume_index(episodes, entry)
 
 
-class MenuRequest:
+class MenuRequest:  # pylint: disable=too-many-public-methods
     """Keep one request's routing, replies and asynchronous callbacks together."""
     def __init__(self, request, engine, send):
         self.request, self.engine, self.send = request, engine, send
@@ -251,6 +253,131 @@ class MenuRequest:
         result(True)
 
 
+    def handle_downloads(self):
+        self.engine.background(media_download.list_downloads, self.result, self.fail)
+
+    def handle_trash_download(self):
+        name = self.request.get('name')
+        self.engine.background(lambda: media_download.trash_download(name), self.result, self.fail)
+
+    def handle_download(self):
+        engine = self.engine
+        if engine.download_active:
+            return
+        request = self.request
+        show = request['show']
+        episode = request['episode']
+        if not isinstance(episode, str) or not episode:
+            raise ValueError('Choose an available episode')
+        title = engine.media_title(show, episode)
+        mode, quality = engine.settings['mode'], engine.settings['quality']
+        self.start_download('Downloading · ' + title)
+        self.download_episode(show, episode, title, mode, quality,
+                              lambda path: self.download_status(False, 'Saved to ' + path),
+                              self.download_failed)
+
+    def start_download(self, text):
+        self.download_job = self.engine.download_job = media_download.Download()
+        self.download_status(True, text)
+
+    def handle_stop_download(self):
+        download = self.engine.download_job
+        if download is not None:
+            download.cancel()
+            self.download_status(False, 'Download stopped.')
+
+    def download_status(self, active, text):
+        self.engine.download_active = active
+        if not active:
+            self.engine.download_job = None
+        self.send(dict(event='download', active=active, text=text))
+
+    def download_failed(self, message):
+        if not self.download_job.cancelled.is_set():
+            self.download_status(False, 'Download failed: ' + message)
+
+    def download_episode(self, show, episode, title, mode, quality, done, failed):  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
+        engine = self.engine
+        download = self.download_job
+
+        def on_done(path):
+            if not download.cancelled.is_set():
+                done(path)
+
+        def on_failed(message):
+            if not download.cancelled.is_set():
+                failed(message)
+
+        def transfer(write):
+            if not download.cancelled.is_set():
+                engine.background(lambda: media_download.save(title, write, download), on_done, on_failed)
+
+        try:
+            kind = media_sources.kind_of(show)
+            if kind == 'youtube':
+                transfer(lambda path: media_download.download_youtube(episode, quality, path, download))
+            else:
+                key = engine.source_key(show, episode, {'mode': mode, 'quality': quality})
+                engine.resolve(key,
+                               lambda links: transfer(lambda path: media_download.download_stream(links, kind, path, download)),
+                               on_failed)
+        except Exception as error:
+            on_failed(str(error))
+
+    def handle_download_season(self):
+        engine = self.engine
+        if engine.download_active:
+            return
+        show = self.request['show']
+        if media_sources.kind_of(show) != 'tv':
+            raise ValueError('Season downloads require a TV show')
+        season_id = str(self.request['seasonId'])
+        mode, quality = engine.settings['mode'], engine.settings['quality']
+        season_title = 'Specials' if season_id == '0' else 'Season ' + season_id
+        title = show['title'] + ' · ' + season_title
+
+        def download_season(data):
+            if self.download_job.cancelled.is_set():
+                return
+            episodes = list(dict.fromkeys(data['episodes']))
+            if not episodes:
+                self.download_failed('No episodes are available for ' + title)
+                return
+            saved = 0
+            failures = []
+
+            def next_episode(index):
+                if self.download_job.cancelled.is_set():
+                    return
+                if index == len(episodes):
+                    text = f'{title} · Saved {saved} of {len(episodes)} episodes'
+                    if failures:
+                        text += ' · Failed: ' + ', '.join(failures)
+                    self.download_status(False, text)
+                    return
+                episode = episodes[index]
+                number = episode.split(':')[1]
+                episode_title = f'{title} · Episode {number}'
+                self.download_status(True, f'Downloading {index + 1}/{len(episodes)} · {episode_title}')
+
+                def done(_path):
+                    nonlocal saved
+                    saved += 1
+                    next_episode(index + 1)
+
+                def failed(_message):
+                    failures.append(number)
+                    GLib.idle_add(next_episode, index + 1)
+
+                self.download_episode(show, episode, episode_title, mode, quality, done, failed)
+
+            next_episode(0)
+
+        self.start_download('Preparing download · ' + title)
+        engine.background(lambda: media_sources.season_episodes(show, season_id),
+                          download_season, self.download_failed)
+
+
     def handle_youtube_account(self):
         result = self.result
         result(youtube_account.status())
@@ -296,6 +423,9 @@ class MenuRequest:
             raise ValueError('Choose a skip direction.')
         self.engine.skip(10 if direction == 'forward' else -10)
 
+
+    def handle_skip_intro(self):
+        self.engine.skip_intro()
 
     def handle_subtitle_source(self):
         request = self.request
@@ -369,7 +499,7 @@ class MenuRequest:
         for key in ['auto_next', 'youtube_auto_next', 'fullscreen', 'live_subtitles', 'audio_normalization']:
             if key in new:
                 settings[key] = bool(new[key])
-        for key, values in [('quality', ['best', '1080p', '720p', '480p', 'worst']), ('mode', ['sub', 'dub']), ('caption_language', ['en', 'es', 'auto']), ('subtitle_font', app.SUBTITLE_FONTS)]:
+        for key, values in [('quality', ['best', '1080p', '720p', '480p', 'worst']), ('mode', ['sub', 'dub']), ('caption_language', CAPTION_LANGUAGES), ('subtitle_font', app.SUBTITLE_FONTS)]:
             if new.get(key) in values:
                 settings[key] = new[key]
         if 'volume' in new:
@@ -385,7 +515,7 @@ class MenuRequest:
         result(engine.settings)
 
 
-REQUEST_HANDLERS = {'catalogue': 'handle_catalogue', 'details': 'handle_details', 'season': 'handle_season', 'quick_play': 'handle_quick_play', 'play': 'handle_play', 'youtube_account': 'handle_youtube_account', 'youtube_connect': 'handle_youtube_connect', 'youtube_disconnect': 'handle_youtube_disconnect', 'stop': 'handle_stop', 'next_episode': 'handle_next_episode', 'resume': 'handle_resume', 'skip': 'handle_skip', 'subtitle_source': 'handle_subtitle_source', 'show_captions': 'handle_show_captions', 'poster': 'handle_poster', 'torbox_connect': 'handle_torbox', 'torbox_check': 'handle_torbox', 'torbox_disconnect': 'handle_torbox', 'torbox_key': 'handle_torbox', 'settings': 'handle_settings'}
+REQUEST_HANDLERS = {'catalogue': 'handle_catalogue', 'details': 'handle_details', 'season': 'handle_season', 'quick_play': 'handle_quick_play', 'play': 'handle_play', 'downloads': 'handle_downloads', 'trash_download': 'handle_trash_download', 'download': 'handle_download', 'download_season': 'handle_download_season', 'stop_download': 'handle_stop_download', 'youtube_account': 'handle_youtube_account', 'youtube_connect': 'handle_youtube_connect', 'youtube_disconnect': 'handle_youtube_disconnect', 'stop': 'handle_stop', 'next_episode': 'handle_next_episode', 'resume': 'handle_resume', 'skip': 'handle_skip', 'skip_intro': 'handle_skip_intro', 'subtitle_source': 'handle_subtitle_source', 'show_captions': 'handle_show_captions', 'poster': 'handle_poster', 'torbox_connect': 'handle_torbox', 'torbox_check': 'handle_torbox', 'torbox_disconnect': 'handle_torbox', 'torbox_key': 'handle_torbox', 'settings': 'handle_settings'}
 
 
 def dispatch(request, engine, send):

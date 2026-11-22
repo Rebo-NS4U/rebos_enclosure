@@ -8,13 +8,25 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'system/apps/media'))
 import menu_backend
-from live_subtitles import LiveSubtitles, CaptionOptions, cues_from_whisper, recognize
+from menu_requests import MenuRequest
+from live_subtitles import LiveSubtitles, CaptionOptions, cues_from_whisper, recognize, speech_spans
 
-class SpanishCaptionTests(unittest.TestCase):
+class SpeechSpanTests(unittest.TestCase):
+    def test_group_nearby_english_speech_and_preserve_long_pauses(self):
+        output = (b'Speech segment 0: start = 20, end = 100\n'
+                  b'Speech segment 1: start = 180, end = 300\n'
+                  b'Speech segment 2: start = 450, end = 620')
+        self.assertEqual(speech_spans(output, 'en'), [(0.2, 3), (4.5, 6.2)])
+        for language in ('es', 'auto'):
+            self.assertEqual(speech_spans(output, language), [(0.2, 1), (1.8, 3), (4.5, 6.2)])
+        self.assertEqual(speech_spans(b'No speech', 'en'), [])
+
+
+class TranslatedCaptionTests(unittest.TestCase):
     def test_auto_detection_changes_language_between_speech_spans(self):
         import subprocess
         import wave
-        from live_subtitles import BINARY, SPANISH_MODEL
+        from live_subtitles import BINARY, MULTILINGUAL_MODEL
         calls = []
         progress = []
         with tempfile.TemporaryDirectory() as folder:
@@ -43,13 +55,14 @@ class SpanishCaptionTests(unittest.TestCase):
             for command in calls:
                 self.assertIn('--translate', command)
                 self.assertEqual(command[command.index('-l') + 1], 'auto')
-                self.assertEqual(command[command.index('-m') + 1], str(SPANISH_MODEL))
+                self.assertEqual(command[command.index('-m') + 1], str(MULTILINGUAL_MODEL))
 
     def test_translation_uses_speech_spans_instead_of_reordered_token_times(self):
         import subprocess
         import wave
-        from live_subtitles import SPANISH_MODEL, BINARY
+        from live_subtitles import MULTILINGUAL_MODEL, BINARY
         commands = []
+        clip_lengths = []
         with tempfile.TemporaryDirectory() as folder:
             wav = Path(folder) / 'speech.wav'
             with wave.open(str(wav), 'wb') as audio:
@@ -59,40 +72,73 @@ class SpanishCaptionTests(unittest.TestCase):
                 commands.append(command)
                 if command[0] != str(BINARY):
                     return subprocess.CompletedProcess(command, 0,
-                        b'Speech segment 0: start = 200, end = 400\nSpeech segment 1: start = 700, end = 900', b'')
+                        b'Speech segment 0: start = 200, end = 290\n'
+                        b'Speech segment 1: start = 310, end = 400\n'
+                        b'Speech segment 2: start = 700, end = 900', b'')
+                with wave.open(command[command.index('-f') + 1], 'rb') as clip:
+                    clip_lengths.append(clip.getnframes())
                 prefix = Path(command[command.index('-of') + 1])
                 prefix.with_suffix('.json').write_text(json.dumps({'transcription': [{
                     'text': 'Hello world.', 'offsets': {'from': 0, 'to': 0},
                     'tokens': [{'text': 'Wrong token timing', 'offsets': {'from': 0, 'to': 1}}]}]}))
                 return subprocess.CompletedProcess(command, 0, b'', b'')
-            data = recognize(wav, Path(folder) / 'translated', run=run, language='es')
-            self.assertEqual(cues_from_whisper(data, 32),
-                             [(34, 36, 'Hello world.'), (39, 41, 'Hello world.')])
-            for command in commands[1:]:
-                self.assertIn('--translate', command)
-                self.assertEqual(command[command.index('-l') + 1], 'es')
-                self.assertEqual(command[command.index('-m') + 1], str(SPANISH_MODEL))
+            upgraded_model = Path(folder) / 'upgraded.bin'
+            upgraded_model.touch()
+            modes = [('es', True), ('fr', False), ('de', False), ('fr', True), ('de', True)]
+            for language, installed in modes:
+                model_path = upgraded_model if installed else Path(folder) / 'missing.bin'
+                use_upgrade = installed and language in ('fr', 'de')
+                with self.subTest(language=language, installed=installed), patch('live_subtitles.FRENCH_GERMAN_MODEL', model_path):
+                    commands.clear()
+                    clip_lengths.clear()
+                    data = recognize(wav, Path(folder) / 'translated', run=run, language=language)
+                    first_cues = [(34, 36, 'Hello world.')] if use_upgrade else [
+                        (34, 34.9, 'Hello world.'), (35.1, 36, 'Hello world.')]
+                    self.assertEqual(cues_from_whisper(data, 32), first_cues + [(39, 41, 'Hello world.')])
+                    if use_upgrade:
+                        frames = 40000 if language == 'fr' else 32000
+                        self.assertEqual(clip_lengths, [frames, frames])
+                    else:
+                        self.assertEqual(clip_lengths, [14400, 14400, 32000])
+                    for command in commands[1:]:
+                        self.assertIn('--translate', command)
+                        self.assertEqual(command[command.index('-l') + 1], language)
+                        expected_model = upgraded_model if use_upgrade else MULTILINGUAL_MODEL
+                        self.assertEqual(command[command.index('-m') + 1], str(expected_model))
+                        self.assertEqual(command[command.index('-bs') + 1], '5' if use_upgrade else '1')
+                        if use_upgrade:
+                            self.assertEqual(command[command.index('-ac') + 1], '384')
+                            self.assertIn('-oj', command)
+                        else:
+                            self.assertIn('-ojf', command)
             self.assertFalse(list(Path(folder).glob('*-speech-*')))
 
     def test_language_switch_replaces_captions_without_restarting_player(self):
         engine = menu_backend.Engine()
-        old = Mock(language='en')
-        engine.captions = old
-        engine.session = Mock()
+        engine.session = Mock(subtitle_source='whisper', caption_error='')
         engine.links = ['https://example.test/video', '', '', '']
         engine.file_loaded = True
-        engine.settings.update(live_subtitles=True, caption_language='es', caption_delay=1.5)
-        with patch.object(menu_backend, 'LiveSubtitles') as factory, patch.object(menu_backend, 'send'), patch.object(engine, 'prefetch_next'):
-            engine.settings_changed()
-            old.close.assert_called_once()
-            engine.session.clear_captions.assert_called_once()
-            self.assertEqual(factory.call_args.kwargs['options'].language, 'es')
-            self.assertEqual(factory.call_args.kwargs['options'].delay, 1.5)
+        engine.settings.update(live_subtitles=True, caption_language='en', caption_delay=1.5)
+        send = Mock()
+        with patch.object(menu_backend, 'LiveSubtitles') as factory, patch.object(menu_backend, 'send'), patch.object(engine, 'prefetch_next'), patch('menu_requests.app.save_json') as save:
+            for language in ('es', 'fr', 'de'):
+                with self.subTest(language=language):
+                    old = Mock(language=engine.settings['caption_language'])
+                    engine.captions = old
+                    engine.session.clear_captions.reset_mock()
+                    request = {'action': 'settings', 'settings': {'caption_language': language}}
+                    MenuRequest(request, engine, send).handle_settings()
+                    self.assertEqual(save.call_args.args[1]['caption_language'], language)
+                    self.assertEqual(send.call_args.args[0]['data']['caption_language'], language)
+                    old.close.assert_called_once()
+                    engine.session.clear_captions.assert_called_once()
+                    self.assertEqual(factory.call_args.kwargs['options'].language, language)
+                    self.assertEqual(factory.call_args.kwargs['options'].delay, 1.5)
             engine.session.load.assert_not_called()
             engine.session.close.assert_not_called()
 
-    def test_missing_spanish_model_reports_the_required_file(self):
-        with patch('live_subtitles.SPANISH_MODEL', Path('/missing/ggml-base.bin')):
+    def test_missing_multilingual_model_reports_the_required_file(self):
+        with patch('live_subtitles.MULTILINGUAL_MODEL', Path('/missing/ggml-base.bin')):
             with self.assertRaisesRegex(RuntimeError, 'ggml-base.bin'):
                 LiveSubtitles(['video', '', '', ''], '/tmp', lambda _: None, lambda _: None, options=CaptionOptions(language='es'))
 
@@ -139,6 +185,25 @@ class CaptionSchedulingTests(unittest.TestCase):
             self.assertEqual(worker.position, 1234)
             self.assertEqual(worker.duration, 2400)
 
+    def test_completion_keeps_published_cues_without_reloading_the_player(self):
+        with tempfile.TemporaryDirectory() as folder, patch('live_subtitles.threading.Thread'), patch.object(Path, 'is_file', return_value=True):
+            ready, status = Mock(), Mock()
+            worker = LiveSubtitles(['video', '', '', ''], folder, ready, status)
+            worker.post = lambda callback, value: callback(value)
+            def transcribe(block):
+                if block == 0:
+                    worker.partial[block] = [(1, 2, 'Hello')]
+                    worker.publish()
+                    return worker.partial[block]
+                worker.cancelled = True
+                return []
+            worker.transcribe = transcribe
+            worker.work()
+            ready.assert_called_once_with(str(worker.path))
+            self.assertIn('Hello', worker.path.read_text())
+            status.assert_called_with('Local English captions ready')
+            self.assertEqual(worker.blocks[1], [])
+
     def test_worker_does_not_skip_dialogue_as_playback_advances(self):
         import threading
         from live_subtitles import CHUNK
@@ -154,6 +219,7 @@ class CaptionSchedulingTests(unittest.TestCase):
         worker.post = Mock()
         worker.on_status = Mock()
         worker.publish = Mock()
+        worker.publish_status = Mock()
         generated = []
         def transcribe(block):
             generated.append(block * CHUNK)

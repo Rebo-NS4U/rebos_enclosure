@@ -40,8 +40,18 @@ PanelWindow {
     property string category: "most-popular"
     property string message: "Choose a show to see its details"
     property string playback: ""
+    property bool downloadActive: false
+    property string downloadStatus: ""
+    property string beforeDownloads: "browse"
+    property var savedDownloads: ({folder: "", files: []})
+    property int downloadsRequest: 0
+    property bool downloadsBusy: false
+    property string downloadsError: ""
+    property bool trashDownloadBusy: false
+    onOpenedChanged: if (!opened) trashDownloadPrompt.close()
     property bool playbackPaused: false
     property bool seekAvailable: false
+    property bool introAvailable: false
     property string seekTargetText: ""
     property bool nextEpisodeAvailable: false
     property string nextEpisodeLabel: "Next episode"
@@ -59,6 +69,8 @@ PanelWindow {
     readonly property bool nextOverlayVisible: ready && nextEpisodeAvailable && playbackWindowFocused
         && !opened && !GlobalStates.lockscreenVisible && !NiriService.overviewOpen
     readonly property bool seekOverlayVisible: ready && seekAvailable && playbackWindowFocused
+        && !opened && !GlobalStates.lockscreenVisible && !NiriService.overviewOpen
+    readonly property bool introOverlayVisible: ready && introAvailable && playbackWindowFocused
         && !opened && !GlobalStates.lockscreenVisible && !NiriService.overviewOpen
     onPlayerWindowPresentChanged: { if (playerWindowPresent) backendStarted = true; }
     Component.onCompleted: { if (playerWindowPresent) backendStarted = true; }
@@ -100,7 +112,7 @@ PanelWindow {
     Timer {
         interval: 3000
         running: !root.opened && !root.playerWindowPresent
-        onTriggered: Quickshell.quit()
+        onTriggered: Qt.quit()
     }
     visible: presented && !GlobalStates.lockscreenVisible
     mask: Region {
@@ -121,10 +133,12 @@ PanelWindow {
         opened = true;
         backendStarted = true;
         if (ready && shows.count === 0 && !loading) load(false);
+        if (pageView === "downloads") refreshDownloads();
         Qt.callLater(() => pageView === "browse" ? search.focusInput() : card.forceActiveFocus());
     }
     function back(): void {
         if (pageView === "settings") pageView = previousPage;
+        else if (pageView === "downloads") pageView = beforeDownloads;
         else if (pageView === "filters") pageView = "browse";
         else if (pageView === "details") pageView = "browse";
         else opened = false;
@@ -132,6 +146,28 @@ PanelWindow {
     }
     function send(data): void {
         if (ready) backend.write(JSON.stringify(data) + "\n");
+    }
+    function startDownload(data): void {
+        downloadActive = true;
+        downloadStatus = "Preparing download…";
+        send(data);
+    }
+    function openDownloads(): void {
+        beforeDownloads = pageView;
+        pageView = "downloads";
+        downloadsList.forceActiveFocus();
+        refreshDownloads();
+    }
+    function refreshDownloads(): void {
+        if (!ready) return;
+        downloadsBusy = true;
+        downloadsError = "";
+        downloadsRequest++;
+        send({action: "downloads", request: downloadsRequest});
+    }
+    function openDownloadUrl(url: string): void {
+        if (Qt.openUrlExternally(url)) opened = false;
+        else downloadsError = "Could not open this item.";
     }
     function seekTime(seconds: real): string {
         const time = Math.floor(seconds);
@@ -205,7 +241,7 @@ PanelWindow {
         episodes = [];
         send({action: "season", request: detailRequest, show: selectedShow, seasonId: season.id});
     }
-    function load(append: bool): void {
+    function load(append) {
         if (!ready || (append && (loading || !hasMore))) return;
         requestId++;
         if (!append) { cataloguePage = 1; shows.clear(); hasMore = true; emptyCataloguePages = 0; }
@@ -310,6 +346,8 @@ PanelWindow {
                 inFlightSettings = ({});
                 settings = Object.assign({}, confirmedSettings);
                 ready = false;
+                downloadsBusy = false;
+                trashDownloadBusy = false;
                 nextEpisodeAvailable = false;
                 nextEpisodeResumesPlayback = false;
                 if (loading && cataloguePage > 1) cataloguePage--;
@@ -320,6 +358,9 @@ PanelWindow {
                 message = "Reconnecting to playback service…";
             } else if (data.event === "ready") {
                 ready = true;
+                trashDownloadBusy = false;
+                if (downloadActive) downloadStatus = "The download was interrupted.";
+                downloadActive = false;
                 if (message === "Reconnecting to playback service…" || message.startsWith("Playback menu disconnected"))
                     message = shows.count > 0 ? shows.count + " results" : "Choose a show to see its details";
                 confirmedSettings = Object.assign({}, data.settings);
@@ -336,6 +377,7 @@ PanelWindow {
                 youtubeAccount = data.youtubeAccount ?? youtubeAccount;
                 youtubeBusy = false;
                 if (opened && shows.count === 0) load(false);
+                if (opened && pageView === "downloads") refreshDownloads();
             } else if (data.event === "catalogue" && data.request === requestId) {
                 const existing = new Map();
                 for (let i = 0; i < shows.count; i++) existing.set(shows.get(i).id, i);
@@ -410,6 +452,16 @@ PanelWindow {
             } else if (data.event === "verification") {
                 opened = false;
                 playback = data.text;
+            } else if (data.event === "download") {
+                downloadActive = data.active;
+                downloadStatus = data.text;
+                if (opened && pageView === "downloads" && !data.active) refreshDownloads();
+            } else if (data.event === "downloads" && data.request === downloadsRequest) {
+                savedDownloads = data.data;
+                downloadsBusy = false;
+            } else if (data.event === "trash_download") {
+                trashDownloadBusy = false;
+                refreshDownloads();
             } else if (data.event === "playback") {
                 playback = data.text;
                 if (/^(Playing|Paused) · /.test(data.text)) playbackWindowTitle = data.text.replace(/^(Playing|Paused) · /, "");
@@ -420,6 +472,8 @@ PanelWindow {
                 nextEpisodeResumesPlayback = data.resumes ?? false;
             } else if (data.event === "paused") {
                 playbackPaused = data.value;
+            } else if (data.event === "skip-intro") {
+                introAvailable = data.available;
             } else if (data.event === "seek-preview") {
                 seekAvailable = data.available;
                 seekTargetText = data.target == null ? "" : "Seeking to " + seekTime(data.target);
@@ -448,7 +502,18 @@ PanelWindow {
                 }
                 if (selectedShow.id === data.data.id) selectedShow = Object.assign({}, selectedShow, {image: data.data.image});
             } else if (data.event === "error") {
-                if (data.action === "settings") {
+                if (data.action === "trash_download") {
+                    trashDownloadBusy = false;
+                    downloadsError = data.text;
+                } else if (data.action === "downloads") {
+                    if (data.request === downloadsRequest) {
+                        downloadsBusy = false;
+                        downloadsError = data.text;
+                    }
+                } else if (data.action === "download" || data.action === "download_season") {
+                    downloadActive = false;
+                    downloadStatus = data.text;
+                } else if (data.action === "settings") {
                     settleSettings(data, true);
                 } else if (data.action === "catalogue" && data.request === requestId) {
                     loading = false; loadFailed = true;
@@ -518,6 +583,7 @@ PanelWindow {
             root.nextEpisodeAvailable = false;
             root.nextEpisodeResumesPlayback = false;
             root.seekAvailable = false;
+            root.introAvailable = false;
             root.seekTargetText = "";
             root.backendStarted = false;
             root.loading = false;
@@ -533,6 +599,7 @@ PanelWindow {
     PlaybackNextOverlay {
         id: nextOverlay
         offered: root.nextOverlayVisible
+        introAvailable: root.introOverlayVisible
         seekAvailable: root.seekOverlayVisible
         seekTargetText: root.seekTargetText
         buttonLabel: root.nextEpisodeLabel
@@ -543,6 +610,7 @@ PanelWindow {
         fullscreen: NiriService.fullscreenOutputs.includes(outputName)
         onActivated: root.send({action: "next_episode"})
         onSkip: direction => root.send({action: "skip", direction: direction})
+        onSkipIntro: root.send({action: "skip_intro"})
     }
     ListModel { id: shows }
     onActiveChanged: fillGridTimer.restart()
@@ -617,12 +685,18 @@ PanelWindow {
                 MenuButton { visible: root.pageView !== "browse"; text: "‹ Back"; onClicked: root.back() }
                 StyledText {
                     Layout.fillWidth: true
-                    text: root.pageView === "details" ? (root.selectedShow.title ?? root.mediaName) : root.pageView === "settings" ? "Media settings" : root.pageView === "filters" ? "Search filters" : "Media Browser"
+                    text: root.pageView === "details" ? (root.selectedShow.title ?? root.mediaName)
+                        : ({settings: "Media settings", filters: "Search filters", downloads: "Downloads"})[root.pageView] ?? "Media Browser"
                     font.pixelSize: Styling.fontSize(6)
                     font.bold: true
                     elide: Text.ElideRight
                 }
                 BusyIndicator { running: root.loading || root.detailLoading; visible: running; implicitWidth: root.unit * 2; implicitHeight: implicitWidth }
+                MenuButton {
+                    text: "Downloads"
+                    visible: root.pageView === "browse" || root.pageView === "details"
+                    onClicked: root.openDownloads()
+                }
                 MenuButton {
                     text: "Settings"
                     visible: root.pageView !== "settings"
@@ -729,7 +803,7 @@ PanelWindow {
                         spacing: root.unit
                         StyledText {
                             Layout.fillWidth: true
-                            text: "No results"
+                            text: root.loadFailed ? "Could not load results" : "No results"
                             font.pixelSize: Styling.fontSize(4)
                             font.bold: true
                             horizontalAlignment: Text.AlignHCenter
@@ -950,6 +1024,17 @@ PanelWindow {
                     }
                     StyledText { text: root.episodes.length + (root.isYoutube ? (root.episodes.length === 1 ? " video" : " videos") : root.mediaKind === "movies" ? " movie" : (root.episodes.length === 1 ? " episode" : " episodes")); Layout.fillWidth: true; font.bold: true }
                     MenuButton {
+                        text: root.downloadActive ? "Downloading…" : "Download"
+                        enabled: root.ready && !root.downloadActive && !!root.episodes[root.selectedEpisode]
+                        onClicked: root.startDownload({action: "download", show: root.selectedShow, episode: root.episodes[root.selectedEpisode]})
+                    }
+                    MenuButton {
+                        visible: root.mediaKind === "tv" && !!root.details.seasonId
+                        enabled: root.ready && !root.detailLoading && !root.downloadActive && root.episodes.length > 0
+                        text: "Download Season"
+                        onClicked: root.startDownload({action: "download_season", show: root.selectedShow, seasonId: root.details.seasonId})
+                    }
+                    MenuButton {
                         id: playSelection
                         text: root.episodes.length ? (root.mediaKind === "movies" || root.isYoutube ? "Play" : "Play · " + root.episodeLabel(root.episodes[root.selectedEpisode])) : root.detailLoading ? "Loading…" : "Unavailable"
                         enabled: root.episodes.length > 0
@@ -986,6 +1071,120 @@ PanelWindow {
                             selected: root.selectedEpisode === episode.index
                             onClicked: root.selectedEpisode = episode.index
                             onDoubleClicked: root.send({action: "play", queue: root.youtubeQueue(), show: root.selectedShow, episodes: root.episodes, index: episode.index})
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+                visible: root.pageView === "downloads"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                RowLayout {
+                    Layout.fillWidth: true
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: root.downloadsError || (!root.ready ? "Connecting to playback service…"
+                            : root.downloadsBusy ? "Loading downloads…"
+                            : root.savedDownloads.files.length === 0 ? "No downloads yet"
+                            : root.savedDownloads.files.length === 1 ? "1 file"
+                            : root.savedDownloads.files.length + " files")
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                    }
+                    MenuButton {
+                        text: "Refresh"
+                        enabled: root.ready && !root.downloadsBusy
+                        onClicked: root.refreshDownloads()
+                    }
+                    MenuButton {
+                        text: "Open Folder"
+                        enabled: root.savedDownloads.folder.length > 0
+                        onClicked: root.openDownloadUrl(root.savedDownloads.folder)
+                    }
+                }
+                ListView {
+                    id: downloadsList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: root.unit * 0.35
+                    model: root.savedDownloads.files
+                    keyNavigationEnabled: true
+                    Keys.onReturnPressed: {
+                        if (currentItem) root.openDownloadUrl(currentItem.modelData.url);
+                    }
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: RowLayout {
+                        id: downloadRow
+                        required property var modelData
+                        width: downloadsList.width - root.unit
+                        MenuButton {
+                            id: downloadTitle
+                            Layout.fillWidth: true
+                            text: downloadRow.modelData.name
+                            selected: downloadsList.activeFocus && downloadRow.ListView.isCurrentItem
+                            onClicked: root.openDownloadUrl(downloadRow.modelData.url)
+                            contentItem: StyledText {
+                                text: downloadTitle.text
+                                textFormat: Text.PlainText
+                                color: downloadTitle.selected ? Colors.overPrimary : Colors.overSurface
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideMiddle
+                            }
+                        }
+                        MenuButton {
+                            text: "Play"
+                            Accessible.name: "Play " + downloadRow.modelData.name
+                            onClicked: root.openDownloadUrl(downloadRow.modelData.url)
+                        }
+                        MenuButton {
+                            text: "Delete"
+                            Accessible.name: "Delete " + downloadRow.modelData.name
+                            enabled: root.ready && !root.trashDownloadBusy
+                            onClicked: {
+                                trashDownloadPrompt.fileName = downloadRow.modelData.name;
+                                trashDownloadPrompt.open();
+                            }
+                        }
+                    }
+                }
+                Popup {
+                    id: trashDownloadPrompt
+                    property string fileName: ""
+                    parent: card
+                    anchors.centerIn: parent
+                    width: Math.min(card.width - 2 * root.unit, root.unit * 36)
+                    padding: root.unit
+                    modal: true
+                    focus: true
+                    closePolicy: Popup.CloseOnEscape
+                    onOpened: cancelTrashButton.forceActiveFocus()
+                    background: StyledRect { variant: "popup"; radius: Styling.radius(12) }
+                    contentItem: ColumnLayout {
+                        StyledText { text: "Move this download to Trash?"; font.bold: true }
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: trashDownloadPrompt.fileName
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
+                        RowLayout {
+                            Layout.alignment: Qt.AlignRight
+                            MenuButton {
+                                id: cancelTrashButton
+                                text: "Cancel"
+                                onClicked: trashDownloadPrompt.close()
+                            }
+                            MenuButton {
+                                text: "Move to Trash"
+                                enabled: root.ready && !root.trashDownloadBusy
+                                onClicked: {
+                                    root.trashDownloadBusy = true;
+                                    root.downloadsError = "";
+                                    root.send({action: "trash_download", name: trashDownloadPrompt.fileName});
+                                    trashDownloadPrompt.close();
+                                }
+                            }
                         }
                     }
                 }
@@ -1311,8 +1510,14 @@ PanelWindow {
                             checked: root.settings.live_subtitles ?? true
                             onToggled: root.updateSetting("live_subtitles", checked)
                         }
+                        WhisperModePicker {
+                            objectName: "whisper-mode-settings"
+                            language: root.settings.caption_language ?? "auto"
+                            onLanguageSelected: language => root.updateSetting("caption_language", language)
+                            Layout.fillWidth: true
+                        }
                         StyledText {
-                            text: "Generated subtitles run locally on your computer. With translation off, speech is treated as English. YouTube uses its own captions."
+                            text: "Whisper generates English subtitles on this computer. Choose English for English-only audio, especially on slower computers. Auto detects each spoken passage, so it can follow language changes. YouTube uses its own captions."
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             color: Colors.overSurfaceVariant
@@ -1335,13 +1540,6 @@ PanelWindow {
                             wrapMode: Text.Wrap
                             color: Colors.overSurfaceVariant
                         }
-                        MediaCheckBox {
-                            Layout.fillWidth: true
-                            text: "Translate other languages to English"
-                            palette.windowText: Colors.overSurface
-                            checked: (root.settings.caption_language ?? "auto") === "auto"
-                            onToggled: root.updateSetting("caption_language", checked ? "auto" : "en")
-                        }
                         RowLayout {
                             Layout.fillWidth: true
                             StyledText { text: "Subtitle timing"; Layout.preferredWidth: root.unit * 10 }
@@ -1362,6 +1560,22 @@ PanelWindow {
                             color: Colors.overSurfaceVariant
                         }
                     }
+                }
+            }
+            RowLayout {
+                visible: root.downloadActive || root.downloadStatus.length > 0
+                Layout.fillWidth: true
+                StyledText {
+                    text: root.downloadStatus
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: Colors.overSurfaceVariant
+                }
+                MenuButton {
+                    text: "Stop Download"
+                    visible: root.downloadActive
+                    enabled: root.ready
+                    onClicked: root.send({action: "stop_download"})
                 }
             }
             StyledText {
@@ -1386,23 +1600,83 @@ PanelWindow {
                     onClicked: root.send({action: "next_episode"})
                 }
                 MenuButton { text: "Play"; visible: root.playbackPaused && !root.nextEpisodeResumesPlayback; selected: true; onClicked: root.send({action: "resume"}) }
-                MenuCombo {
-                    id: subtitleSwitcher
-                    Layout.preferredWidth: root.unit * 31
+                MenuButton {
+                    id: subtitleButton
+                    objectName: "playback-subtitles-button"
+                    readonly property var tracks: root.subtitleTracks.options ?? []
+                    readonly property string sourceLabel: tracks.find(track => track.id === root.subtitleTracks.selected)?.label ?? "Off"
+                    readonly property bool whisper: root.subtitleTracks.selected === "whisper"
+                    readonly property string modeLabel: ({en: "English", es: "Spanish", fr: "French", de: "German", auto: "Auto"})[root.settings.caption_language] ?? "Auto"
+                    text: "Subtitles · " + (whisper ? "Whisper · " + modeLabel : sourceLabel)
+                          + (root.subtitleTracks.failed ? " · unavailable" : root.subtitleTracks.generating ? " · preparing" : "")
                     Layout.maximumWidth: card.width * 0.45
-                    model: (root.subtitleTracks.options ?? []).map(row => row.label)
-                    currentIndex: Math.max(0, (root.subtitleTracks.options ?? []).findIndex(row => row.id === root.subtitleTracks.selected))
-                    displayText: "Subtitles: " + currentText + (root.subtitleTracks.failed ? " · unavailable" : root.subtitleTracks.generating ? " · preparing" : "")
                     enabled: root.ready && (root.subtitleTracks.available ?? false)
-                    Accessible.name: "Active subtitle source: " + currentText
-                    onActivated: root.send({action: "subtitle_source", source: root.subtitleTracks.options[currentIndex].id})
+                    selected: subtitlePanel.visible
+                    onClicked: subtitlePanel.visible ? subtitlePanel.close() : subtitlePanel.open()
+                    onEnabledChanged: if (!enabled) subtitlePanel.close()
+                    onVisibleChanged: if (!visible) subtitlePanel.close()
+
+                    Popup {
+                        id: subtitlePanel
+                        objectName: "playback-subtitles-panel"
+                        x: Math.max(-subtitleButton.mapToItem(card, 0, 0).x + root.unit, subtitleButton.width - width)
+                        y: -height - root.unit * 0.5
+                        width: Math.min(card.width - 2 * root.unit, root.unit * 38)
+                        padding: root.unit
+                        focus: true
+                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                        background: StyledRect { variant: "popup"; radius: Styling.radius(12) }
+                        onOpened: sourceList.forceActiveFocus()
+                        contentItem: ColumnLayout {
+                            spacing: root.unit * 0.5
+                            StyledText { text: "Subtitle source"; font.bold: true }
+                            ListView {
+                                id: sourceList
+                                objectName: "playback-subtitle-sources"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.min(contentHeight, card.height * 0.35)
+                                clip: true
+                                model: subtitleButton.tracks
+                                currentIndex: model.findIndex(track => track.id === root.subtitleTracks.selected)
+                                keyNavigationEnabled: true
+                                Keys.onReturnPressed: if (currentItem) currentItem.clicked()
+                                Keys.onEnterPressed: if (currentItem) currentItem.clicked()
+                                Keys.onSpacePressed: if (currentItem) currentItem.clicked()
+                                delegate: MenuButton {
+                                    id: sourceRow
+                                    required property var modelData
+                                    width: sourceList.width
+                                    text: modelData.label
+                                    selected: root.subtitleTracks.selected === modelData.id
+                                    activeFocusOnTab: false
+                                    Accessible.checkable: true
+                                    Accessible.checked: selected
+                                    background: StyledRect {
+                                        variant: sourceRow.selected ? "primary" : sourceRow.hovered || sourceRow.ListView.isCurrentItem && sourceList.activeFocus ? "focus" : "common"
+                                        radius: Styling.radius(8)
+                                    }
+                                    onClicked: root.send({action: "subtitle_source", source: modelData.id})
+                                }
+                                ScrollIndicator.vertical: ScrollIndicator {}
+                            }
+                            WhisperModePicker {
+                                objectName: "whisper-mode-playback"
+                                language: root.settings.caption_language ?? "auto"
+                                onLanguageSelected: language => root.updateSetting("caption_language", language)
+                                columns: 1
+                                Layout.fillWidth: true
+                                visible: subtitleButton.whisper
+                            }
+                        }
+                    }
                 }
                 MenuButton { text: "Stop"; onClicked: root.send({action: "stop"}) }
             }
             RowLayout {
-                visible: root.ready && root.seekAvailable
-                MenuButton { text: "−10 s"; Accessible.name: "Skip back 10 seconds"; onClicked: root.send({action: "skip", direction: "back"}) }
-                MenuButton { text: "+10 s"; Accessible.name: "Skip forward 10 seconds"; onClicked: root.send({action: "skip", direction: "forward"}) }
+                visible: root.ready && (root.seekAvailable || root.introAvailable)
+                MenuButton { text: "Skip Intro"; visible: root.introAvailable; onClicked: root.send({action: "skip_intro"}) }
+                MenuButton { text: "−10 s"; Accessible.name: "Skip back 10 seconds"; visible: root.seekAvailable; onClicked: root.send({action: "skip", direction: "back"}) }
+                MenuButton { text: "+10 s"; Accessible.name: "Skip forward 10 seconds"; visible: root.seekAvailable; onClicked: root.send({action: "skip", direction: "forward"}) }
                 StyledText { text: root.seekTargetText; font.bold: true }
             }
         }

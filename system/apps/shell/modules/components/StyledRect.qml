@@ -16,7 +16,8 @@ ClippingRectangle {
     property string styleOverride: ""
     property bool materialPreview: false
     property bool barSurface: false
-    property bool controlSurface: false
+    property bool buttonSurface: false
+    readonly property bool controlSurface: buttonSurface && (styleOverride || Styling.shellStyle) === "terminal-hardware"
     property bool controlPressed: false
     // Color samples need their exact fill, without a surface shader over it.
     property color fillColor: "transparent"
@@ -272,6 +273,23 @@ ClippingRectangle {
         color: Qt.alpha(Config.resolveColor(Config.theme.shadowColor), Config.theme.shadowOpacity)
         blur: Config.theme.shadowBlur * 16
         radius: root.radius
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: Config.theme.backgroundFinish !== "default" && !root.buttonSurface
+            && !root.hasFillColor && root.rectOpacity > 0
+            && (root.barSurface || ["bg", "popup", "bar"].includes(root.variant))
+        sourceComponent: Rectangle {
+            objectName: "background-finish"
+            opacity: root.rectOpacity
+            gradient: Gradient {
+                orientation: Config.theme.backgroundFinish === "two-tone" ? Gradient.Horizontal : Gradient.Vertical
+                GradientStop { position: 0; color: Qt.alpha(Colors.primary, 0.26) }
+                GradientStop { position: 0.55; color: Qt.alpha(Colors.primary, 0) }
+                GradientStop { position: 1; color: Qt.alpha(Colors.tertiary, Config.theme.backgroundFinish === "two-tone" ? 0.26 : 0) }
+            }
+        }
     }
 
     // Structural glass: perimeter details leave the central reading area clear.
@@ -721,7 +739,7 @@ ClippingRectangle {
         readonly property bool panel: ["bg", "popup", "pane", "surface", "surfaceContainer", "internalbg", "focus", "surfaceVariant"].includes(root.variant)
         active: !root.hasFillColor && root.rectOpacity > 0 && (finish === "monolith"
             ? panel || root.controlSurface || ["common", "primary", "primaryfocus", "secondary", "secondaryfocus", "tertiary", "tertiaryfocus", "error", "errorfocus"].includes(root.variant)
-            : !root.controlSurface && ["frosted", "suspended-film"].includes(finish) && (panel || root.variant === "bar"))
+            : finish === "guilloche" && !root.buttonSurface && (root.barSurface || ["bg", "popup", "bar"].includes(root.variant)))
         sourceComponent: Canvas {
             objectName: "surface-edge-canvas"
             anchors.fill: parent
@@ -778,54 +796,41 @@ ClippingRectangle {
                 bed([[.76,.895,0],[.83,.795,.10],[.86,.78,.19],[.95,.729,0]], pigment, 0.26)
             }
 
-            function paintFrost(ctx) {
-                const band = Math.min(outer ? 14 : 6, height * 0.18, width * 0.18)
-                // The polished rim encloses a sandblasted margin. Bias the grains
-                // towards the edge and keep their arrangement stable on repaint.
-                ctx.lineWidth = 1
-                ctx.strokeStyle = Qt.alpha(pigment, outer ? 0.36 : 0.19)
-                if (root.traceThemeFrame(ctx, 2.5)) ctx.stroke()
-                let seed = 3947
-                function sample() {
-                    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-                    return seed / 4294967296
-                }
-                const perimeter = 2 * (width + height)
-                ctx.fillStyle = Qt.alpha(pigment, outer ? 0.31 : 0.21)
-                for (let i = 0; i < Math.min(2400, perimeter * band / 6); ++i) {
-                    const along = sample() * perimeter
-                    const inset = 1 + Math.pow(sample(), 2) * band
-                    let x, y
-                    if (along < width) { x = along; y = inset }
-                    else if (along < width + height) { x = width - inset; y = along - width }
-                    else if (along < 2 * width + height) { x = along - width - height; y = height - inset }
-                    else { x = inset; y = along - 2 * width - height }
-                    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1)
-                }
-            }
+            readonly property bool ribbonBar: root.barSurface || root.variant === "bar"
+            onRibbonBarChanged: requestPaint()
 
-            function paintFilm(ctx) {
-                const mount = Math.min(width * 0.22, Math.max(8, cornerRadius + 3))
-                const lip = outer ? 4 : 2.5
-                const sag = Math.min(outer ? 24 : 8, height * 0.23)
-                // The return edge bows farther than the upper edge of the film.
-                ctx.beginPath()
-                ctx.moveTo(mount, lip)
-                ctx.quadraticCurveTo(width * 0.54, lip + sag * 0.48, width - mount, lip)
-                ctx.quadraticCurveTo(width * 0.62, lip + sag * 1.8, mount, lip)
-                ctx.closePath()
-                ctx.fillStyle = Qt.alpha(accent, outer ? 0.32 : 0.19)
-                ctx.fill()
-                ctx.strokeStyle = Qt.alpha(pigment, 0.39)
+            function paintGuilloche(ctx) {
+                const vertical = ribbonBar && height > width
+                const length = vertical ? height : width
+                const breadth = vertical ? width : height
+                const compact = ribbonBar || breadth < 70
+                const strands = ribbonBar ? 3 : compact ? 5 : 13
+                const steps = Math.min(240, Math.max(48, Math.ceil(length / 5)))
+                const amplitude = ribbonBar ? Math.min(3, breadth * 0.08) : breadth * 0.21
+                const ink = ctx.createLinearGradient(0, 0, vertical ? 0 : length, vertical ? length : 0)
+                ink.addColorStop(0, Qt.alpha(accent, 0.32))
+                ink.addColorStop(0.43, Qt.alpha(pigment, 0.12))
+                ink.addColorStop(0.65, Qt.alpha(accent, 0.19))
+                ink.addColorStop(1, Qt.alpha(accent, 0.32))
+                ctx.strokeStyle = ink
                 ctx.lineWidth = 1
-                ctx.stroke()
-                if (outer) {
-                    for (const x of [mount, width - mount]) {
-                        ctx.beginPath()
-                        ctx.arc(x, lip, 2, 0, Math.PI * 2)
-                        ctx.fillStyle = pigment
-                        ctx.fill()
+                // Parallel cuts fan open, twist through one another, then
+                // spread again along a shallow S-shaped sweep.
+                for (let strand = 0; strand < strands; ++strand) {
+                    const offset = strand / (strands - 1) - 0.5
+                    ctx.beginPath()
+                    for (let step = 0; step <= steps; ++step) {
+                        const t = step / steps
+                        const sweep = Math.sin(2 * Math.PI * (t - 0.12))
+                        const axis = ribbonBar ? breadth * 0.85 : breadth * (0.50 + 0.22 * sweep)
+                        const twist = 2 * Math.PI * (1.45 * t + 0.10 * sweep)
+                        const cross = axis + amplitude * Math.sin(twist + offset * 2.8)
+                        const x = vertical ? cross : t * length
+                        const y = vertical ? t * length : cross
+                        if (step === 0) ctx.moveTo(x, y)
+                        else ctx.lineTo(x, y)
                     }
+                    ctx.stroke()
                 }
             }
 
@@ -836,8 +841,7 @@ ClippingRectangle {
                 ctx.save()
                 if (root.traceThemeFrame(ctx, 0)) ctx.clip()
                 if (finish === "monolith") paintSlateFace(ctx)
-                else if (finish === "frosted") paintFrost(ctx)
-                else paintFilm(ctx)
+                else paintGuilloche(ctx)
                 ctx.restore()
             }
         }
@@ -1122,6 +1126,40 @@ ClippingRectangle {
                         color: engraving.ink; opacity: 0.28
                     }
                 }
+            }
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.buttonSurface && Config.theme.buttonFinish !== "default"
+            && !root.hasFillColor && root.rectOpacity > 0
+        sourceComponent: Item {
+            objectName: "button-finish"
+            readonly property bool inset: Config.theme.buttonFinish === "inset"
+            readonly property real margin: root.controlPressed ? 2 : 3
+            opacity: root.rectOpacity
+            Rectangle {
+                visible: parent.inset
+                anchors.fill: parent
+                anchors.margins: parent.margin
+                color: "transparent"
+                border.width: 1
+                border.color: Qt.alpha(root.itemColor, 0.48)
+                topLeftRadius: root.themeCornerRadius(root.topLeftRadius, parent.margin)
+                topRightRadius: root.themeCornerRadius(root.topRightRadius, parent.margin)
+                bottomLeftRadius: root.themeCornerRadius(root.bottomLeftRadius, parent.margin)
+                bottomRightRadius: root.themeCornerRadius(root.bottomRightRadius, parent.margin)
+            }
+            Rectangle {
+                visible: !parent.inset
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: parent.margin
+                width: Math.min(parent.width * 0.48, 48)
+                height: 2
+                radius: 1
+                color: Qt.alpha(root.itemColor, 0.72)
             }
         }
     }

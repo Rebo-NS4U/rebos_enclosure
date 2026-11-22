@@ -32,15 +32,13 @@ function validate(current, defaults, keyName) {
         return defaults;
     }
 
+    if (keyName === "shellStyle" && ["frosted-ceramic", "suspended-film", "circuit-glass", "prism-glass", "optical-instrument"].includes(current)) return "guilloche";
     if (keyName === "shellStyle" && current === "smoked-acrylic") return "glass-vault";
     if (keyName === "shellStyle" && current === "glass-console") return "radar-station";
-    if (keyName === "shellStyle" && current === "circuit-glass") return "suspended-film";
     if (keyName === "shellStyle" && current === "liquid-glass") return "radar-station";
-    if (keyName === "shellStyle" && current === "prism-glass") return "suspended-film";
     if (keyName === "shellStyle" && current === "condensation") return "radar-station";
-    if (keyName === "shellStyle" && current === "optical-instrument") return "suspended-film";
     if (keyName === "shellStyle" && current === "dithered") return "quiet";
-    if (keyName === "shellStyle" && ["glass", "quiet", "colorful", "custom", "instrument", "frosted", "monolith", "blueprint", "terminal-hardware", "glass-vault", "radar-station", "suspended-film", "canopy", "orbital", "metropolis", "clear-glass"].indexOf(current) === -1) {
+    if (keyName === "shellStyle" && ["glass", "quiet", "colorful", "custom", "instrument", "frosted", "monolith", "blueprint", "terminal-hardware", "glass-vault", "radar-station", "guilloche", "canopy", "orbital", "metropolis", "clear-glass"].indexOf(current) === -1) {
         return defaults;
     }
     if (keyName === "desktopBlur" && ["medium", "light", "shell", "off"].indexOf(current) === -1) return defaults;
@@ -48,6 +46,8 @@ function validate(current, defaults, keyName) {
     if (keyName === "ditherTintColor") return /^#[0-9a-f]{6}$/i.test(current) ? current.toLowerCase() : defaults;
     if (keyName === "ditherBorder" && ["band", "dotted", "double"].indexOf(current) === -1) return defaults;
     if (keyName === "wallpaperDitherStrength" && ["normal", "strong", "intense"].indexOf(current) === -1) return defaults;
+    if (keyName === "buttonFinish" && !["default", "inset", "underline"].includes(current)) return defaults;
+    if (keyName === "backgroundFinish" && !["default", "wash", "two-tone"].includes(current)) return defaults;
     if (keyName === "shellTransparency") return Number.isFinite(current) ? Math.round(Math.max(-1, Math.min(100, current))) : defaults;
     if (keyName === "blurStrength" || keyName === "ditherStrength") {
         return Number.isFinite(current) ? Math.round(Math.max(0, Math.min(100, current))) : defaults;

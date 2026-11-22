@@ -63,6 +63,61 @@ class VisualPolishTests(unittest.TestCase):
         self.assertEqual(status, 0, output[-7000:])
         self.assertIn('VISUAL POLISH PASSED', output)
 
+    def test_wallpaper_gallery(self):
+        self.check_qml('shell', '''import QtQuick
+import QtTest
+import Quickshell
+import qs.modules.globals
+import qs.modules.widgets.dashboard.controls
+ShellRoot {
+ FloatingWindow {
+  visible: true; implicitWidth: 1024; implicitHeight: 760
+  WallpaperSettings { id: page; width: 900 }
+  QtObject {
+   id: library
+   readonly property string wallpaperDir: Quickshell.shellPath("assets/wallpapers_example")
+   property var wallpaperPaths: Array.from({length: 10}, (_, i) =>
+      wallpaperDir + "/rebos_shell-" + String(i + 1).padStart(2, "0") + ".png")
+   property string currentWallpaper: wallpaperPaths[0]
+   property var perScreenWallpapers: ({})
+   readonly property var wallpaperModes: [{id:"auto",label:"Auto fit"}]
+   readonly property string wallpaperMode: "auto"
+   function getFileType(path) { return "image"; }
+   function setWallpaper(path, screen) {
+    if (screen) perScreenWallpapers = ({[screen]: path});
+    else currentWallpaper = path;
+   }
+  }
+  TestCase { id: test; when: false }
+  Timer { interval: 100; running: true; onTriggered: {
+   try {
+    GlobalStates.wallpaperManager = library;
+    GlobalStates.settingsWindowVisible = true;
+    const grid = test.findChild(page, "wallpaper-gallery");
+    test.tryVerify(() => grid.count === 10 && grid.itemAtIndex(1) !== null);
+    if (grid.columns !== 3 || grid.cellWidth < 248) throw Error("Expected large previews");
+    grid.screenName = "test-monitor";
+    const second = grid.itemAtIndex(1);
+    const preview = test.findChild(second, "wallpaper-preview");
+    test.tryVerify(() => preview.status === Image.Ready && preview.width >= 230 && preview.height >= 120);
+    test.mouseClick(second);
+    if (!second.selected || library.currentWallpaper !== library.wallpaperPaths[1]
+      || !GlobalStates.settingsWindowVisible) throw Error("Inline selection failed");
+    library.perScreenWallpapers = ({"test-monitor":library.wallpaperPaths[0]});
+    test.keyClick(Qt.Key_Right);
+    test.keyClick(Qt.Key_Return);
+    if (library.perScreenWallpapers["test-monitor"] !== library.wallpaperPaths[2]
+      || library.currentWallpaper !== library.wallpaperPaths[1]) throw Error("Keyboard selection or monitor target failed");
+    page.width = 400; test.wait(30);
+    if (grid.columns !== 1 || grid.contentHeight <= grid.height) throw Error("Narrow gallery must reflow and scroll");
+    library.wallpaperPaths = [];
+    test.tryVerify(() => !grid.visible && grid.count === 0);
+    console.log("VISUAL POLISH PASSED"); Qt.quit();
+   } catch (error) { console.error(error); Qt.exit(1); }
+  }}
+ }
+}''')
+
     def test_shadow_labels_and_moved_wallpaper_controls(self):
         self.check_qml('shell', '''import QtQuick
 import QtTest
@@ -84,10 +139,10 @@ ShellRoot {
      if(label.mapToItem(page,label.width,0).x>slider.mapToItem(page,0,0).x)throw Error("Shadow label covers slider");
     }
     Config.theme.fontSize=14; page.currentSection="general";test.wait(50);
-    let folder=test.findChild(page,"palette-wallpaper-folder");
+    let folder=test.findChild(page,"wallpaper-folder");
     if(!folder || folder.visible)throw Error("Wallpaper control belongs outside Fonts and corners");
-    page.currentSection="colors";test.wait(50);
-    if(!folder.visible)throw Error("Wallpaper folder must be reachable in Colors");
+    page.currentSection="wallpaper";test.wait(50);
+    if(!folder.visible)throw Error("Wallpaper folder must be reachable in Wallpaper");
     console.log("VISUAL POLISH PASSED");Qt.quit();
    }catch(e){console.error(e);Qt.exit(1);}
   }}
@@ -118,13 +173,28 @@ ShellRoot {
     if(c.status!==Component.Ready)throw Error(c.errorString());
     let sidebar=c.createObject(host,{targetScreen:Quickshell.screens[0],tiled:true});
     test.wait(350);
+    const draft=test.findChild(sidebar,"assistantDraft");
+    if(!draft)throw Error("Missing composer draft");
+    draft.text="A draft message";
     for(let width of [1200,440]) {
      host.width=width;test.wait(250);
      let composer=test.findChild(sidebar,"assistantComposer");
      let messages=test.findChild(sidebar,"assistantConversation");
      let selectors=test.findChild(sidebar,"assistantSelectors");
+     const tabStrip=test.findChild(sidebar,"assistantSessionTabs");
+     const selectedTab=tabStrip.children.find(item => item.selected === true);
+     if (!selectedTab || selectedTab.background.border.width <= 0
+         || selectedTab.background.height - 2 * selectedTab.background.radius < 2)
+      throw Error("Selected chat tab must keep a straight edge between its rounded corners");
      if(!composer||!messages||Math.abs(composer.width-messages.width)>1)throw Error("Composer and conversation must share width");
      if(composer.width>1000||composer.width>width||composer.width<width-80&&width<1000)throw Error("Responsive composer size");
+     const typing=test.findChild(composer,"assistantTypingArea");
+     const actions=test.findChild(composer,"assistantComposerActions");
+     if(!typing || !actions || typing.width !== actions.width || typing.width !== composer.width - 32)
+      throw Error("Typing box and action row must span the composer");
+     if(typing.mapToItem(composer,0,typing.height).y > actions.mapToItem(composer,0,0).y
+        || actions.mapToItem(composer,0,actions.height).y > composer.height)
+      throw Error("Composer actions must fit below the typing box");
      if(selectors.columns!==(width>640?2:1))throw Error("Header must adapt to available width");
     }
     let button=test.findChild(sidebar,"assistantToolDetails_1");
@@ -135,6 +205,16 @@ ShellRoot {
     Ai.currentChat=[{role:"assistant",content:"",functionCall:{name:"run_shell_command",args:{command:"echo approval details"}},functionPending:true}];
     test.wait(100);command=test.findChild(sidebar,"assistantToolCommand_0");
     if(!command||!command.visible)throw Error("Pending approvals must retain visible command details");
+    Ai.currentChat=[];
+    const greeting=test.findChild(sidebar,"assistantWelcomeMessage");
+    if(!greeting)throw Error("Missing welcome message");
+    greeting.parent.username="W".repeat(24);
+    host.width=440;test.wait(150);
+    if(!greeting.visible || !greeting.truncated || greeting.lineCount !== 1)
+     throw Error("Long welcome messages must elide on one line");
+    host.width=1200;test.wait(150);
+    if(greeting.truncated)
+     throw Error("Welcome messages must display in full when they fit");
     console.log("VISUAL POLISH PASSED");Qt.quit();
    }catch(e){console.error(e);Qt.exit(1);}
   }}
@@ -174,6 +254,16 @@ ShellRoot {
  }
 }''', assistant=True)
 
+    def test_idle_streamer_exits_after_grace_period(self):
+        status, output = run_qml(ROOT / 'system/apps/media/ui', """import QtQuick
+import Quickshell
+ShellRoot {
+ AnimeMenu { Component.onCompleted: console.log("Idle streamer loaded") }
+ Timer { interval: 5000; running: true; onTriggered: Qt.exit(1) }
+}""")
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertIn('Idle streamer loaded', output)
+
     def test_media_controls_keyboard_and_themed_sheet(self):
         self.check_qml('media/ui', '''import QtQuick
 import QtTest
@@ -210,12 +300,58 @@ ShellRoot {
       throw Error("Media slider thumb must anchor the moving track during a drag");
      test.mouseRelease(slider, slider.width / 2, slider.height / 2);
     }
-    let c=Qt.createComponent("AnimeMenu.qml");
-    if(c.status!==Component.Ready)throw Error(c.errorString());
-    let menu=c.createObject(null);test.wait(50);
+    const menu=Qt.createQmlObject(`import QtQuick; import "."; AnimeMenu {
+      property var lastCommand: ({})
+      function send(data): void { lastCommand=data }
+    }`,check,"testMediaMenu");test.wait(50);
     let sheet=test.findChild(menu,"media-content-sheet");
     if(!sheet||sheet.styleOverride!==""||sheet.backgroundOpacity!==-1||sheet.variant!=="popup"
        ||sheet.rectOpacity!==sheet.variantConfig.opacity)throw Error("Content sheet must follow the selected popup theme");
+    menu.receive(JSON.stringify({event:"ready",settings:{}}));
+    test.tryVerify(()=>menu.ready);
+    menu.implicitWidth=900;menu.implicitHeight=760;menu.opened=true;menu.pageView="settings";menu.settingsSection="subtitles";
+    const settingsRow=test.findChild(menu,"whisper-mode-settings");
+    const picker=row=>row.children.find(item=>item.modes!==undefined);
+    if(!settingsRow.visible || picker(settingsRow).currentIndex!==0)
+     throw Error("Missing audio setting must display Auto");
+    picker(settingsRow).activated(1);
+    if(menu.inFlightSettings.caption_language!=="en")throw Error("English choice must save en");
+    menu.receive(JSON.stringify({event:"settings",request:menu.settingsInFlight,data:{caption_language:"en"}}));
+    test.tryVerify(()=>!menu.settingsInFlight);
+    menu.playback="Playing";menu.pageView="browse";
+    const tracks=[{id:"off",label:"Off"},{id:"whisper",label:"Whisper English · local AI"},
+                  {id:"native:3",label:"Video English · dialogue"}];
+    menu.subtitleTracks={available:true,selected:"native:3",options:tracks};
+    const button=test.findChild(menu,"playback-subtitles-button");
+    const panel=test.findChild(menu,"playback-subtitles-panel");
+    if(!button.enabled || !button.text.includes("dialogue"))throw Error("Footer must name the active track");
+    test.mouseClick(button);test.tryVerify(()=>panel.opened);
+    const playbackRow=test.findChild(panel.contentItem,"whisper-mode-playback");
+    const sources=test.findChild(panel.contentItem,"playback-subtitle-sources");
+    test.tryVerify(()=>sources.count===3 && sources.currentItem.selected);
+    if(playbackRow.visible)throw Error("Video tracks must hide the Whisper settings");
+    test.tryVerify(()=>sources.itemAtIndex(1)!==null);
+    test.mouseClick(sources.itemAtIndex(1));
+    if(menu.lastCommand.action!=="subtitle_source" || menu.lastCommand.source!=="whisper")
+     throw Error("Choosing Whisper must request that source");
+    menu.receive(JSON.stringify({event:"subtitle-tracks",selected:"whisper",options:tracks,available:true}));
+    test.tryVerify(()=>playbackRow.visible && button.text.includes("Whisper · English"));
+    if(!playbackRow.visible || picker(playbackRow).currentIndex!==1)
+     throw Error("Playing Whisper must show the saved English mode");
+    const modes=picker(playbackRow);
+    test.mouseClick(modes);
+    test.tryVerify(()=>modes.popup.opened && modes.popup.contentItem.itemAtIndex(2)!==null);
+    test.mouseClick(modes.popup.contentItem.itemAtIndex(2));
+    if(menu.inFlightSettings.caption_language!=="es")throw Error("Spanish choice must save es");
+    menu.receive(JSON.stringify({event:"settings",request:menu.settingsInFlight,data:{caption_language:"es"}}));
+    test.tryVerify(()=>!menu.settingsInFlight);
+    if(picker(settingsRow).currentIndex!==2)throw Error("Saved Spanish mode must remain selected");
+    picker(playbackRow).activated(0);
+    if(menu.inFlightSettings.caption_language!=="auto")throw Error("Auto choice must save auto");
+    menu.subtitleTracks={available:true,selected:"off",options:tracks};
+    if(playbackRow.visible)throw Error("Whisper picker visible with subtitles off");
+    menu.subtitleTracks={available:false,selected:"off",options:[]};
+    test.tryVerify(()=>!panel.visible && !button.enabled);
     menu.destroy();console.log("VISUAL POLISH PASSED");Qt.quit();
    }catch(e){console.error(e);Qt.exit(1);}
   }}

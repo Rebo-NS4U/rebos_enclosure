@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
@@ -17,10 +18,12 @@ PanelWindow {
     property var playerPosition: [0, 0]
     property var playerSize: [0, 0]
     property bool fullscreen: true
+    property bool introAvailable: false
     property bool seekAvailable: false
     property string seekTargetText: ""
-    signal activated()
     signal skip(string direction)
+    signal skipIntro()
+    signal activated()
 
     screen: Quickshell.screens.find(value => value.name === outputName) ?? Quickshell.screens[0]
     anchors { top: true; bottom: true; left: true; right: true }
@@ -33,6 +36,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: offered ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     mask: Region {
         item: overlay.offered ? nextCard : null
+        regions: [Region { item: overlay.introAvailable ? introButton : null }]
     }
 
     readonly property real cardX: nextCard.x
@@ -40,9 +44,32 @@ PanelWindow {
     readonly property real cardWidth: nextCard.width
     readonly property real cardHeight: nextCard.height
 
+    Button {
+        id: introButton
+        visible: overlay.introAvailable
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 90 }
+        text: "Skip Intro"
+        hoverEnabled: true
+        padding: 8
+        contentItem: StyledText {
+            text: introButton.text
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: StyledRect {
+            variant: introButton.hovered ? "focus" : "bg"
+            radius: Styling.radius(8)
+        }
+        onClicked: overlay.skipIntro()
+    }
+
     StyledRect {
         visible: overlay.seekAvailable && overlay.seekTargetText.length > 0
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 90 }
+        anchors {
+            horizontalCenter: parent.horizontalCenter
+            bottom: introButton.visible ? introButton.top : parent.bottom
+            bottomMargin: introButton.visible ? 6 : 90
+        }
         implicitWidth: seekLabel.implicitWidth + 24
         implicitHeight: seekLabel.implicitHeight + 14
         variant: "bg"

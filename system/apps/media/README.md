@@ -10,6 +10,8 @@ Enclosure installs the app, desktop entry and playback service. Open **Rebos Str
 
 The UI runs separately from the panel; the service adopts updated Python code on its next start. Updating never restarts active playback.
 
+If a HiAnime request fails to resolve or connect, Streamer retries it using Google DNS over HTTPS.
+
 Primewire verification additionally uses Playwright and Chromium:
 
 ```sh
@@ -17,9 +19,20 @@ npm install --prefix ~/.local/share/anime-streamer/browser playwright
 ~/.local/share/anime-streamer/browser/node_modules/.bin/playwright install chromium
 ```
 
-Playback defaults to available English video or provider subtitles. When no suitable source is available, live transcription can generate English subtitles using the optional Whisper/model setup. You can choose a subtitle source or turn subtitles off in the player. Accounts, progress, settings and caches remain in the existing `anime-streamer` user data directories; none are bundled. TorBox credentials and YouTube browser accounts are connected through Settings.
+Playback defaults to available English video or provider subtitles. When no suitable source is available, live transcription can generate English subtitles using the optional Whisper/model setup. You can choose a subtitle source or turn subtitles off in the player. In Whisper audio mode, use Auto to detect the audio language or select English, Spanish, French or German explicitly. Whisper generates English captions in every mode. Accounts, progress, settings and caches remain in the existing `anime-streamer` user data directories; none are bundled. TorBox credentials and YouTube browser accounts are connected through Settings.
 
 A single left click on the VLC video toggles pause/play when `vlc-pause-click-plugin` is installed. Double-click still toggles fullscreen. Enclosure’s optional media group installs this plugin; standalone installations need to install it separately. Streamer enables the plugin automatically when VLC reports it available.
+
+**Skip Intro** appears in the playback overlay and Streamer controls during a chapter labeled Intro or Opening. It jumps to the next chapter. Streams without a labeled intro chapter and a following chapter do not show the button.
+
+### Downloads
+
+Open a title, select an episode or video, and click **Download**. Streamer saves one item at a time as an MKV in **Rebos Streamer** inside your system Downloads folder. It uses the playback quality and anime language settings. The menu shows the saved path when the download finishes. Playback can continue during the transfer.
+
+For TV, select a season and click **Download Season**. Streamer saves its episodes one at a time and reports which episodes failed after the queue finishes.
+Click **Stop Download** beside the progress message to cancel the current transfer and any remaining episodes. Completed files stay in your Downloads folder.
+
+Open **Downloads** to see saved videos, including files in subfolders. Select **Play** to open a video in your default player, **Delete** to move it to Trash after confirmation, or **Open Folder** to open the download directory.
 
 ## Development
 

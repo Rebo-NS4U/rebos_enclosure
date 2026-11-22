@@ -33,10 +33,21 @@ ShellRoot {
   return false;
  }
  FloatingWindow { visible:true; implicitWidth:640; implicitHeight:480
+  StyledRect { id: tinted; width:500; height:240; variant:"popup"; styleOverride:"colorful" }
+  StyledRect { id: tintedBar; width:580; height:40; variant:"bar"; styleOverride:"colorful" }
+  StyledRect { id: frost; width:500; height:240; variant:"popup"; styleOverride:"frosted" }
+  StyledRect { id: frostPane; width:240; height:120; variant:"pane"; styleOverride:"frosted" }
+  StyledRect { id: frostPreview; width:180; height:42; materialPreview:true; variant:"bg"; styleOverride:"frosted" }
+  StyledRect { id: frostBar; width:580; height:40; variant:"bar"; barSurface:true; styleOverride:"frosted" }
   StyledRect { id: metro; width:500; height:240; backgroundOpacity:0.20; variant:"popup"; styleOverride:"metropolis" }
   StyledRect { id: metroPane; width:220; height:130; variant:"pane"; styleOverride:"metropolis" }
   StyledRect { id: metroBar; width:580; height:40; variant:"bar"; styleOverride:"metropolis" }
   StyledRect { id: metroPreview; width:200; height:42; materialPreview:true; variant:"bg"; styleOverride:"metropolis" }
+  StyledRect { id: engraved; width:500; height:240; variant:"popup"; styleOverride:"guilloche" }
+  StyledRect { id: engravedPane; width:220; height:130; variant:"pane"; styleOverride:"guilloche" }
+  StyledRect { id: engravedPreview; width:180; height:42; materialPreview:true; variant:"bg"; styleOverride:"guilloche" }
+  StyledRect { id: engravedRail; width:40; height:360; barSurface:true; variant:"bg"; styleOverride:"guilloche" }
+  StyledRect { id: engravedBar; width:580; height:40; barSurface:true; variant:"bar"; styleOverride:"guilloche" }
   StyledRect { id: canopy; width:500; height:240; variant:"bg"; styleOverride:"canopy" }
   StyledRect { id: canopyPane; width:220; height:130; variant:"pane"; styleOverride:"canopy" }
   StyledRect { id: canopyBar; width:580; height:40; variant:"bar"; barSurface:true; styleOverride:"canopy" }
@@ -62,6 +73,43 @@ ShellRoot {
   }
  }
  Timer { interval:400; running:true; onTriggered: { try {
+   for (const surface of [tinted, tintedBar]) {
+    if (test.findChild(surface, "classic-glass-canvas") || !surface.isSingleColorGradient || surface.border.width !== 1)
+     throw Error("Expected a flat Tinted surface with one rim on " + surface.variant);
+   }
+   for (const surface of [frost, frostPane, frostPreview, frostBar]) {
+    if (decoration(surface) || !surface.isSingleColorGradient || surface.border.width !== 1)
+     throw Error("Expected a plain Frosted fill and fine rim on " + surface.variant);
+   }
+   for (const surface of [engraved, engravedPane, engravedPreview, engravedBar, engravedRail]) {
+    const {width, height} = surface;
+    if (surface === engravedPane) {
+     if (decoration(surface)) throw Error("Expected a plain Guilloché " + surface.variant);
+    } else {
+     const pixels = decoration(surface).getContext("2d").getImageData(0, 0, width, height).data;
+     let marked = 0;
+     let peak = 0;
+     for (let i = 3; i < pixels.length; i += 4) {
+      if (pixels[i] > 0) ++marked;
+      peak = Math.max(peak, pixels[i]);
+     }
+     const coverage = marked / (width * height);
+     for (let slice = 0; slice < 7; ++slice) {
+      const rail = surface === engravedRail;
+      const span = Math.floor((rail ? height : width) / 7);
+      if (!hasMarks(surface, rail ? 0 : slice * span, rail ? slice * span : 0, rail ? width : span, rail ? span : height))
+       throw Error("Missing continuous Guilloché ribbon in slice " + slice + " of " + surface.variant);
+     }
+     if (coverage < 0.015 || coverage > 0.25 || peak < 25 || peak > 170)
+      throw Error("Unexpected engraving density on " + surface.variant + ", coverage " + coverage + ", peak " + peak);
+     if (surface === engravedRail && hasMarks(surface, 0, 0, width / 2, height))
+      throw Error("Vertical bar engraving must stay beside labels");
+     if (surface === engravedBar && hasMarks(surface, 0, 0, width, height / 2))
+      throw Error("Bar engraving must stay below labels");
+    }
+    if (surface.color.a < 0.75 || surface.color.a > 0.89)
+     throw Error("Expected slightly transparent Guilloché fill on " + surface.variant + ", alpha " + surface.color.a);
+   }
    if (!hasMarks(popup, 375, 0, 125, 80) || !hasMarks(popup, 170, 65, 160, 70))
     throw Error("Missing slate across the window");
    if (!hasMarks(sidebar, 215, 65, 155, 60)) throw Error("Missing slate across the sidebar");

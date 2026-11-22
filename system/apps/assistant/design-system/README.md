@@ -48,6 +48,8 @@ Use `StandardProgressBar` for linear progress in QML. Its normalized `value` is 
 
 ## Rendered desktop themes
 
+In the shell, **Theme & appearance → Style** offers independent button and background finishes for every theme. Inset rim and Underline decorate shared buttons using their label color. Accent wash fades the primary color down from the top of panels and bars. Two-tone fades primary and tertiary inward from opposite sides. Select Theme default in either row to restore the material’s original finish. Appearance presets save both selections.
+
 All styles use the selected wallpaper or color preset, including application exports.
 Monolith uses an opaque slate face. A diagonal fault crosses windows, panes, and buttons, with tapered accent seams and offset mineral beds above and below. Nested surfaces use lower contrast. Theme previews show the whole slab.
 Blueprint uses square corners, wire controls, major and minor drafting grids, perimeter measurement ticks, registration targets and inset frames.
@@ -61,13 +63,13 @@ Kitty follows the exported surface palette and opacity as well as the selected s
 
 ## Translucent materials
 
-Glass Vault uses thick stepped blocks, bold corner clamps and deep inset controls. Radar Station uses static bearing scales, partial range arcs, crosshair junctions and segmented controls. Suspended Film suspends a bowed translucent strip between two pins. Nested surfaces carry a shallower fold. All three keep translucent centers, the selected semantic colors and matching native terminal profiles. Selecting one enables shell blur if off and resets the manual transparency override; existing blur location and strength preferences are preserved.
+Glass Vault uses thick stepped blocks, bold corner clamps and deep inset controls. Radar Station uses static bearing scales, partial range arcs, crosshair junctions and segmented controls. Guilloché sweeps a twisted ribbon of engraved lines across tinted windows and popups. Bars carry a fine three-strand version along one edge and nested panes stay plain. All three preserve the selected semantic colors and provide matching native terminal profiles. Selecting one enables shell blur if off and resets the manual transparency override; existing blur location and strength preferences are preserved.
 
-Saved Smoked Acrylic selections migrate to Glass Vault, Glass Console to Radar Station, and Circuit Glass to Suspended Film. Older predecessors migrate directly to the corresponding current theme.
+Saved Smoked Acrylic selections migrate to Glass Vault, Glass Console to Radar Station, and Frosted Ceramic, Suspended Film and Circuit Glass to Guilloché. Older predecessors migrate directly to the corresponding current theme.
 
 Clear Glass is the final theme-picker entry: restrained translucent panels, fine outer borders, borderless inner layers, gentle top highlights and soft corners. It preserves the selected colors, uses compositor blur and includes a minimal Kitty profile. Focused controls gain definition while semantic action buttons remain opaque.
 
-Frosted Glass uses a satin face, a fine polished rim and stippling concentrated at the perimeter. Tinted uses offset accent planes, open-corner frames, layered color bands and cut accent tabs. Both keep translucent layers, readable semantic action colors and their native terminal profiles; selecting either enables shell blur if it was off. All decorative details are static and concentrated at the perimeter.
+Frosted Glass has a satin face and a fine accent-colored rim. Tinted carries more of the accent into its glass, with a soft wash on insets and a stronger fill on raised panels. Windows and bars have a single fine border. Both styles use semantic action colors and enable shell blur when selected.
 
 Glass Vault follows the corner-radius setting: clamps, inset seams and the lower glass lip use concentric rounded paths and repaint as the actual surface radius changes. Square and oversized radii are clamped to the available surface dimensions.
 
@@ -87,7 +89,7 @@ All three preserve selected semantic action colors, readable centers, compositor
 
 ## Material detail refinement
 
-The remaining nine themes share the same level of material detail as Canopy, Orbital and Metropolis. Glass Vault adds refractive grazing bands behind its rounded clamps. Radar Station adds soft scope illumination and radial divisions to its etched bearing scales. Blueprint includes a small architectural truss drawing within its ruled sheet. Terminal Hardware uses flat panel fills with inset edge details. Tinted layers fading colored-glass planes at its upper edge. Clear Glass keeps restrained grazing reflections and a lower meniscus.
+The remaining nine themes share the same level of material detail as Canopy, Orbital and Metropolis. Glass Vault adds refractive grazing bands behind its rounded clamps. Radar Station adds soft scope illumination and radial divisions to its etched bearing scales. Blueprint includes a small architectural truss drawing within its ruled sheet. Terminal Hardware uses flat panel fills with inset edge details. Clear Glass keeps restrained grazing reflections and a lower meniscus.
 
 Details use selected semantic palette colors and static geometry. Glass layers clip to the shared rounded frame; inset surfaces retain simpler decoration. Clear Glass remains the final entry. No theme imposes a new palette, and native application export colors remain derived from the selected palette.
 

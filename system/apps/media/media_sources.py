@@ -1,7 +1,6 @@
 """Movie/TV catalogue adapter and YouTube extraction, independent of the UI."""
 from dataclasses import dataclass
 import youtube_account
-import time
 import discovery_catalogue
 import direct_source
 import json
@@ -14,6 +13,7 @@ import subprocess
 from urllib.parse import urlparse, parse_qs
 
 KINDS = ('anime', 'movies', 'tv', 'youtube')
+YOUTUBE_FEED_LIMIT = 500
 YOUTUBE_RECOMMENDATIONS = (
     dict(id='for-you', title='For You', query=''),
     dict(id='most-popular', title='Popular', query='popular videos'),
@@ -120,12 +120,12 @@ def youtube_url(value):
     return value
 
 
-def ytdlp(args, timeout=100, browser=None):
+def ytdlp(args, timeout=100, browser=None, *, run=None):
     executable = shutil.which('yt-dlp') or str(Path.home() / '.local/bin/yt-dlp')
     account = youtube_account.selection() if browser is None else browser
     auth = ['--cookies-from-browser', account] if account else []
     try:
-        result = subprocess.run([executable, *auth, '--ignore-config', '--no-warnings', '--socket-timeout', '15', '--retries', '1', '--extractor-retries', '1', '--js-runtimes', 'node', *args], capture_output=True, text=True, timeout=timeout)
+        result = (run or subprocess.run)([executable, *auth, '--ignore-config', '--no-warnings', '--socket-timeout', '15', '--retries', '1', '--extractor-retries', '1', '--js-runtimes', 'node', *args], capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise RuntimeError('YouTube took too long to respond. Try again.') from None
     if result.returncode:
@@ -137,7 +137,7 @@ def ytdlp(args, timeout=100, browser=None):
 
 def fetch_youtube_feed(browser):
     payload = json.loads(ytdlp(['--flat-playlist', '--dump-single-json', '--skip-download',
-                               '--playlist-end', '200', '--', ':ytrec'], browser=browser))
+                               '--playlist-end', str(YOUTUBE_FEED_LIMIT), '--', ':ytrec'], browser=browser))
     entries = [youtube_card(row) for row in payload.get('entries', []) if row and row.get('id')]
     entries = list({row['id']: row for row in entries}.values())
     if not entries:
@@ -146,18 +146,18 @@ def fetch_youtube_feed(browser):
 
 
 def youtube_for_you(page):
-    browser = youtube_account.selection()
-    if not browser:
-        raise ValueError('Connect your YouTube account above to load For You, or choose a public topic.')
     with youtube_account.LOCK:
-        cached = youtube_account.FEEDS.get(browser)
-    if page == 1 or cached is None or time.monotonic() - cached[0] > 600:
+        browser = youtube_account.selection()
+        if not browser:
+            raise ValueError('Connect your YouTube account above to load For You, or choose a public topic.')
+        items = youtube_account.FEEDS.get(browser)
+    if items is None:
         youtube_account.assert_signed_in(browser)
         items = fetch_youtube_feed(browser)
         with youtube_account.LOCK:
-            youtube_account.FEEDS[browser] = (time.monotonic(), items)
-    else:
-        items = cached[1]
+            if youtube_account.selection() != browser:
+                raise ValueError('The YouTube connection changed. Reload For You to continue.')
+            items = youtube_account.FEEDS.setdefault(browser, items)
     start = (page - 1) * 20
     return dict(items=items[start:start + 20], hasMore=start + 20 < len(items))
 
@@ -167,7 +167,7 @@ def youtube_queue(show, episodes, index, cards):
     if kind_of(show) != 'youtube' or len(episodes) != 1 or not cards:
         return show, episodes, index
     queue, labels = [], {}
-    for row in cards[:200]:
+    for row in cards[:YOUTUBE_FEED_LIMIT]:
         url = youtube_url(row.get('url', ''))
         parsed = urlparse(url)
         if not (parse_qs(parsed.query).get('v') or parsed.hostname == 'youtu.be'):

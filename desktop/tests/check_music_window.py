@@ -110,6 +110,7 @@ esac
             property int phase: 0
             property int repeatStart: 0
             property bool checkedShortPlaylist: false
+            property int songRestarts: 0
             interval: 200; running: true; repeat: true
             onTriggered: {
                 attempts++;
@@ -180,11 +181,11 @@ esac
                     music.play(music.queue, 0);
                     if (music.currentIndex !== 0) { console.error("MUSIC_EXPLICIT_START_FAILED"); Qt.exit(1); }
                     music.shuffle = true;
-                    music.next(false);
+                    music.next();
                     if (music.currentIndex !== 1 || !music.canPreviousLocal) { console.error("MUSIC_SHUFFLE_NEXT_FAILED"); Qt.exit(1); return; }
                     music.previous();
                     if (music.currentIndex !== 0 || music.canPreviousLocal) { console.error("MUSIC_SHUFFLE_PREVIOUS_FAILED"); Qt.exit(1); return; }
-                    music.next(false);
+                    music.next();
                     if (music.currentIndex !== 1 || music.shuffleHistory.length !== 2) { console.error("MUSIC_SHUFFLE_RETRACE_FAILED"); Qt.exit(1); return; }
                     music.shuffle = false;
                     music.play(music.queue, 0);
@@ -192,6 +193,11 @@ esac
                     phase = 1;
                 } else if (phase === 1 && music.playing) {
                     if (music.lyricLines.length !== 2 || music.estimatedTiming) { console.error("MUSIC_LYRICS_FAILED"); Qt.exit(1); }
+                    const rail = findItem(music.contentItem, "music-seek");
+                    const handleWidth = rail.handle.width;
+                    const x = rail.leftPadding + handleWidth / 2 + (rail.availableWidth - handleWidth) * 0.26;
+                    input.mouseClick(rail, x, rail.height / 2);
+                    if (Math.abs(music.playbackPosition - 1000) > 50) { console.error("MUSIC_PROGRESS_SNAP_FAILED", music.playbackPosition); Qt.exit(1); return; }
                     music.seek(1200);
                     const favorite = findItem(music.contentItem, "music-favorite-current");
                     if (favorite.parent.children[0].text !== music.current.title) { console.error("MUSIC_FAVORITE_PLACEMENT_FAILED"); Qt.exit(1); }
@@ -214,8 +220,17 @@ esac
                     repeatStart = attempts;
                     phase = 10;
                 } else if (phase === 10 && attempts >= repeatStart + 4) {
-                    if (!music.playing || music.currentIndex !== 0 || music.lyricIndex !== 0) { console.error("MUSIC_REPEAT_SONG_FAILED"); Qt.exit(1); }
-                    music.next(false);
+                    const rail = findItem(music.contentItem, "music-seek");
+                    if (rail.value !== music.playbackPosition) { console.error("MUSIC_PROGRESS_STALE", rail.value, music.playbackPosition); Qt.exit(1); return; }
+                    if (!music.playing || music.currentIndex !== 0 || music.playbackPosition >= 1000 || music.lyricIndex !== 0) {
+                        console.error("MUSIC_REPEAT_SONG_FAILED", songRestarts, music.playbackPosition); Qt.exit(1); return;
+                    }
+                    if (++songRestarts < 2) {
+                        music.seek(3800);
+                        repeatStart = attempts;
+                        return;
+                    }
+                    music.next();
                     phase = 2;
                 } else if (phase === 2 && music.currentIndex === 1 && music.playing) {
                     findItem(music.contentItem, "music-repeat").clicked();
@@ -428,6 +443,16 @@ esac
                     if (spotify.isPlaying) { console.error("SPOTIFY_REMOTE_STOP_FAILED"); Qt.exit(1); return; }
                     spotify.play();
                     if (music.current.title !== "Suggested song" || music.playbackDuration !== 180000 || !music.playing) { console.error("SPOTIFY_METADATA_FAILED"); Qt.exit(1); return; }
+                    const rail = findItem(music.contentItem, "music-fullscreen-seek");
+                    const handleWidth = rail.handle.width;
+                    const x = rail.leftPadding + handleWidth / 2 + (rail.availableWidth - handleWidth) * 0.26;
+                    input.mouseClick(rail, x, rail.height / 2);
+                    if (spotify.position !== 45) { console.error("SPOTIFY_PROGRESS_SNAP_FAILED", spotify.position); Qt.exit(1); return; }
+                    spotify.position = 35;
+                    const windowedRail = findItem(music.contentItem, "music-seek");
+                    if (rail.value !== 35000 || windowedRail.value !== 35000 || windowedRail.to !== 180000) {
+                        console.error("SPOTIFY_PROGRESS_STALE", rail.value, windowedRail.value, windowedRail.to); Qt.exit(1); return;
+                    }
                     music.lyricText = "";
                     phase = 941;
                     repeatStart = attempts;
@@ -582,14 +607,14 @@ esac
                     const firstSuggestion = list.itemAtIndex(0);
                     if (!firstSuggestion || firstSuggestion.selected || firstSuggestion.height >= findItem(music.contentItem, "music-track-row-0").height) { console.error("SUGGESTION_COMPACT_ROW_FAILED"); Qt.exit(1); return; }
                     music.play(music.tracks, 0);
-                    music.next(false);
+                    music.next();
                     if (music.currentIndex !== 1 || music.requestedPreview) { console.error("PLAYLIST_NEXT_SKIPPED_LOCAL_QUEUE"); Qt.exit(1); return; }
                     if (findItem(firstSuggestion, "music-track-play-0")?.visible) { console.error("SUGGESTION_ROW_PLAY_BUTTON_VISIBLE"); Qt.exit(1); return; }
                     input.mouseClick(firstSuggestion, firstSuggestion.width * 0.45, firstSuggestion.height / 2);
                     if (music.requestedPreview !== firstSuggestion.track.uri) { console.error("SUGGESTION_ROW_PLAY_FAILED"); Qt.exit(1); return; }
                     music.requestedPreview = "";
                     spotify.play();
-                    music.next(false);
+                    music.next();
                     if (music.requestedPreview || spotify.nextCalls !== 2) { console.error("NEXT_RESTARTED_SUGGESTIONS"); Qt.exit(1); return; }
                     spotify.metadata = {"xesam:url": "https://open.spotify.com/track/" + firstSuggestion.track.uri.split(":").pop() + "?si=test"};
                     if (!firstSuggestion.selected) { console.error("SUGGESTION_SELECTION_FAILED"); Qt.exit(1); return; }
@@ -686,7 +711,7 @@ esac
                     const suggestions = music.suggestedTracks;
                     spotify.metadata = {"xesam:url": suggestions[suggestions.length - 1].uri};
                     music.navigate("Albums");
-                    music.next(false);
+                    music.next();
                     if (!music.canNext || music.requestedPreview !== suggestions[0].uri || spotify.nextCalls !== 2) { console.error("SUGGESTION_QUEUE_WRAP_AFTER_NAVIGATION_FAILED"); Qt.exit(1); return; }
                     music.page = "Playlist"; music.detail = "test";
                     music.spotifySuggestions = {playlist:"test",pending:false,hasMore:true,tracks:suggestions};
@@ -728,6 +753,46 @@ esac
                 } else if (phase === 97 && attempts >= repeatStart + 3) {
                     const list = findItem(music.contentItem, "music-playlist-suggestions");
                     if (list.count !== 150 || list.contentY <= 0) { console.error("SUGGESTIONS_APPEND_SCROLL_FAILED"); Qt.exit(1); return; }
+                    list.positionViewAtIndex(100, ListView.Beginning);
+                    list.contentY += 9;
+                    const saved = music.suggestedTracks[8];
+                    const downloaded = Object.assign({}, music.tracks[0], {path: "/downloaded.flac",
+                        spotifyUri: saved.uri, title: saved.title, artist: saved.artist});
+                    const state = {favorites: music.favorites, playlists: music.playlists, folders: music.folders};
+                    const tracks = music.tracks.concat([downloaded]);
+                    music.pendingSuggestionDownload = {playlist: "test", uri: saved.uri, toQueue: false};
+                    findItem(music.contentItem, "music-downloads").completed();
+                    music.receive(JSON.stringify({id: music.requestId, ok: true, data: {tracks, state, errors: []}}));
+                    state.playlists = state.playlists.map(p => p.id === "test"
+                        ? Object.assign({}, p, {paths: p.paths.concat([downloaded.path])}) : p);
+                    music.receive(JSON.stringify({id: music.requestId, ok: true, data: {tracks, state, errors: []}}));
+                    repeatStart = attempts; phase = 970;
+                } else if (phase === 970 && attempts >= repeatStart + 3) {
+                    const list = findItem(music.contentItem, "music-playlist-suggestions");
+                    const row = list.itemAtIndex(99);
+                    if (list.count !== 149 || row?.track.title !== "Suggestion 100" || Math.abs(list.contentY - row.y - 9) > 1) {
+                        console.error("SUGGESTIONS_DOWNLOAD_SCROLL_FAILED", list.count, row?.track.title, list.contentY, row?.y);
+                        Qt.exit(1); return;
+                    }
+                    spotify.play();
+                    spotify.position = 0;
+                    spotify.metadata = {"xesam:url": music.suggestedTracks[130].uri};
+                    phase = 971;
+                } else if (phase === 971 || phase === 972) {
+                    const list = findItem(music.contentItem, "music-playlist-suggestions");
+                    const index = phase === 971 ? 130 : 2;
+                    const row = list.itemAtIndex(index);
+                    if (!row?.selected || row.y < list.contentY - 1 ||
+                        row.y + row.height > list.contentY + list.height + 1) {
+                        console.error("SUGGESTIONS_FOLLOW_PLAYBACK_FAILED", index, row?.y, list.contentY, list.height);
+                        Qt.exit(1); return;
+                    }
+                    if (phase === 971) {
+                        spotify.metadata = {"xesam:url": music.suggestedTracks[2].uri};
+                        phase = 972;
+                        return;
+                    }
+                    console.log("MUSIC_SUGGESTIONS_FOLLOW_PLAYBACK_PASSED");
                     music.spotifySuggestions = {playlist:"test",pending:false,tracks:[]};
                     if (list.count !== 0) { console.error("SUGGESTIONS_RESET_FAILED"); Qt.exit(1); return; }
                     console.log("MUSIC_SUGGESTIONS_CONTINUOUS_PASSED"); stop(); Qt.quit();
