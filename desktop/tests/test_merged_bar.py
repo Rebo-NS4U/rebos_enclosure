@@ -101,6 +101,7 @@ ShellRoot {
     const neck = tester.findChild(body, 'island-drip-neck');
     if (!neck || !neck.visible) throw Error('Missing drip neck at the bezel');
     const initialShoulder = neck.shoulder;
+    tester.tryVerify(() => body.y > 2 && neck.visible && neck.height >= body.y && neck.y === -body.y, 300);
     tester.tryVerify(() => body.height > bar.targetHeight + 1, 450);
     tester.wait(500);
     if (neck.shoulder >= initialShoulder || body.height !== bar.targetHeight)

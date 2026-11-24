@@ -693,10 +693,11 @@ Item {
         property real dropDepth: 1
         property real layoutWidth: root.targetWidth
         property real layoutHeight: root.targetHeight
-        readonly property real spread: Math.max(0, (dripProgress - 0.22) / 0.78)
+        readonly property real opening: Math.max(0, (dripProgress - 0.22) / 0.78)
+        readonly property real spread: opening * opening * (3 - 2 * opening)
         width: Math.min(layoutWidth, Styling.spacing(18)) * (1 - spread) + layoutWidth * spread
         height: dripAnimation.running
-            ? root.islandHeight + (root.targetHeight - root.islandHeight) * dropDepth
+            ? root.islandHeight + (root.targetHeight - root.islandHeight) * dropDepth * Math.min(1, dripProgress / 0.45)
             : layoutHeight
         anchors.horizontalCenter: parent.horizontalCenter
         property real centerTravel: root.islandActive ? spread : 0
@@ -782,28 +783,37 @@ Item {
             id: islandHoverHandler
         }
 
-        // Concave shoulders join the bezel to the moving surface.
+        // Stretch the connection from the bezel and pinch it away during release.
         Shape {
             id: neck
             objectName: "island-drip-neck"
-            visible: root.islandActive && islandContainer.y === 0
-            readonly property real shoulder: Styling.spacing(8 + 12 * (1 - islandContainer.spread))
-            x: -shoulder
-            width: islandContainer.width + 2 * shoulder
-            height: Styling.spacing(8) + shoulder * (1 - islandContainer.spread)
+            readonly property real release: Math.min(1, Math.max(0, (islandContainer.spread - 0.12) / 0.42))
+            readonly property real shoulder: Styling.spacing(18) * (1 - release)
+            readonly property real waist: shoulder * (0.38 - 0.32 * release)
+            visible: root.islandActive && dripAnimation.running && release < 1
+            opacity: 1 - release * release
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: -islandContainer.y
+            width: shoulder * 2
+            height: Math.max(0, islandContainer.y) + 1
             ShapePath {
                 strokeWidth: -1
                 fillColor: islandBody.color.a > 0 ? islandBody.color
                     : Qt.alpha(Config.resolveColor(islandBody.gradientStops?.[0]?.[0] ?? Colors.background), islandBody.rectOpacity)
                 startX: 0
                 startY: 0
-                PathQuad { controlX: neck.shoulder; controlY: 0; x: neck.shoulder; y: neck.height }
-                PathLine { x: neck.shoulder; y: 0 }
+                PathCubic {
+                    control1X: neck.shoulder - neck.waist; control1Y: 0
+                    control2X: neck.shoulder - neck.waist; control2Y: neck.height
+                    x: 0; y: neck.height
+                }
+                PathLine { x: neck.width; y: neck.height }
+                PathCubic {
+                    control1X: neck.shoulder + neck.waist; control1Y: neck.height
+                    control2X: neck.shoulder + neck.waist; control2Y: 0
+                    x: neck.width; y: 0
+                }
                 PathLine { x: 0; y: 0 }
-                PathMove { x: neck.width; y: 0 }
-                PathQuad { controlX: neck.width - neck.shoulder; controlY: 0; x: controlX; y: neck.height }
-                PathLine { x: neck.width - neck.shoulder; y: 0 }
-                PathLine { x: neck.width; y: 0 }
             }
         }
 
