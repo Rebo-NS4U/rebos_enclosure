@@ -96,8 +96,8 @@ ShellRoot {
      throw Error('Incoming lazy panel must animate its first reveal');
     if (bar.revealProgress <= 0 || bar.revealProgress >= 1 || body.height < bar.islandHeight)
      throw Error('Opening silhouette must animate without collapsing to zero');
-    if (body.x < host.width * 0.75 || body.width >= bar.targetWidth / 2)
-     throw Error('Menu must begin as a narrow drip at the right edge');
+    if (Math.abs(body.x + body.width / 2 - host.width / 2) > 1 || body.y !== 0 || body.width >= bar.targetWidth / 2)
+     throw Error('Menu must begin as a narrow drip at the top center');
     const neck = tester.findChild(body, 'island-drip-neck');
     if (!neck || !neck.visible) throw Error('Missing drip neck at the bezel');
     const initialShoulder = neck.shoulder;
@@ -107,6 +107,9 @@ ShellRoot {
      throw Error('Neck and height must settle after the overshoot');
     if (Math.abs(body.x + body.width / 2 - host.width / 2) > 1 || body.width !== bar.targetWidth)
      throw Error('Drip must settle into the full centered menu');
+    if (Math.abs(body.y + body.height / 2 - host.height / 2) > 1 || neck.visible ||
+        bar.barHitbox.y !== body.y || bar.barHitbox.height !== body.height)
+     throw Error('Detached menu and its hitbox must settle in the screen center');
     bar.expand('sound'); tester.wait(60);
     if (!mic.item || mic.item.enabled || mic.item.opacity <= 0 || mic.item.opacity >= 1)
      throw Error('Outgoing panel must crossfade with input disabled');

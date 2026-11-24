@@ -615,10 +615,10 @@ Item {
     // Wayland input mask hitbox
     Item {
         id: activeBarHitbox
-        x: root.currentMode === "collapsed" ? (parent.width - width) / 2 : islandContainer.x
-        y: 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Math.max(0, islandContainer.y)
         width: Math.max(root.currentMode === "collapsed" ? triggerStrip.width : 0, islandContainer.width)
-        height: root.fullscreenOnScreen && !root.isExpanded ? 0 : Math.max(root.triggerHeight, islandContainer.y + islandContainer.height)
+        height: root.fullscreenOnScreen && !root.isExpanded ? 0 : Math.max(root.triggerHeight, islandContainer.y + islandContainer.height - y)
     }
 
     // Slim top-edge trigger hitbox along upper bezel
@@ -698,7 +698,12 @@ Item {
         height: dripAnimation.running
             ? root.islandHeight + (root.targetHeight - root.islandHeight) * dropDepth
             : layoutHeight
-        x: (parent.width - width) * (1 - spread / 2)
+        anchors.horizontalCenter: parent.horizontalCenter
+        property real centerTravel: root.islandActive ? spread : 0
+        Behavior on centerTravel {
+            enabled: Motion.enabled && !root.islandActive
+            NumberAnimation { duration: root.morphCollapseDuration; easing.type: Easing.InOutCubic }
+        }
 
         ParallelAnimation {
             id: dripAnimation
@@ -740,7 +745,7 @@ Item {
                 }
             }
         }
-        y: root.typingFullscreen && root.isExpanded ? Math.max(0, (root.height - islandContainer.height) / 2) : root.containerY
+        y: root.containerY + centerTravel * Math.max(0, (root.height - height) / 2)
 
         Behavior on layoutWidth {
             enabled: Motion.enabled && (root.barNormallyVisible || root.isExpanded) && !root.retractingToHidden
@@ -809,14 +814,16 @@ Item {
             anchors.fill: parent
             variant: "bg"
             backgroundOpacity: BarAppearance.panelOpacity(root.isExpanded)
-            topLeftRadius: 0
-            topRightRadius: 0
+            topLeftRadius: root.cornerRadius * islandContainer.centerTravel
+            topRightRadius: topLeftRadius
             border.width: 0
 
             Rectangle {
                 anchors.fill: parent
                 // Clip just the upper stroke at the bezel.
-                anchors.topMargin: -border.width
+                anchors.topMargin: islandContainer.y > 0 ? 0 : -border.width
+                topLeftRadius: islandBody.topLeftRadius
+                topRightRadius: islandBody.topRightRadius
                 z: 1
                 color: "transparent"
                 bottomLeftRadius: islandBody.bottomLeftRadius
