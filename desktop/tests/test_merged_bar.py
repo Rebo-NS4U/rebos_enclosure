@@ -98,7 +98,13 @@ ShellRoot {
      throw Error('Opening silhouette must animate without collapsing to zero');
     if (body.x < host.width * 0.75 || body.width >= bar.targetWidth / 2)
      throw Error('Menu must begin as a narrow drip at the right edge');
+    const neck = tester.findChild(body, 'island-drip-neck');
+    if (!neck || !neck.visible) throw Error('Missing drip neck at the bezel');
+    const initialShoulder = neck.shoulder;
+    tester.tryVerify(() => body.height > bar.targetHeight + 1, 450);
     tester.wait(500);
+    if (neck.shoulder >= initialShoulder || body.height !== bar.targetHeight)
+     throw Error('Neck and height must settle after the overshoot');
     if (Math.abs(body.x + body.width / 2 - host.width / 2) > 1 || body.width !== bar.targetWidth)
      throw Error('Drip must settle into the full centered menu');
     bar.expand('sound'); tester.wait(60);

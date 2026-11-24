@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
@@ -689,20 +690,35 @@ Item {
         objectName: "typing-island-container"
         // The narrow first phase stretches down the bezel before spreading inward.
         property real dripProgress: 1
+        property real dropDepth: 1
         property real layoutWidth: root.targetWidth
         property real layoutHeight: root.targetHeight
         readonly property real spread: Math.max(0, (dripProgress - 0.22) / 0.78)
         width: Math.min(layoutWidth, Styling.spacing(18)) * (1 - spread) + layoutWidth * spread
-        height: root.islandHeight * (1 - dripProgress) + layoutHeight * dripProgress
+        height: dripAnimation.running
+            ? root.islandHeight + (root.targetHeight - root.islandHeight) * dropDepth
+            : layoutHeight
         x: (parent.width - width) * (1 - spread / 2)
 
-        NumberAnimation on dripProgress {
+        ParallelAnimation {
             id: dripAnimation
-            running: false
-            from: 0
-            to: 1
-            duration: root.morphDuration
-            easing.type: Easing.InOutSine
+            NumberAnimation {
+                target: islandContainer
+                property: "dripProgress"
+                from: 0
+                to: 1
+                duration: root.morphDuration
+                easing.type: Easing.InOutSine
+            }
+            NumberAnimation {
+                target: islandContainer
+                property: "dropDepth"
+                from: 0
+                to: 1
+                duration: root.morphDuration
+                easing.type: Easing.OutBack
+                easing.overshoot: 1.05
+            }
         }
         Connections {
             target: root
@@ -759,6 +775,31 @@ Item {
 
         HoverHandler {
             id: islandHoverHandler
+        }
+
+        // Concave shoulders join the bezel to the moving surface.
+        Shape {
+            id: neck
+            objectName: "island-drip-neck"
+            visible: root.islandActive && islandContainer.y === 0
+            readonly property real shoulder: Styling.spacing(8 + 12 * (1 - islandContainer.spread))
+            x: -shoulder
+            width: islandContainer.width + 2 * shoulder
+            height: Styling.spacing(8) + shoulder * (1 - islandContainer.spread)
+            ShapePath {
+                strokeWidth: -1
+                fillColor: islandBody.color.a > 0 ? islandBody.color
+                    : Qt.alpha(Config.resolveColor(islandBody.gradientStops?.[0]?.[0] ?? Colors.background), islandBody.rectOpacity)
+                startX: 0
+                startY: 0
+                PathQuad { controlX: neck.shoulder; controlY: 0; x: neck.shoulder; y: neck.height }
+                PathLine { x: neck.shoulder; y: 0 }
+                PathLine { x: 0; y: 0 }
+                PathMove { x: neck.width; y: 0 }
+                PathQuad { controlX: neck.width - neck.shoulder; controlY: 0; x: controlX; y: neck.height }
+                PathLine { x: neck.width - neck.shoulder; y: 0 }
+                PathLine { x: neck.width; y: 0 }
+            }
         }
 
         // Island body container
