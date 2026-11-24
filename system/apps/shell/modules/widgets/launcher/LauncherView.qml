@@ -28,8 +28,8 @@ Item {
         return moved;
     }
     
-    implicitWidth: 464
-    implicitHeight: 368
+    implicitWidth: 512
+    implicitHeight: 424
     
     focus: true
 
@@ -274,12 +274,32 @@ Item {
             id: mainLayout
             anchors.fill: parent
 
+            RowLayout {
+                id: launcherHeader
+                width: parent.width
+                spacing: Styling.spacing(12)
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: "Applications"
+                    font.pixelSize: Styling.fontSize(4)
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+
+                ThemeButton {
+                    text: "Projects"
+                    onClicked: root.switchMode()
+                }
+            }
+
             // Search input
             SearchInput {
                 id: searchInput
                 variant: "internalbg"
                 width: parent.width
-                anchors.top: parent.top
+                anchors.top: launcherHeader.bottom
+                anchors.topMargin: Styling.spacing(8)
                 text: GlobalStates.launcherSearchText
                 readonly property var answer: appLauncher.filteredApps[appLauncher.selectedIndex]
                 placeholderText: "Find an app, file, or answer…"
@@ -482,21 +502,31 @@ Item {
                 height: 24
                 spacing: Styling.spacing(12)
 
-                Text {
+                StyledText {
                     Layout.fillWidth: true
-                    text: appLauncher.searchText.length > 0
-                        ? appsModel.count + (appsModel.count === 1 ? " match" : " matches")
-                        : "Applications"
+                    text: appsModel.count + (appLauncher.searchText.length > 0
+                        ? (appsModel.count === 1 ? " match" : " matches")
+                        : (appsModel.count === 1 ? " application" : " applications"))
                     color: Colors.outline
-                    font.family: root.orbital ? "Departure Mono" : Config.theme.font
                     font.pixelSize: Styling.fontSize(-2)
                 }
-                Text {
+                StyledText {
                     text: "Tab Projects   ·   Esc Back"
                     color: Colors.outline
-                    font.family: root.orbital ? "Departure Mono" : Config.theme.font
                     font.pixelSize: Styling.fontSize(-2)
                 }
+            }
+
+            StyledRect {
+                id: resultsPane
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: searchInput.bottom
+                anchors.bottom: keyboardHints.top
+                anchors.topMargin: Styling.spacing(8)
+                anchors.bottomMargin: Styling.spacing(4)
+                variant: "pane"
+                radius: Styling.radius(0)
             }
 
             Column {
@@ -526,11 +556,8 @@ Item {
             // Results list
             ListView {
                 id: resultsList
-                width: parent.width
-                anchors.top: searchInput.bottom
-                anchors.bottom: keyboardHints.top
-                anchors.bottomMargin: 8
-                anchors.topMargin: 8
+                anchors.fill: resultsPane
+                anchors.margins: Styling.spacing(6)
                 visible: true
 
                 clip: true
@@ -709,7 +736,7 @@ Item {
                                     } else if (appLauncher.selectedIndex === index) {
                                         return Styling.srItem(root.orbital ? "focus" : "primary");
                                     } else {
-                                        return Colors.overBackground;
+                                        return Styling.srItem("pane");
                                     }
                                 }
                                 font.family: Config.theme.font
