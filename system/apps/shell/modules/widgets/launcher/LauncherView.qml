@@ -28,8 +28,8 @@ Item {
         return moved;
     }
     
-    implicitWidth: 512
-    implicitHeight: 424
+    implicitWidth: 600
+    implicitHeight: 468
     
     focus: true
 
@@ -127,6 +127,16 @@ Item {
             const first = extraResults.filter(r => r.kind === "copy" || (r.kind === "open" && r.comment === "Default browser"));
             const rest = extraResults.filter(r => first.indexOf(r) < 0);
             filteredApps = first.concat(apps, rest);
+        }
+
+        readonly property bool browsing: searchText.length === 0 && expandedItemIndex < 0
+
+        function selectTile(index) {
+            if (!appsModel.count)
+                return;
+            selectedIndex = Math.max(0, Math.min(index, appsModel.count - 1));
+            GlobalStates.launcherSelectedIndex = selectedIndex;
+            resultsList.currentIndex = selectedIndex;
         }
 
         function updateFilteredApps() {
@@ -298,8 +308,8 @@ Item {
                 id: searchInput
                 variant: "internalbg"
                 width: parent.width
-                anchors.top: launcherHeader.bottom
-                anchors.topMargin: Styling.spacing(8)
+                anchors.bottom: keyboardHints.top
+                anchors.bottomMargin: Styling.spacing(4)
                 text: GlobalStates.launcherSearchText
                 readonly property var answer: appLauncher.filteredApps[appLauncher.selectedIndex]
                 placeholderText: "Find an app, file, or answer…"
@@ -412,7 +422,14 @@ Item {
                     }
                 }
 
+                onLeftPressed: if (appLauncher.browsing) appLauncher.selectTile(appLauncher.selectedIndex - 1)
+                onRightPressed: if (appLauncher.browsing) appLauncher.selectTile(appLauncher.selectedIndex + 1)
+
                 onDownPressed: {
+                    if (appLauncher.browsing) {
+                        appLauncher.selectTile(appLauncher.selectedIndex < 0 ? 0 : appLauncher.selectedIndex + tileGrid.columns);
+                        return;
+                    }
                     if (appLauncher.expandedItemIndex >= 0) {
                         // Navigate options when menu is expanded (2 options)
                         if (appLauncher.selectedOptionIndex < 1) {
@@ -434,6 +451,10 @@ Item {
                 }
 
                 onUpPressed: {
+                    if (appLauncher.browsing) {
+                        appLauncher.selectTile(appLauncher.selectedIndex - tileGrid.columns);
+                        return;
+                    }
                     if (appLauncher.expandedItemIndex >= 0) {
                         // Navigate options when menu is expanded
                         if (appLauncher.selectedOptionIndex > 0) {
@@ -453,7 +474,7 @@ Item {
 
                 onPageDownPressed: {
                     if (resultsList.count > 0) {
-                        let visibleItems = Math.floor(resultsList.height / 48);
+                        let visibleItems = appLauncher.browsing ? Math.max(1, Math.floor(tileGrid.height / tileGrid.cellHeight)) * tileGrid.columns : Math.floor(resultsList.height / 48);
                         let newIndex = Math.min(appLauncher.selectedIndex + visibleItems, resultsList.count - 1);
                         if (appLauncher.selectedIndex === -1) {
                             newIndex = Math.min(visibleItems - 1, resultsList.count - 1);
@@ -466,7 +487,7 @@ Item {
 
                 onPageUpPressed: {
                     if (resultsList.count > 0) {
-                        let visibleItems = Math.floor(resultsList.height / 48);
+                        let visibleItems = appLauncher.browsing ? Math.max(1, Math.floor(tileGrid.height / tileGrid.cellHeight)) * tileGrid.columns : Math.floor(resultsList.height / 48);
                         let newIndex = Math.max(appLauncher.selectedIndex - visibleItems, 0);
                         if (appLauncher.selectedIndex === -1) {
                             newIndex = Math.max(resultsList.count - visibleItems, 0);
@@ -519,10 +540,11 @@ Item {
 
             StyledRect {
                 id: resultsPane
+                visible: !appLauncher.browsing
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.top: searchInput.bottom
-                anchors.bottom: keyboardHints.top
+                anchors.top: launcherHeader.bottom
+                anchors.bottom: searchInput.top
                 anchors.topMargin: Styling.spacing(8)
                 anchors.bottomMargin: Styling.spacing(4)
                 variant: "pane"
@@ -553,12 +575,96 @@ Item {
                 }
             }
 
+            GridView {
+                id: tileGrid
+                anchors.fill: resultsPane
+                readonly property int columns: Math.max(1, Math.floor(width / Styling.spacing(104)))
+                cellWidth: width / columns
+                cellHeight: Styling.spacing(100)
+                clip: true
+                visible: appLauncher.browsing
+                boundsBehavior: Flickable.StopAtBounds
+                model: visible ? appsModel : null
+                currentIndex: appLauncher.selectedIndex
+                onCurrentIndexChanged: {
+                    if (currentIndex >= 0)
+                        positionViewAtIndex(currentIndex, GridView.Contain);
+                    else
+                        positionViewAtBeginning();
+                }
+
+                delegate: Item {
+                    required property int index
+                    required property string appId
+                    required property string appIcon
+                    required property string appName
+                    width: tileGrid.cellWidth
+                    height: tileGrid.cellHeight
+
+                    StyledRect {
+                        id: tileFace
+                        anchors.fill: parent
+                        anchors.margins: Styling.spacing(3)
+                        variant: index === appLauncher.selectedIndex ? "primary" : "pane"
+                        radius: Styling.radius(0)
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: Styling.spacing(6)
+                            spacing: Styling.spacing(3)
+                            Image {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: Styling.spacing(40)
+                                Layout.preferredHeight: Styling.spacing(40)
+                                source: Quickshell.iconPath(appIcon, "application-x-executable")
+                                fillMode: Image.PreserveAspectFit
+                                mipmap: true
+                            }
+                            StyledText {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                text: appName
+                                textFormat: Text.PlainText
+                                color: tileFace.itemColor
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                font.pixelSize: Styling.fontSize(-1)
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onEntered: root.rememberPointer(this, mouseX, mouseY)
+                            onPositionChanged: mouse => {
+                                if (root.pointerMoved(this, mouse.x, mouse.y))
+                                    appLauncher.selectTile(index);
+                            }
+                            onClicked: mouse => {
+                                appLauncher.selectTile(index);
+                                if (mouse.button === Qt.RightButton) {
+                                    appLauncher.expandedItemIndex = index;
+                                    appLauncher.selectedOptionIndex = 0;
+                                    Qt.callLater(() => appLauncher.adjustScrollForExpandedItem(appLauncher.expandedItemIndex));
+                                } else if (appLauncher.executeApp(appId)) {
+                                    Visibilities.setActiveModule("");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Results list
             ListView {
                 id: resultsList
                 anchors.fill: resultsPane
                 anchors.margins: Styling.spacing(6)
-                visible: true
+                visible: !appLauncher.browsing
 
                 clip: true
                 interactive: appLauncher.expandedItemIndex === -1
