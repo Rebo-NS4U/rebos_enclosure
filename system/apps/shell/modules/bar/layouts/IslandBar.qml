@@ -384,7 +384,7 @@ Item {
             if (root.currentMode === "typing") {
                 typingView.goBack();
             } else if (root.currentMode === "apps" || root.currentMode === "projects") {
-                return Math.min(480, root.width - 32);
+                return Math.max(1, Math.min(launcherView.implicitWidth + 16, root.width - 32));
             }
             if (root.currentMode === "media") return Math.min(Styling.spacing(620), root.width - 32);
             if (root.currentMode === "wallpapers") {
@@ -1751,7 +1751,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
                 height: implicitHeight
-                implicitHeight: launcherView.implicitHeight + 16
+                implicitHeight: Math.max(1, Math.min(launcherView.implicitHeight + 16, root.height - 32))
                 visible: opacity > 0
                 opacity: (root.currentMode === "apps" || root.currentMode === "projects") ? 1.0 : 0.0
                 enabled: (root.currentMode === "apps" || root.currentMode === "projects") && !root.retractingToHidden
@@ -1769,8 +1769,8 @@ Item {
                     anchors.top: parent.top
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.topMargin: 8
-                    width: launcherViewWrapper.width - 16
-                    height: implicitHeight
+                    width: Math.max(0, launcherViewWrapper.width - 16)
+                    height: Math.max(0, launcherViewWrapper.height - 16)
                 }
             }
         }

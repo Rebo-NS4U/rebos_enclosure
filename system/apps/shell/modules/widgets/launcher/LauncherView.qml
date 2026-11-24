@@ -28,8 +28,8 @@ Item {
         return moved;
     }
     
-    implicitWidth: 600
-    implicitHeight: 468
+    implicitWidth: 680
+    implicitHeight: 520
     
     focus: true
 
@@ -284,32 +284,21 @@ Item {
             id: mainLayout
             anchors.fill: parent
 
-            RowLayout {
-                id: launcherHeader
-                width: parent.width
-                spacing: Styling.spacing(12)
-
-                StyledText {
-                    Layout.fillWidth: true
-                    text: "Applications"
-                    font.pixelSize: Styling.fontSize(4)
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-
-                ThemeButton {
-                    text: "Projects"
-                    onClicked: root.switchMode()
-                }
+            ThemeButton {
+                id: projectsButton
+                anchors.right: parent.right
+                anchors.verticalCenter: searchInput.verticalCenter
+                text: "Projects"
+                onClicked: root.switchMode()
             }
 
-            // Search input
             SearchInput {
                 id: searchInput
                 variant: "internalbg"
-                width: parent.width
-                anchors.bottom: keyboardHints.top
-                anchors.bottomMargin: Styling.spacing(4)
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: projectsButton.left
+                anchors.rightMargin: Styling.spacing(8)
                 text: GlobalStates.launcherSearchText
                 readonly property var answer: appLauncher.filteredApps[appLauncher.selectedIndex]
                 placeholderText: "Find an app, file, or answer…"
@@ -543,8 +532,8 @@ Item {
                 visible: !appLauncher.browsing
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.top: launcherHeader.bottom
-                anchors.bottom: searchInput.top
+                anchors.top: searchInput.bottom
+                anchors.bottom: keyboardHints.top
                 anchors.topMargin: Styling.spacing(8)
                 anchors.bottomMargin: Styling.spacing(4)
                 variant: "pane"
