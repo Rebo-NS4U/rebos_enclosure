@@ -163,7 +163,7 @@ Item {
         }
         root.currentMode = mode || "dashboard";
         if (root.currentMode === "typing") Qt.callLater(() => { if (root.currentMode === "typing") typingView.reopen(); });
-        if (wasHidden) {
+        if (wasHidden && !root.islandActive) {
             slideDownAnim.from = -root.targetHeight;
             slideDownAnim.to = 0;
             slideDownAnim.start();
@@ -614,7 +614,7 @@ Item {
     // Wayland input mask hitbox
     Item {
         id: activeBarHitbox
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: root.currentMode === "collapsed" ? (parent.width - width) / 2 : islandContainer.x
         y: 0
         width: Math.max(root.currentMode === "collapsed" ? triggerStrip.width : 0, islandContainer.width)
         height: root.fullscreenOnScreen && !root.isExpanded ? 0 : Math.max(root.triggerHeight, islandContainer.y + islandContainer.height)
@@ -687,12 +687,46 @@ Item {
     Item {
         id: islandContainer
         objectName: "typing-island-container"
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: root.targetWidth
-        height: root.targetHeight
+        // The narrow first phase stretches down the bezel before spreading inward.
+        property real dripProgress: 1
+        property real layoutWidth: root.targetWidth
+        property real layoutHeight: root.targetHeight
+        readonly property real spread: Math.max(0, (dripProgress - 0.22) / 0.78)
+        width: Math.min(layoutWidth, Styling.spacing(18)) * (1 - spread) + layoutWidth * spread
+        height: root.islandHeight * (1 - dripProgress) + layoutHeight * dripProgress
+        x: (parent.width - width) * (1 - spread / 2)
+
+        NumberAnimation on dripProgress {
+            id: dripAnimation
+            running: false
+            from: 0
+            to: 1
+            duration: root.morphDuration
+            easing.type: Easing.InOutSine
+        }
+        Connections {
+            target: root
+            function onIslandActiveChanged() {
+                if (root.islandActive && Motion.enabled)
+                    dripAnimation.restart();
+                else {
+                    dripAnimation.stop();
+                    islandContainer.dripProgress = 1;
+                }
+            }
+        }
+        Connections {
+            target: Motion
+            function onEnabledChanged() {
+                if (!Motion.enabled) {
+                    dripAnimation.stop();
+                    islandContainer.dripProgress = 1;
+                }
+            }
+        }
         y: root.typingFullscreen && root.isExpanded ? Math.max(0, (root.height - islandContainer.height) / 2) : root.containerY
 
-        Behavior on width {
+        Behavior on layoutWidth {
             enabled: Motion.enabled && (root.barNormallyVisible || root.isExpanded) && !root.retractingToHidden
             NumberAnimation {
                 duration: root.currentMode === "typing" || root.previousMode === "typing" ? Math.min(180, Motion.enter) : (root.isExpanded ? root.morphDuration : root.morphCollapseDuration)
@@ -700,7 +734,7 @@ Item {
             }
         }
 
-        Behavior on height {
+        Behavior on layoutHeight {
             enabled: Motion.enabled && (root.barNormallyVisible || root.isExpanded) && !root.retractingToHidden
             NumberAnimation {
                 duration: root.currentMode === "typing" || root.previousMode === "typing" ? Math.min(180, Motion.enter) : (root.isExpanded ? root.morphDuration : root.morphCollapseDuration)
@@ -754,8 +788,8 @@ Item {
                 enabled: Config.animDuration > 0
                 NumberAnimation { duration: Config.animDuration; easing.type: Motion.enterCurve }
             }
-            bottomLeftRadius: root.cornerRadius
-            bottomRightRadius: root.cornerRadius
+            bottomLeftRadius: Math.max(root.cornerRadius, (1 - islandContainer.spread) * Styling.spacing(9))
+            bottomRightRadius: islandBody.bottomLeftRadius
 
             Behavior on bottomLeftRadius {
                 enabled: Config.animDuration > 0

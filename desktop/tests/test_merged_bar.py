@@ -96,7 +96,11 @@ ShellRoot {
      throw Error('Incoming lazy panel must animate its first reveal');
     if (bar.revealProgress <= 0 || bar.revealProgress >= 1 || body.height < bar.islandHeight)
      throw Error('Opening silhouette must animate without collapsing to zero');
+    if (body.x < host.width * 0.75 || body.width >= bar.targetWidth / 2)
+     throw Error('Menu must begin as a narrow drip at the right edge');
     tester.wait(500);
+    if (Math.abs(body.x + body.width / 2 - host.width / 2) > 1 || body.width !== bar.targetWidth)
+     throw Error('Drip must settle into the full centered menu');
     bar.expand('sound'); tester.wait(60);
     if (!mic.item || mic.item.enabled || mic.item.opacity <= 0 || mic.item.opacity >= 1)
      throw Error('Outgoing panel must crossfade with input disabled');
