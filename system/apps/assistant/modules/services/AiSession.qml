@@ -73,11 +73,21 @@ Scope {
     function continueCodexPreset() {
         let preset = pendingCodexPreset;
         if (!preset) return;
-        for (let setting of [{id: "model", value: preset.model}, {id: "reasoning_effort", value: preset.effort}]) {
+        let settings = [
+            {id: "model", value: preset.model, required: true},
+            {id: "reasoning_effort", value: preset.effort, required: true},
+            {id: "verbosity", value: preset.verbosity, required: false},
+            {id: "reasoning_summary", value: preset.reasoningSummary, required: false}
+        ];
+        for (let setting of settings) {
             let option = codexOption(setting.id);
-            if (!option || !Array.isArray(option.options) || !option.options.some(choice => choice.value === setting.value)) {
-                failCodexPreset("This Codex connection does not offer " + setting.value + ". Use the model picker or refresh the connection.");
-                return;
+            let offered = option && Array.isArray(option.options) && option.options.some(choice => choice.value === setting.value);
+            if (!offered) {
+                if (setting.required) {
+                    failCodexPreset("This Codex connection does not offer " + setting.value + ". Use the model picker or refresh the connection.");
+                    return;
+                }
+                continue; // Optional token-optimization settings are skipped when unavailable.
             }
             if (option.currentValue !== setting.value) {
                 let request = sendRequest("session/set_config_option", {
