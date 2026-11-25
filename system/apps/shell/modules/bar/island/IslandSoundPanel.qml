@@ -18,6 +18,8 @@ Item {
     implicitWidth: Styling.spacing(480)
     implicitHeight: Math.min(480, mainColumn.implicitHeight + Styling.spacing(36))
 
+    property bool embedded: false
+
     signal backRequested()
 
     readonly property real volume: Audio.sink?.audio?.volume ?? 0.0
@@ -43,6 +45,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.bottom: root.embedded ? parent.bottom : undefined
         anchors.margins: Styling.spacing(18)
         spacing: Styling.spacing(14)
 
@@ -52,12 +55,14 @@ Item {
             spacing: Styling.spacing(8)
 
             IslandBackButton {
+                visible: !root.embedded
                 onClicked: root.backRequested()
             }
 
             Text {
                 renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferFullHinting
+                visible: !root.embedded
                 text: "Sound"
                 font.family: Config.theme.font
                 font.pixelSize: Styling.fontSize(3)

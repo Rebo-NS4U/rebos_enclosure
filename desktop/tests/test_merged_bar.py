@@ -45,10 +45,27 @@ ShellRoot {
       }
       let soundHeight;
       for (const mode of ["dashboard", "sound", "mic", "wifi", "bluetooth", "stats", "alerts", "wallpapers", "battery", "weather", "media", "calendar", "apps"]) {
-       const lazy = tester.findChild(bar, "island-lazy-" + mode);
+       const device = ["sound", "mic", "battery"].includes(mode);
+       const lazy = tester.findChild(bar, "island-lazy-" + (device ? "devices" : mode));
        if (lazy && lazy.item) throw Error(mode + " eagerly loaded while closed");
-       bar.expand(mode); tester.wait(50);
+       if (device) {
+        bar.expand("dashboard"); tester.wait(50);
+        const dashboard = tester.findChild(bar, "islandDashboard");
+        if (mode === "sound") dashboard.openSound();
+        else if (mode === "mic") dashboard.openMic();
+        else dashboard.openBattery();
+       } else {
+        bar.expand(mode);
+       }
+       tester.wait(50);
        if (lazy && (!lazy.active || !lazy.item)) throw Error(mode + " failed to load");
+       if (device) {
+        const tab = tester.findChild(lazy.item, "device-tab-" + mode);
+        const content = tester.findChild(lazy.item, "device-tab-content");
+        if (bar.currentMode !== "devices" || !tab.emphasized || !content.item?.embedded ||
+            body.width !== Math.min(Styling.spacing(480), size - 32))
+         throw Error(mode + " must open its tab in the shared menu");
+       }
        if (mode === "sound") soundHeight = body.height;
        if (mode === "wifi" && body.height !== soundHeight)
         throw Error("Wi-Fi and Sound menus must match heights");
@@ -119,18 +136,17 @@ ShellRoot {
      const divider = tester.findChild(bar, name);
      if (divider) throw Error('Unexpected separator between meters: ' + name);
     }
-    const mic = tester.findChild(bar, 'island-lazy-mic');
-    const sound = tester.findChild(bar, 'island-lazy-sound');
-    bar.expand('mic'); tester.wait(70);
-    if (!mic.item || mic.item.opacity <= 0 || mic.item.opacity >= 1)
-     throw Error('Incoming lazy panel must animate its first reveal');
-    if (bar.revealProgress <= 0 || bar.revealProgress >= 1 || body.height < bar.islandHeight)
-     throw Error('Opening silhouette must animate without collapsing to zero');
+    const devices = tester.findChild(bar, 'island-lazy-devices');
+    const wifi = tester.findChild(bar, 'island-lazy-wifi');
+    bar.expand('mic');
     if (Math.abs(body.x + body.width / 2 - host.width / 2) > 1 || body.y !== 0 || body.width >= bar.targetWidth / 2)
      throw Error('Menu must begin as a narrow drip at the top center');
     const neck = tester.findChild(body, 'island-drip-neck');
     if (!neck || !neck.visible) throw Error('Missing drip neck at the bezel');
     const initialShoulder = neck.shoulder;
+    tester.tryVerify(() => devices.item && devices.item.opacity > 0 && devices.item.opacity < 1, 250);
+    if (bar.revealProgress <= 0 || bar.revealProgress >= 1 || body.height < bar.islandHeight)
+     throw Error('Opening silhouette must animate without collapsing to zero');
     tester.tryVerify(() => body.y > 2 && neck.visible && neck.height >= body.y && neck.y === -body.y, 300);
     tester.tryVerify(() => body.height > bar.targetHeight + 1, 450);
     tester.wait(500);
@@ -141,26 +157,31 @@ ShellRoot {
     if (Math.abs(body.y + body.height / 2 - host.height / 2) > 1 || neck.visible ||
         bar.barHitbox.y !== body.y || bar.barHitbox.height !== body.height)
      throw Error('Detached menu and its hitbox must settle in the screen center');
-    bar.expand('sound'); tester.wait(60);
-    if (!mic.item || mic.item.enabled || mic.item.opacity <= 0 || mic.item.opacity >= 1)
+    const deviceMenu = devices.item;
+    const sound = tester.findChild(deviceMenu, 'device-tab-sound');
+    sound.forceActiveFocus(); tester.keyClick(Qt.Key_Space); tester.wait(60);
+    if (devices.item !== deviceMenu || bar.deviceTab !== 'sound' ||
+        !sound.emphasized || !sound.activeFocus || deviceMenu.opacity !== 1)
+     throw Error('Keyboard tab switching must keep the shared menu and focus');
+    bar.expand('wifi'); tester.wait(60);
+    if (!devices.item || devices.item.enabled || devices.item.opacity <= 0 || devices.item.opacity >= 1)
      throw Error('Outgoing panel must crossfade with input disabled');
-    if (!sound.item || !sound.item.enabled || sound.item.opacity <= 0 || sound.item.opacity >= 1)
+    if (!wifi.item || !wifi.item.enabled || wifi.item.opacity <= 0 || wifi.item.opacity >= 1)
      throw Error('Incoming panel must overlap outgoing fade');
-    bar.expand('wifi'); tester.wait(40);
-    bar.expand('sound'); tester.wait(500);
-    if (mic.active || !sound.item || sound.item.opacity !== 1)
-     throw Error('Rapid switching must release old loaders and settle current menu');
+    bar.expand('battery'); tester.wait(500);
+    if (wifi.active || devices.item !== deviceMenu || devices.item.opacity !== 1 || bar.deviceTab !== 'battery')
+     throw Error('Rapid switching must release old loaders and settle on the requested tab');
     bar.collapse(); tester.wait(60);
     if (bar.revealProgress <= 0 || bar.revealProgress >= 1)
      throw Error('Closing silhouette must animate');
     Config.animDuration = 0; tester.wait(100);
-    if (bar.revealProgress !== 0 || bar.fadingModes.length || mic.active || sound.active)
+    if (bar.revealProgress !== 0 || bar.fadingModes.length || devices.active || wifi.active)
      throw Error('Reduced motion must release outgoing menus immediately');
     bar.expand('mic'); tester.wait(40);
-    if (bar.revealProgress !== 1 || !mic.item || mic.item.opacity !== 1)
+    if (bar.revealProgress !== 1 || !devices.item || devices.item.opacity !== 1)
      throw Error('Reduced motion must settle directly');
     bar.collapse(); tester.wait(40);
-    if (bar.revealProgress !== 0 || mic.active)
+    if (bar.revealProgress !== 0 || devices.active)
      throw Error('Reduced motion close must settle directly');
     console.log('MERGED BAR PASSED'); Qt.quit();
    } catch(e) { console.error(e); Qt.exit(1); }
@@ -261,9 +282,9 @@ ShellRoot {
       if (!finish) throw Error("Missing collapsed city finish");
       const body = tester.findChild(bar, "typing-island-container");""")
         harness = harness.replace(
-            "bar.expand(mode); tester.wait(50);",
-            'bar.expand(mode); tester.wait(50); '
-            'if (finish.barSurface) throw Error("Expanded panel retained compact city finish");')
+            "if (lazy && (!lazy.active || !lazy.item))",
+            'if (finish.barSurface) throw Error("Expanded panel retained compact city finish"); '
+            'if (lazy && (!lazy.active || !lazy.item))')
         harness = harness.replace(
             "bar.collapse(); tester.wait(50);",
             'bar.collapse(); tester.wait(50); '

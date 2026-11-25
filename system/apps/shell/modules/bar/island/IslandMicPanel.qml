@@ -17,6 +17,8 @@ Item {
     implicitWidth: Styling.spacing(480)
     implicitHeight: Math.min(480, mainColumn.implicitHeight + Styling.spacing(36))
 
+    property bool embedded: false
+
     signal backRequested()
 
     readonly property real micVolume: Audio.source?.audio?.volume ?? 0.0
@@ -42,11 +44,13 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.bottom: root.embedded ? parent.bottom : undefined
         anchors.margins: Styling.spacing(18)
         spacing: Styling.spacing(14)
 
         // Header: Back button + Title
         RowLayout {
+            visible: !root.embedded
             Layout.fillWidth: true
             spacing: Styling.spacing(8)
 
@@ -67,7 +71,7 @@ Item {
             Item { Layout.fillWidth: true }
         }
 
-        Separator { Layout.fillWidth: true; implicitHeight: 1 }
+        Separator { visible: !root.embedded; Layout.fillWidth: true; implicitHeight: 1 }
 
         // Master Mic Volume Slider row
         RowLayout {

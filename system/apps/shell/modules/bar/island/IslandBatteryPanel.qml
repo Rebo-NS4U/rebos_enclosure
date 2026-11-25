@@ -13,6 +13,8 @@ Item {
     implicitWidth: Styling.spacing(480)
     implicitHeight: mainColumn.implicitHeight + Styling.spacing(36)
 
+    property bool embedded: false
+
     signal backRequested()
 
     function getBatteryColor(): color {
@@ -31,6 +33,7 @@ Item {
 
         // Header: Back button + Title + Live Status Pill
         RowLayout {
+            visible: !root.embedded
             Layout.fillWidth: true
             spacing: Styling.spacing(8)
 
@@ -77,7 +80,7 @@ Item {
             }
         }
 
-        Separator { Layout.fillWidth: true; implicitHeight: 1 }
+        Separator { visible: !root.embedded; Layout.fillWidth: true; implicitHeight: 1 }
 
         // 1. Primary Battery Overview Card
         StyledRect {

@@ -39,9 +39,10 @@ Item {
     readonly property int triggerHeight: 8
     readonly property real cornerRadius: Styling.radius(4)
 
-    // Current morphing state: "collapsed" | "notification" | "osd" | "dashboard" | "sound" | "mic" | "wifi" | "apps" | "projects"
+    // Current morphing state: "collapsed" | "notification" | "osd" | "dashboard" | "devices" | "wifi" | "apps" | "projects"
     property string currentMode: "collapsed"
     property string previousMode: "collapsed"
+    property string deviceTab: "sound"
     // Keep outgoing loaders alive independently of their animated opacity.
     property var fadingModes: []
     Timer {
@@ -143,6 +144,10 @@ Item {
                 if (client.title === readerWindow.title) { NiriService.focusWindow(client.id); break; }
             }
             return;
+        }
+        if (mode === "sound" || mode === "mic" || mode === "battery") {
+            root.deviceTab = mode;
+            mode = "devices";
         }
         closePopupsForTransition(root.currentMode, mode || "dashboard");
         if (root.retractingToHidden) {
@@ -391,6 +396,9 @@ Item {
             case "projects":
                 preferredWidth = launcherView.implicitWidth + 16;
                 break;
+            case "devices":
+                preferredWidth = Styling.spacing(480);
+                break;
             case "stats":
                 preferredWidth = Styling.spacing(600);
                 break;
@@ -407,20 +415,18 @@ Item {
     }
 
     readonly property var detailPanels: ({
-        sound: soundView,
-        mic: micView,
+        devices: deviceMenu,
         wifi: wifiView,
         bluetooth: bluetoothView,
         alerts: alertsView,
         wallpapers: wallpapersView,
-        battery: batteryView,
         weather: weatherView,
         media: mediaCenterView,
         calendar: calendarView
     })
 
     readonly property int menuHeightLimit: Math.max(1, root.height - 32)
-    readonly property int soundAndWifiHeight: Math.min(Styling.spacing(360), menuHeightLimit)
+    readonly property int deviceAndWifiHeight: Math.min(Styling.spacing(360), menuHeightLimit)
 
     readonly property int targetHeight: {
         switch (root.currentMode) {
@@ -1106,6 +1112,8 @@ Item {
                     }
                     MicSlider {
                         objectName: "bar-mic"
+                        usePopup: false
+                        onActivated: root.expand("mic")
                         bar: root
                         flat: true
                         meterSize: root.islandHeight
@@ -1316,86 +1324,100 @@ Item {
                 }
 
                 onOpenPower: Visibilities.togglePowerMenuForActive(root.screen.name)
-                onOpenSound: root.currentMode = "sound"
-                onOpenMic: root.currentMode = "mic"
+                onOpenSound: root.expand("sound")
+                onOpenMic: root.expand("mic")
                 onOpenWifi: root.currentMode = "wifi"
                 onOpenBluetooth: root.currentMode = "bluetooth"
                 onOpenStats: root.expand("stats")
                 onOpenAlerts: root.currentMode = "alerts"
                 onOpenWallpapers: root.currentMode = "wallpapers"
-                onOpenBattery: root.currentMode = "battery"
+                onOpenBattery: root.expand("battery")
                 onOpenWeather: root.currentMode = "weather"
                 onOpenMedia: root.currentMode = "media"
                 onOpenCalendar: root.currentMode = "calendar"
             }
 
-            // ═══════════════════════════════════════════════════════════════
-            // EXPANDED STATE 3: SOUND PANEL (Image 1)
-            // ═══════════════════════════════════════════════════════════════
             Loader {
-                id: soundView
-                objectName: "island-lazy-sound"
+                id: deviceMenu
+                objectName: "island-lazy-devices"
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: root.soundAndWifiHeight
-                // Keep the outgoing menu only until its fade completes.
-                active: root.currentMode === "sound" || root.fadingModes.indexOf("sound") !== -1
-                sourceComponent: IslandSoundPanel {
-                    id: soundContent
+                height: root.deviceAndWifiHeight
+                active: root.currentMode === "devices" || root.fadingModes.includes("devices")
+
+                sourceComponent: Item {
+                    id: deviceContent
                     property bool revealReady: false
                     Component.onCompleted: revealReady = true
-                    transformOrigin: Item.Top
-
-
                     visible: opacity > 0
-                    opacity: revealReady && root.currentMode === "sound" ? 1.0 : 0.0
-                    enabled: root.currentMode === "sound" && !root.retractingToHidden
+                    opacity: revealReady && root.currentMode === "devices" ? 1 : 0
+                    enabled: root.currentMode === "devices" && !root.retractingToHidden
 
                     Behavior on opacity {
-                        enabled: Config.animDuration > 0
+                        enabled: Motion.enabled
                         NumberAnimation {
-                            duration: root.currentMode === "sound" ? root.contentFadeInDuration : root.contentFadeOutDuration
-                            easing.type: root.currentMode === "sound" ? Motion.enterCurve : Motion.feedbackCurve
+                            duration: root.currentMode === "devices" ? root.contentFadeInDuration : root.contentFadeOutDuration
+                            easing.type: root.currentMode === "devices" ? Motion.enterCurve : Motion.feedbackCurve
                         }
                     }
 
-                    onBackRequested: root.expand("dashboard")
-                }
-            }
+                    RowLayout {
+                        id: deviceTabs
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.margins: Styling.spacing(18)
+                        spacing: Styling.spacing(8)
 
-            // ═══════════════════════════════════════════════════════════════
-            // EXPANDED STATE 3.5: MICROPHONE PANEL
-            // ═══════════════════════════════════════════════════════════════
-            Loader {
-                id: micView
-                objectName: "island-lazy-mic"
-                anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: root.targetWidth
-                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
-                // Keep the outgoing menu only until its fade completes.
-                active: root.currentMode === "mic" || root.fadingModes.indexOf("mic") !== -1
-                sourceComponent: IslandMicPanel {
-                    id: micContent
-                    property bool revealReady: false
-                    Component.onCompleted: revealReady = true
-                    transformOrigin: Item.Top
+                        IslandBackButton {
+                            onClicked: root.expand("dashboard")
+                        }
 
-
-                    visible: opacity > 0
-                    opacity: revealReady && root.currentMode === "mic" ? 1.0 : 0.0
-                    enabled: root.currentMode === "mic" && !root.retractingToHidden
-
-                    Behavior on opacity {
-                        enabled: Config.animDuration > 0
-                        NumberAnimation {
-                            duration: root.currentMode === "mic" ? root.contentFadeInDuration : root.contentFadeOutDuration
-                            easing.type: root.currentMode === "mic" ? Motion.enterCurve : Motion.feedbackCurve
+                        Repeater {
+                            model: [
+                                { key: "sound", label: "Sound" },
+                                { key: "mic", label: "Microphone" },
+                                { key: "battery", label: "Battery" }
+                            ]
+                            ThemeButton {
+                                required property var modelData
+                                objectName: "device-tab-" + modelData.key
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 1
+                                text: modelData.label
+                                Accessible.role: Accessible.PageTab
+                                Accessible.selected: root.deviceTab === modelData.key
+                                emphasized: Accessible.selected
+                                onClicked: root.deviceTab = modelData.key
+                            }
                         }
                     }
 
-                    onBackRequested: root.expand("dashboard")
+                    Loader {
+                        objectName: "device-tab-content"
+                        anchors.top: deviceTabs.bottom
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        clip: true
+                        sourceComponent: root.deviceTab === "mic" ? microphonePanel
+                            : root.deviceTab === "battery" ? batteryPanel : soundPanel
+                    }
+
+                    Component {
+                        id: soundPanel
+                        IslandSoundPanel { embedded: true }
+                    }
+                    Component {
+                        id: microphonePanel
+                        IslandMicPanel { embedded: true }
+                    }
+                    Component {
+                        id: batteryPanel
+                        IslandBatteryPanel { embedded: true }
+                    }
                 }
             }
 
@@ -1408,7 +1430,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: root.soundAndWifiHeight
+                height: root.deviceAndWifiHeight
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "wifi" || root.fadingModes.indexOf("wifi") !== -1
                 sourceComponent: IslandWifiPanel {
@@ -1557,41 +1579,6 @@ Item {
                         NumberAnimation {
                             duration: root.currentMode === "wallpapers" ? root.contentFadeInDuration : root.contentFadeOutDuration
                             easing.type: root.currentMode === "wallpapers" ? Motion.enterCurve : Motion.feedbackCurve
-                        }
-                    }
-
-                    onBackRequested: root.expand("dashboard")
-                }
-            }
-
-            // ═══════════════════════════════════════════════════════════════
-            // EXPANDED STATE 5.7: BATTERY & POWER PANEL
-            // ═══════════════════════════════════════════════════════════════
-            Loader {
-                id: batteryView
-                objectName: "island-lazy-battery"
-                anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: root.targetWidth
-                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
-                // Keep the outgoing menu only until its fade completes.
-                active: root.currentMode === "battery" || root.fadingModes.indexOf("battery") !== -1
-                sourceComponent: IslandBatteryPanel {
-                    id: batteryContent
-                    property bool revealReady: false
-                    Component.onCompleted: revealReady = true
-                    transformOrigin: Item.Top
-
-
-                    visible: opacity > 0
-                    opacity: revealReady && root.currentMode === "battery" ? 1.0 : 0.0
-                    enabled: root.currentMode === "battery" && !root.retractingToHidden
-
-                    Behavior on opacity {
-                        enabled: Config.animDuration > 0
-                        NumberAnimation {
-                            duration: root.currentMode === "battery" ? root.contentFadeInDuration : root.contentFadeOutDuration
-                            easing.type: root.currentMode === "battery" ? Motion.enterCurve : Motion.feedbackCurve
                         }
                     }
 
