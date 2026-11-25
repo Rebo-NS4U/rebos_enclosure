@@ -16,12 +16,13 @@ StyledRect {
     id: root
 
     implicitWidth: 460
-    implicitHeight: 114
+    implicitHeight: Styling.spacing(showProgress ? 114 : 64)
     variant: "pane"
     radius: Styling.radius(2)
     clip: true
 
-    readonly property bool hasPlayer: MprisController.activePlayer !== null
+    readonly property bool hasPlayer: !!MprisController.activePlayer
+    readonly property bool showProgress: MprisController.length > 0
     readonly property bool isPlaying: MprisController.activePlayer?.playbackState === MprisPlaybackState.Playing
     readonly property string trackTitle: MprisController.activePlayer?.trackTitle || "No media playing"
     readonly property string trackArtist: MprisController.activePlayer?.trackArtists || ""
@@ -180,6 +181,7 @@ StyledRect {
 
             // Playback controls
             RowLayout {
+                visible: root.hasPlayer
                 spacing: Styling.spacing(6)
                 Layout.alignment: Qt.AlignVCenter
 
@@ -290,6 +292,7 @@ StyledRect {
 
         // Bottom row: Interactive Waveform progress bar
         IslandWaveformBar {
+            visible: root.showProgress
             Layout.fillWidth: true
             Layout.preferredHeight: 38
         }

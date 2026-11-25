@@ -5,6 +5,7 @@ import qs.modules.bar
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Services.SystemTray
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.services
@@ -25,7 +26,7 @@ Item {
         onTriggered: root.currentDate = new Date()
     }
 
-    implicitWidth: Styling.spacing(740)
+    implicitWidth: Styling.spacing(780)
     implicitHeight: mainColumn.implicitHeight + Styling.spacing(36)
 
     signal openPower()
@@ -132,22 +133,25 @@ Item {
         ScrollBar.vertical: ScrollBar {}
     }
 
-    ColumnLayout {
+    GridLayout {
         id: mainColumn
         parent: menuViewport.contentItem
         width: menuViewport.width - Styling.spacing(36)
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.margins: Styling.spacing(18)
-        spacing: Styling.spacing(12)
+        columns: width >= Styling.spacing(620) ? 2 : 1
+        columnSpacing: Styling.spacing(14)
+        rowSpacing: Styling.spacing(12)
 
         // ═══════════════════════════════════════════════════════════════
         // HEADER: CLOCK, WEATHER & UTILITIES
         // ═══════════════════════════════════════════════════════════════
         StyledRect {
             objectName: "dashboardOverview"
+            Layout.columnSpan: mainColumn.columns
             Layout.fillWidth: true
-            implicitHeight: Math.max(clockDateCol.implicitHeight, 54) + 28
+            implicitHeight: Math.max(clockDateCol.implicitHeight, 54) + 20
             variant: "pane"
             radius: Styling.radius(4)
             RowLayout {
@@ -289,317 +293,16 @@ Item {
             }
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Styling.spacing(8)
-
-            ThemeButton {
-                objectName: "dashboardAlerts"
-                Layout.fillWidth: true
-                glyph: Notifications.silent ? Icons.bellZ : Icons.bell
-                text: root.alertsCount > 0 ? "Alerts (" + Math.min(root.alertsCount, 99) + (root.alertsCount > 99 ? "+" : "") + ")" : "Alerts"
-                emphasized: Notifications.silent
-                onClicked: root.openAlerts()
-            }
-
-            ThemeButton {
-                objectName: "dashboardSettings"
-                Layout.fillWidth: true
-                glyph: Icons.gear
-                text: "Settings"
-                onClicked: GlobalShortcuts.run("settings")
-            }
-
-            ThemeButton {
-                objectName: "dashboardPower"
-                Layout.fillWidth: true
-                glyph: Icons.shutdown
-                text: "Power"
-                danger: true
-                onClicked: root.openPower()
-            }
-        }
-
-        // ═══════════════════════════════════════════════════════════════
-        // CONNECTIONS: WI-FI & BLUETOOTH
-        // ═══════════════════════════════════════════════════════════════
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Styling.spacing(12)
-
-            // 1. Wi-Fi Capsule
-            StyledRect {
-                id: wifiCapsule
-                Layout.minimumWidth: 0
-                Layout.preferredWidth: 1
-                Layout.fillWidth: true
-                Layout.preferredHeight: 64
-                radius: Styling.radius(3)
-                readonly property bool isHovered: wifiMouse.containsMouse || wifiIconMouse.containsMouse
-                variant: Styling.shellStyle === "instrument" ? (isHovered ? "focus" : "pane") : (NetworkService.wifiEnabled ? (isHovered ? "primaryfocus" : "primary") : (isHovered ? "focus" : "internalbg"))
-                scale: (wifiMouse.pressed || wifiIconMouse.pressed) ? 0.94 : 1.0
-
-                Behavior on scale {
-                    NumberAnimation {
-                        duration: (wifiMouse.pressed || wifiIconMouse.pressed) ? Motion.press : Motion.feedback
-                        easing.type: (wifiMouse.pressed || wifiIconMouse.pressed) ? Easing.OutQuad : Motion.enterCurve
-                    }
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: Styling.spacing(8)
-
-                    // Both halves open the menu; right-click toggles Wi-Fi.
-                    Item {
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        Layout.alignment: Qt.AlignVCenter
-
-                        StyledText {
-                            anchors.centerIn: parent
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferFullHinting
-                            text: {
-                                if (!NetworkService.wifiEnabled) return Icons.wifiOff;
-                                if (NetworkService.vpnConnected) return Icons.vpnKey;
-                                return root.wifiConnected ? NetworkService.wifiIconForStrength(NetworkService.networkStrength) : Icons.wifiHigh;
-                            }
-                            font.family: Icons.font
-                            font.pixelSize: Styling.fontSize(8)
-                            color: NetworkService.wifiEnabled ? (Styling.shellStyle === "instrument" ? Colors.primary : Colors.overPrimary) : Colors.overBackground
-                        }
-
-                        MouseArea {
-                            id: wifiIconMouse
-                            objectName: "dashboardWifiIcon"
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: mouse => {
-                                if (mouse.button === Qt.RightButton) {
-                                    Visibilities.closeActiveBarPopup();
-                                    NetworkService.toggleWifi();
-                                } else {
-                                    root.openWifi();
-                                }
-                            }
-                        }
-
-                        StyledToolTip {
-                            show: wifiIconMouse.containsMouse
-                            tooltipText: "Wi-Fi"
-                            description: "Click for networks · Right-click to toggle Wi-Fi"
-                        }
-                    }
-
-                    // Middle: Divider
-                    Rectangle {
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: 22
-                        Layout.alignment: Qt.AlignVCenter
-                        color: Styling.withOpacity(Colors.overSurface, 0.15)
-                    }
-
-                    // Right: Text (click opens Wi-Fi panel)
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.fillHeight: true
-
-                        ColumnLayout {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            spacing: Styling.spacing(3)
-                            StyledText {
-                                text: "Wi-Fi"
-                                font.pixelSize: Styling.fontSize(-2)
-                                color: Styling.shellStyle === "instrument" ? Colors.overSurfaceVariant : (NetworkService.wifiEnabled ? Colors.overPrimary : Colors.overSurfaceVariant)
-                            }
-                            StyledText {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                renderType: Text.NativeRendering
-                                font.hintingPreference: Font.PreferFullHinting
-                                text: root.wifiConnected ? root.wifiSsid : (NetworkService.wifiConnecting ? "Connecting..." : (NetworkService.wifiEnabled ? "Wi-Fi" : "Wi-Fi Off"))
-                                font.family: Config.theme.font
-                                font.pixelSize: Styling.fontSize(-2)
-                                font.bold: true
-                                color: NetworkService.wifiEnabled ? (Styling.shellStyle === "instrument" ? Colors.primary : Colors.overPrimary) : Colors.overBackground
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        MouseArea {
-                            id: wifiMouse
-                            objectName: "dashboardWifiMouse"
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: mouse => {
-                                if (mouse.button === Qt.RightButton)
-                                    NetworkService.toggleWifi();
-                                else
-                                    root.openWifi();
-                            }
-                        }
-
-                        StyledToolTip {
-                            show: wifiMouse.containsMouse
-                            tooltipText: root.wifiConnected ? (NetworkService.vpnConnected ? (root.wifiSsid + " (VPN: " + (NetworkService.vpnName || "Active") + ")") : root.wifiSsid) : "Open Wi-Fi Settings"
-                        }
-                    }
-                }
-            }
-
-            // 2. Bluetooth Capsule
-            StyledRect {
-                id: btCapsule
-                Layout.minimumWidth: 0
-                Layout.preferredWidth: 1
-                Layout.fillWidth: true
-                Layout.preferredHeight: 64
-                radius: Styling.radius(3)
-                readonly property bool isHovered: btMouse.containsMouse || btIconMouse.containsMouse
-                variant: Styling.shellStyle === "instrument" ? (isHovered ? "focus" : "pane") : (BluetoothService.enabled ? (isHovered ? "primaryfocus" : "primary") : (isHovered ? "focus" : "internalbg"))
-                scale: (btMouse.pressed || btIconMouse.pressed) ? 0.94 : 1.0
-
-                Behavior on scale {
-                    NumberAnimation {
-                        duration: (btMouse.pressed || btIconMouse.pressed) ? Motion.press : Motion.feedback
-                        easing.type: (btMouse.pressed || btIconMouse.pressed) ? Easing.OutQuad : Motion.enterCurve
-                    }
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: Styling.spacing(8)
-
-                    // Both halves open the menu; right-click toggles Bluetooth.
-                    Item {
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        Layout.alignment: Qt.AlignVCenter
-
-                        StyledText {
-                            anchors.centerIn: parent
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferFullHinting
-                            text: root.btConnected ? Icons.bluetoothConnected : (BluetoothService.enabled ? Icons.bluetooth : Icons.bluetoothOff)
-                            font.family: Icons.font
-                            font.pixelSize: Styling.fontSize(8)
-                            color: BluetoothService.enabled ? (Styling.shellStyle === "instrument" ? Colors.primary : Colors.overPrimary) : Colors.overBackground
-                        }
-
-                        MouseArea {
-                            id: btIconMouse
-                            objectName: "dashboardBluetoothIcon"
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: mouse => {
-                                if (mouse.button === Qt.RightButton) {
-                                    Visibilities.closeActiveBarPopup();
-                                    BluetoothService.toggle();
-                                } else {
-                                    root.openBluetooth();
-                                }
-                            }
-                        }
-                        StyledToolTip {
-                            show: btIconMouse.containsMouse
-                            tooltipText: "Bluetooth"
-                            description: "Click for devices · Right-click to toggle Bluetooth"
-                        }
-
-                    }
-
-                    // Middle: Divider
-                    Rectangle {
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: 22
-                        Layout.alignment: Qt.AlignVCenter
-                        color: Styling.withOpacity(Colors.overSurface, 0.15)
-                    }
-
-                    // Right: Text (click opens Bluetooth panel)
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.fillHeight: true
-
-                        ColumnLayout {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            spacing: Styling.spacing(3)
-                            StyledText {
-                                text: "Bluetooth"
-                                font.pixelSize: Styling.fontSize(-2)
-                                color: Styling.shellStyle === "instrument" ? Colors.overSurfaceVariant : (BluetoothService.enabled ? Colors.overPrimary : Colors.overSurfaceVariant)
-                            }
-                            StyledText {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                renderType: Text.NativeRendering
-                                font.hintingPreference: Font.PreferFullHinting
-                                text: root.btConnected ? root.btDeviceName : (BluetoothService.enabled ? "Bluetooth" : "Bluetooth Off")
-                                font.family: Config.theme.font
-                                font.pixelSize: Styling.fontSize(-2)
-                                font.bold: true
-                                color: BluetoothService.enabled ? (Styling.shellStyle === "instrument" ? Colors.primary : Colors.overPrimary) : Colors.overBackground
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        MouseArea {
-                            id: btMouse
-                            objectName: "dashboardBluetoothMouse"
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: mouse => {
-                                if (mouse.button === Qt.RightButton)
-                                    BluetoothService.toggle();
-                                else
-                                    root.openBluetooth();
-                            }
-                        }
-                        StyledToolTip {
-                            show: btMouse.containsMouse
-                            tooltipText: "Bluetooth"
-                            description: "Click for devices · Right-click to toggle Bluetooth"
-                        }
-
-                    }
-                }
-            }
-        }
-
         // ═══════════════════════════════════════════════════════════════
         // QUICK CONTROLS
         // ═══════════════════════════════════════════════════════════════
-        StyledText {
-            text: "CONTROLS"
-            font.pixelSize: Styling.fontSize(-3)
-            font.weight: Font.DemiBold
-            font.letterSpacing: 1.5
-            color: Colors.overSurfaceVariant
-            Layout.topMargin: 4
-        }
         GridLayout {
             id: quickTilesRow
+            objectName: "dashboard-shortcuts"
             Layout.fillWidth: true
-            columns: width >= Styling.spacing(620) ? 6 : 3
+            Layout.preferredWidth: 1
+            Layout.alignment: Qt.AlignTop
+            columns: 3
             readonly property real tileButtonSize: Styling.fontSize(0) * 2.7
             columnSpacing: Styling.spacing(8)
             rowSpacing: Styling.spacing(8)
@@ -788,7 +491,7 @@ Item {
                     StyledText {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        text: Battery.available ? Math.round(Battery.percentage) + "%" + (Battery.isPluggedIn ? " · Charging" : "") : "Unavailable"
+                        text: Battery.available ? Math.round(Battery.percentage) + "%" + (Battery.isPluggedIn ? " · AC" : "") : "Unavailable"
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                         font.pixelSize: Styling.fontSize(-3)
@@ -986,127 +689,404 @@ Item {
             }
         }
 
-        // ═══════════════════════════════════════════════════════════════
-        // DISPLAY: BRIGHTNESS & NIGHT LIGHT
-        // ═══════════════════════════════════════════════════════════════
-        StyledRect {
+        ColumnLayout {
+            objectName: "dashboard-device-controls"
+            Layout.fillHeight: mainColumn.columns === 2
+            Layout.alignment: Qt.AlignTop
             Layout.fillWidth: true
-            Layout.preferredHeight: 44
-            radius: Styling.radius(2)
-            variant: "internalbg"
+            Layout.preferredWidth: 1
+            spacing: Styling.spacing(10)
 
+            // ═══════════════════════════════════════════════════════════════
+            // CONNECTIONS: WI-FI & BLUETOOTH
+            // ═══════════════════════════════════════════════════════════════
             RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 8
-                spacing: Styling.spacing(10)
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: Styling.spacing(8)
 
-                // Sun icon
-                DynamicSunIcon {
-                    size: 20
-                    value: brightSlider.value
-                    color: Colors.overBackground
-                    Layout.alignment: Qt.AlignVCenter
-                }
-
-                // Brightness slider
-                StyledSlider {
-                    id: brightSlider
-                    objectName: "dashboardBrightness"
+                // 1. Wi-Fi Capsule
+                StyledRect {
+                    id: wifiCapsule
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 18
-                    value: root.brightnessVal
-                    onValueChanged: {
-                        if (Math.abs(value - root.brightnessVal) > 0.01) {
-                            root.setBrightness(value);
+                    Layout.fillHeight: true
+                    Layout.preferredHeight: Styling.spacing(56)
+                    radius: Styling.radius(3)
+                    readonly property bool isHovered: wifiMouse.containsMouse || wifiIconMouse.containsMouse
+                    variant: isHovered ? "focus" : "internalbg"
+                    scale: (wifiMouse.pressed || wifiIconMouse.pressed) ? 0.94 : 1.0
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: (wifiMouse.pressed || wifiIconMouse.pressed) ? Motion.press : Motion.feedback
+                            easing.type: (wifiMouse.pressed || wifiIconMouse.pressed) ? Easing.OutQuad : Motion.enterCurve
                         }
                     }
-                }
-
-                // Brightness percentage
-                StyledText {
-                    renderType: Text.NativeRendering
-                    font.hintingPreference: Font.PreferFullHinting
-                    Layout.preferredWidth: 38
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(root.brightnessVal * 100) + "%"
-                    font.family: Config.theme.monoFont
-                    font.pixelSize: Styling.fontSize(-1)
-                    font.bold: true
-                    color: Colors.overBackground
-                }
-
-                // Divider
-                Separator {
-                    vert: true
-                    Layout.preferredHeight: 20
-                }
-
-                // Night Light scrollable strength toggle
-                StyledRect {
-                    id: nightLightPill
-                    implicitHeight: 30
-                    implicitWidth: 72
-                    Layout.preferredHeight: 30
-                    Layout.preferredWidth: 72
-                    radius: Styling.radius(2)
-                    variant: NightLightService.active ? "primary" : (nlMouse.containsMouse ? "focus" : "common")
 
                     RowLayout {
-                        id: nlContentRow
-                        anchors.centerIn: parent
-                        spacing: Styling.spacing(5)
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: Styling.spacing(8)
 
-                        StyledText {
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferFullHinting
-                            text: Icons.moon
-                            font.family: Icons.font
-                            font.pixelSize: Styling.fontSize(0)
-                            color: NightLightService.active ? Colors.overPrimary : Colors.overBackground
+                        // Both halves open the menu; right-click toggles Wi-Fi.
+                        Item {
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            Layout.alignment: Qt.AlignVCenter
+
+                            StyledText {
+                                anchors.centerIn: parent
+                                renderType: Text.NativeRendering
+                                font.hintingPreference: Font.PreferFullHinting
+                                text: {
+                                    if (!NetworkService.wifiEnabled) return Icons.wifiOff;
+                                    if (NetworkService.vpnConnected) return Icons.vpnKey;
+                                    return root.wifiConnected ? NetworkService.wifiIconForStrength(NetworkService.networkStrength) : Icons.wifiHigh;
+                                }
+                                font.family: Icons.font
+                                font.pixelSize: Styling.fontSize(8)
+                                color: NetworkService.wifiEnabled ? Colors.primary : Colors.overSurfaceVariant
+                            }
+
+                            MouseArea {
+                                id: wifiIconMouse
+                                objectName: "dashboardWifiIcon"
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton) {
+                                        Visibilities.closeActiveBarPopup();
+                                        NetworkService.toggleWifi();
+                                    } else {
+                                        root.openWifi();
+                                    }
+                                }
+                            }
+
+                            StyledToolTip {
+                                show: wifiIconMouse.containsMouse
+                                tooltipText: "Wi-Fi"
+                                description: "Click for networks · Right-click to toggle Wi-Fi"
+                            }
                         }
 
-                        StyledText {
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferFullHinting
-                            Layout.preferredWidth: 38
-                            horizontalAlignment: Text.AlignHCenter
-                            text: NightLightService.active
-                                ? Math.round((1.0 - NightLightService.normalizedTemperature) * 100) + "%"
-                                : "Night"
-                            font.family: Config.theme.monoFont
-                            font.pixelSize: Styling.fontSize(-2)
-                            font.bold: true
-                            color: NightLightService.active ? Colors.overPrimary : Colors.overSurfaceVariant
+                        // Middle: Divider
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 22
+                            Layout.alignment: Qt.AlignVCenter
+                            color: Styling.withOpacity(Colors.overSurface, 0.15)
+                        }
+
+                        // Right: Text (click opens Wi-Fi panel)
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.fillHeight: true
+
+                            ColumnLayout {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                spacing: Styling.spacing(3)
+                                StyledText {
+                                    text: "Wi-Fi"
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    color: Colors.overSurfaceVariant
+                                }
+                                StyledText {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    renderType: Text.NativeRendering
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    text: root.wifiConnected ? root.wifiSsid : (NetworkService.wifiConnecting ? "Connecting..." : (NetworkService.wifiEnabled ? "Wi-Fi" : "Wi-Fi Off"))
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.bold: true
+                                    color: Colors.overBackground
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: wifiMouse
+                                objectName: "dashboardWifiMouse"
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton)
+                                        NetworkService.toggleWifi();
+                                    else
+                                        root.openWifi();
+                                }
+                            }
+
+                            StyledToolTip {
+                                show: wifiMouse.containsMouse
+                                tooltipText: root.wifiConnected ? (NetworkService.vpnConnected ? (root.wifiSsid + " (VPN: " + (NetworkService.vpnName || "Active") + ")") : root.wifiSsid) : "Open Wi-Fi Settings"
+                            }
+                        }
+                    }
+                }
+
+                // 2. Bluetooth Capsule
+                StyledRect {
+                    id: btCapsule
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.preferredHeight: Styling.spacing(56)
+                    radius: Styling.radius(3)
+                    readonly property bool isHovered: btMouse.containsMouse || btIconMouse.containsMouse
+                    variant: isHovered ? "focus" : "internalbg"
+                    scale: (btMouse.pressed || btIconMouse.pressed) ? 0.94 : 1.0
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: (btMouse.pressed || btIconMouse.pressed) ? Motion.press : Motion.feedback
+                            easing.type: (btMouse.pressed || btIconMouse.pressed) ? Easing.OutQuad : Motion.enterCurve
                         }
                     }
 
-                    MouseArea {
-                        id: nlMouse
-                        objectName: "dashboardNightLight"
+                    RowLayout {
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            Visibilities.closeActiveBarPopup();
-                            NightLightService.toggle();
-                        }
-                        onWheel: wheel => {
-                            if (!NightLightService.desiredActive) {
-                                NightLightService.toggle();
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: Styling.spacing(8)
+
+                        // Both halves open the menu; right-click toggles Bluetooth.
+                        Item {
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            Layout.alignment: Qt.AlignVCenter
+
+                            StyledText {
+                                anchors.centerIn: parent
+                                renderType: Text.NativeRendering
+                                font.hintingPreference: Font.PreferFullHinting
+                                text: root.btConnected ? Icons.bluetoothConnected : (BluetoothService.enabled ? Icons.bluetooth : Icons.bluetoothOff)
+                                font.family: Icons.font
+                                font.pixelSize: Styling.fontSize(8)
+                                color: BluetoothService.enabled ? Colors.primary : Colors.overSurfaceVariant
                             }
-                            const step = 80;
-                            const delta = wheel.angleDelta.y > 0 ? -step : step;
-                            NightLightService.setTemperature(NightLightService.temperature + delta);
+
+                            MouseArea {
+                                id: btIconMouse
+                                objectName: "dashboardBluetoothIcon"
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton) {
+                                        Visibilities.closeActiveBarPopup();
+                                        BluetoothService.toggle();
+                                    } else {
+                                        root.openBluetooth();
+                                    }
+                                }
+                            }
+                            StyledToolTip {
+                                show: btIconMouse.containsMouse
+                                tooltipText: "Bluetooth"
+                                description: "Click for devices · Right-click to toggle Bluetooth"
+                            }
+
+                        }
+
+                        // Middle: Divider
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 22
+                            Layout.alignment: Qt.AlignVCenter
+                            color: Styling.withOpacity(Colors.overSurface, 0.15)
+                        }
+
+                        // Right: Text (click opens Bluetooth panel)
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.fillHeight: true
+
+                            ColumnLayout {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                spacing: Styling.spacing(3)
+                                StyledText {
+                                    text: "Bluetooth"
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    color: Colors.overSurfaceVariant
+                                }
+                                StyledText {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    renderType: Text.NativeRendering
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    text: root.btConnected ? root.btDeviceName : (BluetoothService.enabled ? "Bluetooth" : "Bluetooth Off")
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.bold: true
+                                    color: Colors.overBackground
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: btMouse
+                                objectName: "dashboardBluetoothMouse"
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton)
+                                        BluetoothService.toggle();
+                                    else
+                                        root.openBluetooth();
+                                }
+                            }
+                            StyledToolTip {
+                                show: btMouse.containsMouse
+                                tooltipText: "Bluetooth"
+                                description: "Click for devices · Right-click to toggle Bluetooth"
+                            }
+
                         }
                     }
                 }
             }
-        }
 
-        InputControls {
-            objectName: "dashboardInputControls"
-            Layout.fillWidth: true
+            // ═══════════════════════════════════════════════════════════════
+            // DISPLAY: BRIGHTNESS & NIGHT LIGHT
+            // ═══════════════════════════════════════════════════════════════
+            StyledRect {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 44
+                radius: Styling.radius(2)
+                variant: "internalbg"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 8
+                    spacing: Styling.spacing(10)
+
+                    // Sun icon
+                    DynamicSunIcon {
+                        size: 20
+                        value: brightSlider.value
+                        color: Colors.overBackground
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+
+                    // Brightness slider
+                    StyledSlider {
+                        id: brightSlider
+                        objectName: "dashboardBrightness"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 18
+                        value: root.brightnessVal
+                        onValueChanged: {
+                            if (Math.abs(value - root.brightnessVal) > 0.01) {
+                                root.setBrightness(value);
+                            }
+                        }
+                    }
+
+                    // Brightness percentage
+                    StyledText {
+                        renderType: Text.NativeRendering
+                        font.hintingPreference: Font.PreferFullHinting
+                        Layout.preferredWidth: 38
+                        horizontalAlignment: Text.AlignRight
+                        text: Math.round(root.brightnessVal * 100) + "%"
+                        font.family: Config.theme.monoFont
+                        font.pixelSize: Styling.fontSize(-1)
+                        font.bold: true
+                        color: Colors.overBackground
+                    }
+
+                    // Divider
+                    Separator {
+                        vert: true
+                        Layout.preferredHeight: 20
+                    }
+
+                    // Night Light scrollable strength toggle
+                    StyledRect {
+                        id: nightLightPill
+                        implicitHeight: 30
+                        implicitWidth: 72
+                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: 72
+                        radius: Styling.radius(2)
+                        variant: NightLightService.active ? "primary" : (nlMouse.containsMouse ? "focus" : "common")
+
+                        RowLayout {
+                            id: nlContentRow
+                            anchors.centerIn: parent
+                            spacing: Styling.spacing(5)
+
+                            StyledText {
+                                renderType: Text.NativeRendering
+                                font.hintingPreference: Font.PreferFullHinting
+                                text: Icons.moon
+                                font.family: Icons.font
+                                font.pixelSize: Styling.fontSize(0)
+                                color: NightLightService.active ? Colors.overPrimary : Colors.overBackground
+                            }
+
+                            StyledText {
+                                renderType: Text.NativeRendering
+                                font.hintingPreference: Font.PreferFullHinting
+                                Layout.preferredWidth: 38
+                                horizontalAlignment: Text.AlignHCenter
+                                text: NightLightService.active
+                                    ? Math.round((1.0 - NightLightService.normalizedTemperature) * 100) + "%"
+                                    : "Night"
+                                font.family: Config.theme.monoFont
+                                font.pixelSize: Styling.fontSize(-2)
+                                font.bold: true
+                                color: NightLightService.active ? Colors.overPrimary : Colors.overSurfaceVariant
+                            }
+                        }
+
+                        MouseArea {
+                            id: nlMouse
+                            objectName: "dashboardNightLight"
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                Visibilities.closeActiveBarPopup();
+                                NightLightService.toggle();
+                            }
+                            onWheel: wheel => {
+                                if (!NightLightService.desiredActive) {
+                                    NightLightService.toggle();
+                                }
+                                const step = 80;
+                                const delta = wheel.angleDelta.y > 0 ? -step : step;
+                                NightLightService.setTemperature(NightLightService.temperature + delta);
+                            }
+                        }
+                    }
+                }
+            }
+
+            InputControls {
+                objectName: "dashboardInputControls"
+                Layout.fillWidth: true
+            }
         }
 
         // ═══════════════════════════════════════════════════════════════
@@ -1114,6 +1094,7 @@ Item {
         // ═══════════════════════════════════════════════════════════════
         IslandMediaCard {
             objectName: "dashboardMedia"
+            Layout.columnSpan: mainColumn.columns
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
             onExpandRequested: root.openMedia()
@@ -1123,8 +1104,10 @@ Item {
         // SYSTEM TRAY
         // ═══════════════════════════════════════════════════════════════
         StyledRect {
+            Layout.columnSpan: mainColumn.columns
+            visible: SystemTray.items.values.length > 0
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
+            Layout.preferredHeight: Math.max(36, dashboardTray.implicitHeight)
             radius: Styling.radius(2)
             variant: "internalbg"
 
@@ -1146,10 +1129,46 @@ Item {
                 Item { Layout.fillWidth: true }
 
                 SysTray {
+                    id: dashboardTray
                     enableShadow: false
                     startRadius: 4
                     endRadius: 4
                 }
+            }
+        }
+
+        RowLayout {
+            Layout.columnSpan: mainColumn.columns
+            Layout.fillWidth: true
+            spacing: Styling.spacing(8)
+
+            ThemeButton {
+                objectName: "dashboardAlerts"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                glyph: Notifications.silent ? Icons.bellZ : Icons.bell
+                text: root.alertsCount > 0 ? "Alerts (" + Math.min(root.alertsCount, 99) + (root.alertsCount > 99 ? "+" : "") + ")" : "Alerts"
+                emphasized: Notifications.silent
+                onClicked: root.openAlerts()
+            }
+
+            ThemeButton {
+                objectName: "dashboardSettings"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                glyph: Icons.gear
+                text: "Settings"
+                onClicked: GlobalShortcuts.run("settings")
+            }
+
+            ThemeButton {
+                objectName: "dashboardPower"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                glyph: Icons.shutdown
+                text: "Power"
+                danger: true
+                onClicked: root.openPower()
             }
         }
     }

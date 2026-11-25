@@ -58,14 +58,21 @@ ShellRoot {
        if (lazy && (lazy.item.width !== body.width || lazy.item.height !== body.height))
         throw Error(mode + " content does not fit its menu");
        if (mode === "dashboard") {
-        const first = tester.findChild(bar, "dashboardShortcut0");
-        const last = tester.findChild(bar, "dashboardShortcut5");
-        if (bar.targetWidth !== Math.min(Styling.spacing(740), size - 32) ||
-            (first.y === last.y) !== (size === 1920))
-         throw Error("Dashboard must reflow at narrow widths");
+        const dashboard = tester.findChild(bar, "islandDashboard");
+        const shortcut = tester.findChild(bar, "dashboardShortcut0").mapToItem(dashboard, 0, 0);
+        const tiles = tester.findChild(bar, "dashboard-shortcuts");
+        const devices = tester.findChild(bar, "dashboard-device-controls");
+        const controls = devices.mapToItem(dashboard, 0, 0);
+        if (bar.targetWidth !== Math.min(Styling.spacing(780), size - 32) ||
+            (size === 1920 ? controls.x <= shortcut.x || controls.y !== shortcut.y
+                           : controls.x !== shortcut.x || controls.y <= shortcut.y))
+         throw Error("Dashboard groups must stack at narrow widths");
+        if (Math.abs(tiles.width - devices.width) > 1 ||
+            (size === 1920 && Math.abs(tiles.height - devices.height) > 1))
+         throw Error("Dashboard groups must balance at each width");
         const viewport = tester.findChild(bar, "dashboard-menu-viewport");
         if (size === 640 && (!viewport.interactive || viewport.contentHeight <= viewport.height))
-         throw Error("Short dashboard must expose overflow through scrolling");
+         throw Error("Dashboard must expose overflow through scrolling");
        }
        bar.collapse(); tester.wait(50);
        if (lazy && (lazy.active || lazy.item)) throw Error(mode + " retained controls after close");
