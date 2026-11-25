@@ -4,12 +4,12 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// DeepSeek account balance shown in the bar. The helper reads the API key from
-// its private file and returns only the balance figures.
+// DeepSeek account balance shown in the assistant. The helper reads the API
+// key from its private file and returns only the balance figures.
 Singleton {
     id: root
 
-    readonly property string scriptPath: Quickshell.shellDir + "/scripts/deepseek_balance.py"
+    readonly property string scriptPath: Qt.resolvedUrl("../../scripts/deepseek_balance.py").toString().replace(/^file:\/\//, "")
 
     property string currency: ""
     property string total: ""

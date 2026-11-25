@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the DeepSeek account balance for the shell bar.
+"""Read the DeepSeek account balance for the assistant.
 
 Prints one JSON object. Only balance figures leave the helper; the API key is
 read from the environment or its private file and is never printed.

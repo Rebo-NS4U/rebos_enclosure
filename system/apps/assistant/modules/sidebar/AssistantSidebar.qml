@@ -908,6 +908,11 @@ Item {
                         onClicked: Ai.activeSession.refreshPlanUsage(true)
                     }
 
+                    DeepSeekBalanceButton {
+                        Layout.preferredHeight: 34
+                        visible: Ai.activeSession.currentAgentId === "deepseek"
+                    }
+
                     Button {
                         id: accountButton
                         objectName: "assistantAccountButton"

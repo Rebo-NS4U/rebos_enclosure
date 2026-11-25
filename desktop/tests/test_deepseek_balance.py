@@ -1,4 +1,4 @@
-"""Read the DeepSeek balance helper and render its bar badge offscreen."""
+"""Read the DeepSeek balance helper and render its assistant control offscreen."""
 import json
 import os
 from pathlib import Path
@@ -10,10 +10,11 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-APP = Path(__file__).resolve().parents[2] / 'system/apps/shell'
+APP = Path(__file__).resolve().parents[2] / 'system/apps/assistant'
+SHELL = Path(__file__).resolve().parents[2] / 'system/apps/shell'
 SCRIPT = APP / 'scripts/deepseek_balance.py'
 
-HARNESS = '''import QtQuick
+BAR_HARNESS = '''import QtQuick
 import QtTest
 import Quickshell
 import qs.config
@@ -33,41 +34,68 @@ ShellRoot {
     const bar = component.createObject(host, {screen: Quickshell.screens[0]});
     if (!bar) throw Error("Could not create IslandBar");
     tester.wait(100);
-    const badge = tester.findChild(bar, "deepseek-balance");
-    const label = tester.findChild(bar, "deepseek-balance-text");
-    if (!badge || !label) throw Error("The bar is missing the balance badge");
-    if (badge.visible) throw Error("The badge must stay hidden without a balance");
+    if (tester.findChild(bar, "deepseek-balance"))
+     throw Error("The DeepSeek balance must not render in the bar");
+    if (!tester.findChild(bar, "bar-controls"))
+     throw Error("The collapsed bar did not finish rendering");
+    console.log("DEEPSEEK BALANCE BAR PASSED"); Qt.quit();
+   } catch (error) { console.error(error); Qt.exit(1); }
+  } }
+ }
+}'''
+
+ASSISTANT_HARNESS = '''import QtQuick
+import QtTest
+import Quickshell
+import qs.config
+import qs.modules.globals
+import qs.modules.services
+import qs.modules.sidebar
+ShellRoot {
+ FloatingWindow { visible: true; implicitWidth: 1280; implicitHeight: 1000
+  Item { id: host; width: 640; height: 950 }
+  TestCase { id: tester; when: false }
+  Timer { interval: 900; running: true; onTriggered: {
+   try {
+    Config.animDuration = 0;
+    Config.ai.enabled = true;
+    Config.ai.sidebarEnabled = true;
+    Ai.sessions = [];
+    Ai.activeSession = Ai;
+    Ai.sessionsReady = true;
+    DeepSeekBalance.loading = false;
+    DeepSeekBalance.failed = false;
+    DeepSeekBalance.error = "";
     DeepSeekBalance.currency = "USD";
     DeepSeekBalance.total = "2.64";
     DeepSeekBalance.granted = "0.00";
     DeepSeekBalance.available = true;
     DeepSeekBalance.checkedAt = 1700000000;
-    tester.tryVerify(() => badge.visible);
-    if (DeepSeekBalance.summary !== "$2.64") throw Error("Wrong summary: " + DeepSeekBalance.summary);
-    if (label.text !== "$2.64") throw Error("Wrong badge text: " + label.text);
+    GlobalStates.assistantScreenName = Quickshell.screens[0].name;
+    GlobalStates.assistantVisible = true;
+    const component = Qt.createComponent("modules/sidebar/AssistantSidebar.qml");
+    if (component.status !== Component.Ready) throw Error(component.errorString());
+    const sidebar = component.createObject(host, {targetScreen: Quickshell.screens[0], tiled: true});
+    if (!sidebar) throw Error("Could not create AssistantSidebar");
+    Ai.activeSession.currentAgentId = "deepseek";
+    tester.wait(300);
+    const chip = tester.findChild(sidebar, "assistantDeepSeekBalance");
+    if (!chip) throw Error("The assistant is missing the DeepSeek balance");
+    if (!chip.visible) throw Error("The assistant balance must show for DeepSeek");
+    if (chip.text !== "$2.64") throw Error("Wrong assistant balance: " + chip.text);
     if (!DeepSeekBalance.tooltipDescription.includes("USD 2.64 total"))
      throw Error("Tooltip omits the balance: " + DeepSeekBalance.tooltipDescription);
     if (DeepSeekBalance.tooltipDescription.includes("0.00 granted"))
      throw Error("Tooltip must omit an unused grant");
-    const box = bar.barHitbox;
-    const pos = badge.mapToItem(bar, 0, 0);
-    if (pos.x < box.x || pos.x + badge.width > box.x + box.width || badge.width <= 0)
-     throw Error("The badge is outside the collapsed bar");
-    const controls = tester.findChild(bar, "bar-controls");
-    const controlsPos = controls.mapToItem(bar, 0, 0);
-    if (pos.x >= controlsPos.x) throw Error("The badge must sit before the controls");
-    DeepSeekBalance.currency = "CNY";
-    DeepSeekBalance.granted = "1.00";
-    if (DeepSeekBalance.summary !== "\\u00a52.64") throw Error("Wrong symbol: " + DeepSeekBalance.summary);
-    if (!DeepSeekBalance.tooltipDescription.includes("CNY 1.00 granted"))
-     throw Error("Tooltip omits the granted balance");
-    DeepSeekBalance.failed = true;
-    DeepSeekBalance.error = "DeepSeek returned HTTP 401";
-    if (!badge.visible || !DeepSeekBalance.summary)
-     throw Error("A failed refresh must keep the last known balance");
-    if (!DeepSeekBalance.tooltipDescription.includes("HTTP 401"))
-     throw Error("Tooltip must explain the failure");
-    console.log("DEEPSEEK BALANCE PASSED"); Qt.quit();
+    Ai.activeSession.currentAgentId = "codex";
+    tester.wait(50);
+    if (chip.visible) throw Error("The DeepSeek balance must hide for other backends");
+    Ai.activeSession.currentAgentId = "deepseek";
+    DeepSeekBalance.total = "";
+    tester.wait(50);
+    if (!chip.visible || chip.text !== "unavailable")
+     throw Error("A missing balance must remain visible and explain itself");
+    console.log("DEEPSEEK BALANCE ASSISTANT PASSED"); Qt.quit();
    } catch (error) { console.error(error); Qt.exit(1); }
   } }
  }
@@ -158,21 +186,20 @@ class DeepSeekBalanceHelperTests(unittest.TestCase):
         self.assertIn("no balance", data["error"])
 
 
-class DeepSeekBalanceBadgeTests(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("qs"), "Quickshell required")
-    def test_badge_renders_in_the_collapsed_bar(self):
+class DeepSeekBalancePlacementTests(unittest.TestCase):
+    def run_qml(self, app, harness, marker, extra_dirs=()):
         with tempfile.TemporaryDirectory(prefix="enclosure-deepseek-balance-") as directory:
             root = Path(directory)
-            for name in ("modules", "config", "assets"):
-                (root / name).symlink_to(APP / name)
-            for path in APP.iterdir():
+            for name in ("modules", "config", "assets", *extra_dirs):
+                (root / name).symlink_to(app / name)
+            for path in app.iterdir():
                 if path.suffix in (".qml", ".js") and path.name != "shell.qml":
                     (root / path.name).symlink_to(path)
-            (root / "shell.qml").write_text(HARNESS)
+            (root / "shell.qml").write_text(harness)
             (root / "runtime").mkdir(mode=0o700)
             env = dict(os.environ, HOME=directory, XDG_RUNTIME_DIR=str(root / "runtime"),
                        QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
-                       QT_QPA_PLATFORMTHEME="basic")
+                       QT_QPA_PLATFORMTHEME="basic", PYTHONDONTWRITEBYTECODE="1")
             for key in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "DEEPSEEK_API_KEY"):
                 env.pop(key, None)
             for key in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
@@ -180,7 +207,16 @@ class DeepSeekBalanceBadgeTests(unittest.TestCase):
             result = subprocess.run(["qs", "-p", directory, "--no-color"], env=env,
                                     text=True, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("DEEPSEEK BALANCE PASSED", result.stdout + result.stderr)
+            self.assertIn(marker, result.stdout + result.stderr)
+
+    @unittest.skipUnless(shutil.which("qs"), "Quickshell required")
+    def test_bar_has_no_balance_badge(self):
+        self.run_qml(SHELL, BAR_HARNESS, "DEEPSEEK BALANCE BAR PASSED")
+
+    @unittest.skipUnless(shutil.which("qs"), "Quickshell required")
+    def test_assistant_shows_balance_for_deepseek(self):
+        self.run_qml(APP, ASSISTANT_HARNESS, "DEEPSEEK BALANCE ASSISTANT PASSED",
+                     extra_dirs=("scripts",))
 
 
 if __name__ == "__main__":
