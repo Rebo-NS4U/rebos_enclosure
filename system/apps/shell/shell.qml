@@ -133,6 +133,7 @@ ShellRoot {
                 // Keep compositor + OSD services hot for overview hide and media keys.
                 _ = NiriService.overviewOpen;
                 _ = DesktopBlur.appliedMode;
+                _ = DesktopLiquidGlass.error;
                 _ = Audio.value;
                 _ = AudioEqualizer.initialized;
                 _ = AudioFormat.connected;

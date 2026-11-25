@@ -29,7 +29,7 @@ Item {
         if (["wallpaper", "orbit-wallpaper"].includes(subSection)) return "wallpaper";
         if (["colors", "palette", "picker", "presets", "apps"].includes(subSection)) return "colors";
         if (subSection === "general") return "typography";
-        if (["performance", "motion", "blur", "shadow", "variants"].includes(subSection)) return "effects";
+        if (["performance", "motion", "blur", "liquid-glass", "shadow", "variants"].includes(subSection)) return "effects";
         return "style";
     }
     readonly property var appearancePages: [

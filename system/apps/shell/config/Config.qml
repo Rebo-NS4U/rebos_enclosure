@@ -583,6 +583,12 @@ Singleton {
             property bool rotateCoverArt: true
             property bool dashboardPersistTabs: false
             property int dashboardMaxPersistentTabs: 2
+            property bool liquidGlass: false
+            property string liquidGlassMode: "liquid"
+            property real liquidGlassLiquidity: 0.8
+            property real liquidGlassRefraction: 4.0
+            property real liquidGlassEdgeLighting: 0.5
+            property real liquidGlassFringing: 0.4
         }
     }
 

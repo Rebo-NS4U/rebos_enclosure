@@ -43,6 +43,16 @@ function validate(current, defaults, keyName) {
         return defaults;
     }
     if (keyName === "desktopBlur" && ["medium", "light", "shell", "off"].indexOf(current) === -1) return defaults;
+    if (keyName === "liquidGlassMode" && ["liquid", "kwin-glass"].indexOf(current) === -1) return defaults;
+    if (keyName === "liquidGlassLiquidity") {
+        return Number.isFinite(current) ? Math.round(Math.max(0, Math.min(2, current)) * 100) / 100 : defaults;
+    }
+    if (keyName === "liquidGlassRefraction") {
+        return Number.isFinite(current) ? Math.round(Math.max(1, Math.min(6, current)) * 100) / 100 : defaults;
+    }
+    if (keyName === "liquidGlassEdgeLighting" || keyName === "liquidGlassFringing") {
+        return Number.isFinite(current) ? Math.round(Math.max(0, Math.min(1, current)) * 100) / 100 : defaults;
+    }
     if (keyName === "ditherPalette" && ["original", "teal-orange", "tint"].indexOf(current) === -1) return defaults;
     if (keyName === "ditherTintColor") return /^#[0-9a-f]{6}$/i.test(current) ? current.toLowerCase() : defaults;
     if (keyName === "ditherBorder" && ["band", "dotted", "double"].indexOf(current) === -1) return defaults;

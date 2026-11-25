@@ -266,6 +266,16 @@ Item {
                         objectName: "theme-group-blur"
                     }
 
+                    LiquidGlassSettings {
+                        Layout.fillWidth: true
+                        visible: !root.tabbedNavigation || root.navigationTab === "effects"
+                        property string settingsAnchor: "liquid-glass"
+                        collapsible: !root.tabbedNavigation
+                        Layout.columnSpan: expanded ? Math.min(2, advancedGrid.columns) : 1
+                        Layout.alignment: Qt.AlignTop
+                        objectName: "theme-group-liquid-glass"
+                    }
+
 
                     // General section
                     SettingsGroup {
