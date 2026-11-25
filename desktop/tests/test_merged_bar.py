@@ -29,8 +29,8 @@ ShellRoot {
      const bar = component.createObject(host, {screen: Quickshell.screens[0]});
      if (!bar) throw Error("Could not create " + name);
      tester.wait(100);
-     for (const size of [1920, 1280]) {
-      host.width = size; tester.wait(50);
+     for (const [size, height] of [[1920, 1200], [640, 540]]) {
+      host.width = size; host.height = height; tester.wait(50);
       if (bar.targetWidth <= 200 || bar.targetWidth >= size - 32)
        throw Error(name + " should stay compact: " + bar.targetWidth);
       const body = tester.findChild(bar, "typing-island-container");
@@ -48,11 +48,25 @@ ShellRoot {
        if (lazy && lazy.item) throw Error(mode + " eagerly loaded while closed");
        bar.expand(mode); tester.wait(50);
        if (lazy && (!lazy.active || !lazy.item)) throw Error(mode + " failed to load");
-       if (mode === "stats" && (lazy?.item?.objectName !== "compact-resource-monitor" || lazy.y !== 0))
-        throw Error("Compact monitor must expand inside the top bar");
-       const maxWidth = mode === "media" ? Math.min(Styling.spacing(620), size - 32) : 540;
-       if (!bar.islandActive || bar.targetWidth > maxWidth || bar.targetHeight <= 36)
-        throw Error(name + " failed to expand " + mode);
+       if (mode === "stats" && lazy?.item?.objectName !== "compact-resource-monitor")
+        throw Error("Resource monitor failed to load");
+       if (!bar.islandActive || bar.targetWidth > size - 32 || bar.targetHeight > height - 32 || bar.targetHeight <= 36)
+        throw Error(name + " has incorrect menu size for " + mode);
+       if (Math.abs(body.x + body.width / 2 - size / 2) > 1 ||
+           Math.abs(body.y + body.height / 2 - height / 2) > 1)
+        throw Error(mode + " is not centered");
+       if (lazy && (lazy.item.width !== body.width || lazy.item.height !== body.height))
+        throw Error(mode + " content does not fit its menu");
+       if (mode === "dashboard") {
+        const first = tester.findChild(bar, "dashboardShortcut0");
+        const last = tester.findChild(bar, "dashboardShortcut5");
+        if (bar.targetWidth !== Math.min(Styling.spacing(740), size - 32) ||
+            (first.y === last.y) !== (size === 1920))
+         throw Error("Dashboard must reflow at narrow widths");
+        const viewport = tester.findChild(bar, "dashboard-menu-viewport");
+        if (size === 640 && (!viewport.interactive || viewport.contentHeight <= viewport.height))
+         throw Error("Short dashboard must expose overflow through scrolling");
+       }
        bar.collapse(); tester.wait(50);
        if (lazy && (lazy.active || lazy.item)) throw Error(mode + " retained controls after close");
        if (bar.islandActive || (bar.targetWidth <= 200 || bar.targetWidth >= size - 32)) throw Error("Failed to collapse: " + bar.currentMode + " width=" + bar.targetWidth);

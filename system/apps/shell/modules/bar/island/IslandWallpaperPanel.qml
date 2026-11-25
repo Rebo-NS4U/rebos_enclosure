@@ -16,8 +16,8 @@ import "../../widgets/dashboard/wallpapers/WallpaperFolders.js" as WallpaperFold
 Item {
     id: root
 
-    implicitWidth: Styling.spacing(540)
-    implicitHeight: Math.min(740, (root.screen?.height ?? 900) - 100)
+    implicitWidth: Styling.spacing(720)
+    implicitHeight: Styling.spacing(600)
 
     signal backRequested()
 
@@ -347,7 +347,7 @@ Item {
             variant: "internalbg"
             clip: true
 
-            readonly property int columns: 3
+            readonly property int columns: width >= Styling.spacing(580) ? 4 : 3
             readonly property real itemMargin: 6
 
             // Empty state

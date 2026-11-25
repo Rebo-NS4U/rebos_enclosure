@@ -132,7 +132,6 @@ Item {
             PowerMenuView {
                 id: powerMenuView
                 anchors.centerIn: parent
-                anchors.horizontalCenterOffset: root.orbital && parent.width >= Styling.spacing(900) ? -parent.width * 0.21 : 0
                 width: Math.min(parent.width - Styling.spacing(60), Styling.spacing(root.orbital ? 380 : 600))
                 popupMode: true
                 expanded: root.menuOpen

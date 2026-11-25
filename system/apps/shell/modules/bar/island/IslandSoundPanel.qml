@@ -15,7 +15,7 @@ import qs.config
 Item {
     id: root
 
-    implicitWidth: Styling.spacing(440)
+    implicitWidth: Styling.spacing(480)
     implicitHeight: Math.min(480, mainColumn.implicitHeight + Styling.spacing(36))
 
     signal backRequested()
@@ -157,6 +157,7 @@ Item {
         // Scrollable content area for devices and app mixer
         Item {
             Layout.fillWidth: true
+            Layout.fillHeight: true
             implicitHeight: Math.min(320, scrollContent.implicitHeight)
 
             Flickable {

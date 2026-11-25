@@ -28,8 +28,8 @@ Item {
         return moved;
     }
     
-    implicitWidth: 680
-    implicitHeight: 520
+    implicitWidth: Styling.spacing(720)
+    implicitHeight: Styling.spacing(460)
     
     focus: true
 

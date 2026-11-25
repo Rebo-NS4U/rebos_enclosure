@@ -377,62 +377,67 @@ Item {
 
     readonly property int targetWidth: {
         if (root.isExpanded || root.retractingToHidden) {
-            if (root.currentMode === "typing") return root.typingFullscreen ? root.typingFullscreenWidth : root.typingCompactWidth;
-            if (root.currentMode === "osd") {
-                return Math.min(270, root.width - 32);
+            let preferredWidth;
+            switch (root.currentMode) {
+            case "typing":
+                return root.typingFullscreen ? root.typingFullscreenWidth : root.typingCompactWidth;
+            case "osd":
+                preferredWidth = 270;
+                break;
+            case "dashboard":
+                preferredWidth = dashboardView.implicitWidth;
+                break;
+            case "apps":
+            case "projects":
+                preferredWidth = launcherView.implicitWidth + 16;
+                break;
+            case "stats":
+                preferredWidth = Styling.spacing(600);
+                break;
+            case "notification":
+                preferredWidth = Styling.spacing(420);
+                break;
+            default:
+                preferredWidth = root.detailPanels[root.currentMode]?.item?.implicitWidth ?? Styling.spacing(440);
             }
-            if (root.currentMode === "typing") {
-                typingView.goBack();
-            } else if (root.currentMode === "apps" || root.currentMode === "projects") {
-                return Math.max(1, Math.min(launcherView.implicitWidth + 16, root.width - 32));
-            }
-            if (root.currentMode === "media") return Math.min(Styling.spacing(620), root.width - 32);
-            if (root.currentMode === "wallpapers") {
-                return Math.min(540, root.width - 32);
-            }
-            return Math.min(420, root.width - 32);
+            return Math.max(1, Math.min(preferredWidth, root.width - 32));
         }
         if (root.lyricsInBar) return Math.max(200, root.width - 8);
         return Math.min(Math.max(collapsedRow.implicitWidth + collapsedRow.anchors.leftMargin + collapsedRow.anchors.rightMargin, 200), Math.max(200, root.width - 32));
     }
+
+    readonly property var detailPanels: ({
+        sound: soundView,
+        mic: micView,
+        wifi: wifiView,
+        bluetooth: bluetoothView,
+        alerts: alertsView,
+        wallpapers: wallpapersView,
+        battery: batteryView,
+        weather: weatherView,
+        media: mediaCenterView,
+        calendar: calendarView
+    })
+
+    readonly property int menuHeightLimit: Math.max(1, root.height - 32)
 
     readonly property int targetHeight: {
         switch (root.currentMode) {
         case "osd":
             return osdView.implicitHeight;
         case "notification":
-            return (notificationView.implicitHeight > 0) ? notificationView.implicitHeight : root.islandHeight;
+            return notificationView.implicitHeight || root.islandHeight;
         case "typing":
-            return root.typingFullscreen ? root.height : Math.min(typingView.implicitHeight, root.height - 32);
+            return root.typingFullscreen ? root.height : Math.min(typingView.implicitHeight, menuHeightLimit);
         case "dashboard":
-            return dashboardView.implicitHeight;
-        case "sound":
-            return Math.max(root.islandHeight, soundView.implicitHeight);
-        case "mic":
-            return Math.max(root.islandHeight, micView.implicitHeight);
-        case "wifi":
-            return Math.max(root.islandHeight, wifiView.implicitHeight);
-        case "bluetooth":
-            return Math.max(root.islandHeight, bluetoothView.implicitHeight);
+            return dashboardView.height;
         case "stats":
             return statsView.height;
-        case "alerts":
-            return Math.max(root.islandHeight, alertsView.implicitHeight);
-        case "wallpapers":
-            return Math.max(root.islandHeight, wallpapersView.implicitHeight);
-        case "battery":
-            return Math.max(root.islandHeight, batteryView.implicitHeight);
-        case "weather":
-            return Math.max(root.islandHeight, weatherView.implicitHeight);
-        case "media":
-            return Math.max(root.islandHeight, mediaCenterView.implicitHeight);
-        case "calendar":
-            return Math.max(root.islandHeight, calendarView.implicitHeight);
         case "apps":
         case "projects":
-            return launcherViewWrapper.implicitHeight;
+            return launcherViewWrapper.height;
         default:
-            return root.islandHeight;
+            return root.detailPanels[root.currentMode]?.height ?? root.islandHeight;
         }
     }
 
@@ -1296,7 +1301,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: implicitHeight
+                height: Math.min(root.menuHeightLimit, implicitHeight)
                 visible: opacity > 0
                 opacity: root.currentMode === "dashboard" ? 1.0 : 0.0
                 enabled: root.currentMode === "dashboard" && !root.retractingToHidden
@@ -1332,7 +1337,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "sound" || root.fadingModes.indexOf("sound") !== -1
                 sourceComponent: IslandSoundPanel {
@@ -1342,10 +1347,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "sound" ? 1.0 : 0.0
                     enabled: root.currentMode === "sound" && !root.retractingToHidden
@@ -1371,7 +1372,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "mic" || root.fadingModes.indexOf("mic") !== -1
                 sourceComponent: IslandMicPanel {
@@ -1381,10 +1382,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "mic" ? 1.0 : 0.0
                     enabled: root.currentMode === "mic" && !root.retractingToHidden
@@ -1410,7 +1407,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "wifi" || root.fadingModes.indexOf("wifi") !== -1
                 sourceComponent: IslandWifiPanel {
@@ -1420,10 +1417,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "wifi" ? 1.0 : 0.0
                     enabled: root.currentMode === "wifi" && !root.retractingToHidden
@@ -1449,7 +1442,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "bluetooth" || root.fadingModes.indexOf("bluetooth") !== -1
                 sourceComponent: IslandBluetoothPanel {
@@ -1459,10 +1452,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "bluetooth" ? 1.0 : 0.0
                     enabled: root.currentMode === "bluetooth" && !root.retractingToHidden
@@ -1485,7 +1474,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: Math.min(Styling.spacing(590), root.screen.height - 32)
+                height: Math.min(Styling.spacing(500), root.menuHeightLimit)
                 active: root.currentMode === "stats" || root.fadingModes.includes("stats")
                 enabled: root.currentMode === "stats" && !root.retractingToHidden
                 visible: opacity > 0
@@ -1512,7 +1501,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "alerts" || root.fadingModes.indexOf("alerts") !== -1
                 sourceComponent: IslandAlertsPanel {
@@ -1522,10 +1511,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "alerts" ? 1.0 : 0.0
                     enabled: root.currentMode === "alerts" && !root.retractingToHidden
@@ -1551,7 +1536,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "wallpapers" || root.fadingModes.indexOf("wallpapers") !== -1
                 sourceComponent: IslandWallpaperPanel {
@@ -1562,10 +1547,6 @@ Item {
 
 
                     screen: root.screen
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "wallpapers" ? 1.0 : 0.0
                     enabled: root.currentMode === "wallpapers" && !root.retractingToHidden
@@ -1591,7 +1572,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "battery" || root.fadingModes.indexOf("battery") !== -1
                 sourceComponent: IslandBatteryPanel {
@@ -1601,10 +1582,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "battery" ? 1.0 : 0.0
                     enabled: root.currentMode === "battery" && !root.retractingToHidden
@@ -1630,7 +1607,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "weather" || root.fadingModes.indexOf("weather") !== -1
                 sourceComponent: IslandWeatherPanel {
@@ -1640,10 +1617,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "weather" ? 1.0 : 0.0
                     enabled: root.currentMode === "weather" && !root.retractingToHidden
@@ -1669,7 +1642,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "media" || root.fadingModes.indexOf("media") !== -1
                 sourceComponent: IslandMediaCenterPanel {
@@ -1681,10 +1654,6 @@ Item {
 
                     reader: typingView
                     onOpenReaderRequested: root.expand("typing")
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "media" ? 1.0 : 0.0
                     enabled: root.currentMode === "media" && !root.retractingToHidden
@@ -1710,7 +1679,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "calendar" || root.fadingModes.indexOf("calendar") !== -1
                 sourceComponent: IslandCalendarPanel {
@@ -1720,10 +1689,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "calendar" ? 1.0 : 0.0
                     enabled: root.currentMode === "calendar" && !root.retractingToHidden

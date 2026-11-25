@@ -14,8 +14,8 @@ import qs.config
 Item {
     id: root
 
-    implicitWidth: Styling.spacing(440)
-    implicitHeight: Styling.spacing(400)
+    implicitWidth: Styling.spacing(480)
+    implicitHeight: Styling.spacing(360)
 
     signal backRequested()
 

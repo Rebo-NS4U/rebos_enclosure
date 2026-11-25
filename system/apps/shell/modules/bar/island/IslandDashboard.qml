@@ -25,8 +25,8 @@ Item {
         onTriggered: root.currentDate = new Date()
     }
 
-    implicitWidth: 440
-    implicitHeight: mainColumn.implicitHeight + 36
+    implicitWidth: Styling.spacing(740)
+    implicitHeight: mainColumn.implicitHeight + Styling.spacing(36)
 
     signal openPower()
     signal openSound()
@@ -119,13 +119,27 @@ Item {
         }
     }
 
+    Flickable {
+        id: menuViewport
+        objectName: "dashboard-menu-viewport"
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: root.implicitHeight
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+        clip: true
+        ScrollBar.vertical: ScrollBar {}
+    }
+
     ColumnLayout {
         id: mainColumn
+        parent: menuViewport.contentItem
+        width: menuViewport.width - Styling.spacing(36)
         anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: 18
-        spacing: Styling.spacing(14)
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.margins: Styling.spacing(18)
+        spacing: Styling.spacing(12)
 
         // ═══════════════════════════════════════════════════════════════
         // HEADER: CLOCK, WEATHER & UTILITIES
@@ -585,7 +599,7 @@ Item {
         GridLayout {
             id: quickTilesRow
             Layout.fillWidth: true
-            columns: 3
+            columns: width >= Styling.spacing(620) ? 6 : 3
             readonly property real tileButtonSize: Styling.fontSize(0) * 2.7
             columnSpacing: Styling.spacing(8)
             rowSpacing: Styling.spacing(8)
