@@ -79,6 +79,7 @@ class OllamaAgentTest(unittest.TestCase):
         self.assertEqual(env['LLM_BASE_URL'], agent.DEFAULT_BASE_URL)
         self.assertEqual(env['LLM_MODEL'], 'llama3.2:latest')
         self.assertEqual(env['LLM_API_KEY'], 'local-ai')
+        self.assertTrue(env['LLM_SYSTEM_PROMPT'].startswith('You are Dweebo'))
         self.assertEqual(env['LLM_MODEL_CONTEXT'], '131072')
         self.assertTrue(any(url.endswith('/api/tags') for url, _ in opener.calls))
         self.assertTrue(any(url.endswith('/api/show') for url, _ in opener.calls))

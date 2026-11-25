@@ -88,6 +88,7 @@ def launch_environment(selection=None, environment=None, opener=None):
     env['LLM_BASE_URL'] = base
     env['LLM_MODEL'] = model
     env['LLM_API_KEY'] = env.get('LLM_API_KEY', '').strip() or 'local-ai'
+    env['LLM_SYSTEM_PROMPT'] = env.get('LLM_SYSTEM_PROMPT', '').strip() or 'You are Dweebo, a helpful assistant. Answer the user directly and concisely. Use tools only for concrete tasks.'
     try:
         context = fetch_context_length(model, base, opener=opener)
     except (OSError, ValueError, urllib.error.URLError):
