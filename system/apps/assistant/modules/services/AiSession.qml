@@ -2234,7 +2234,6 @@ Scope {
                 sessionCost = update.cost.amount || 0;
                 sessionCostCurrency = update.cost.currency || "";
             }
-            }
             contextCompactionPending = usesContextUsage && contextSize > 0
                 && contextUsed * 100 >= contextSize * compactionThresholdPercent;
             break;
