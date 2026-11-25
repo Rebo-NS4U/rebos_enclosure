@@ -50,11 +50,12 @@ Item {
 
         // Header: Back button + Title
         RowLayout {
-            visible: !root.embedded
             Layout.fillWidth: true
+            Layout.minimumHeight: root.embedded ? Styling.spacing(36) : 0
             spacing: Styling.spacing(8)
 
             IslandBackButton {
+                visible: !root.embedded
                 onClicked: root.backRequested()
             }
 
@@ -62,6 +63,7 @@ Item {
                 renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferFullHinting
                 text: "Microphone"
+                Accessible.role: Accessible.Heading
                 font.family: Config.theme.font
                 font.pixelSize: Styling.fontSize(3)
                 font.bold: true

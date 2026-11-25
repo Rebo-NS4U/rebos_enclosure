@@ -8,8 +8,6 @@ import qs.modules.theme
 CircularBarMeter {
     id: root
 
-    property bool usePopup: true
-
     readonly property var audioDevice: Audio.source?.audio ?? null
 
     value: audioDevice?.volume ?? 0
@@ -24,10 +22,7 @@ CircularBarMeter {
             audioDevice.volume = newValue;
     }
 
-    onActivated: {
-        if (root.usePopup)
-            controlPopup.toggle();
-    }
+    onActivated: controlPopup.toggle()
 
     onSecondaryActivated: {
         if (audioDevice)

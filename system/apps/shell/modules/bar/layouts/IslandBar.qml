@@ -42,7 +42,6 @@ Item {
     // Current morphing state: "collapsed" | "notification" | "osd" | "dashboard" | "devices" | "wifi" | "apps" | "projects"
     property string currentMode: "collapsed"
     property string previousMode: "collapsed"
-    property string deviceTab: "sound"
     // Keep outgoing loaders alive independently of their animated opacity.
     property var fadingModes: []
     Timer {
@@ -145,10 +144,8 @@ Item {
             }
             return;
         }
-        if (mode === "sound" || mode === "mic" || mode === "battery") {
-            root.deviceTab = mode;
+        if (mode === "sound" || mode === "mic" || mode === "battery")
             mode = "devices";
-        }
         closePopupsForTransition(root.currentMode, mode || "dashboard");
         if (root.retractingToHidden) {
             root.retractingToHidden = false;
@@ -397,7 +394,7 @@ Item {
                 preferredWidth = launcherView.implicitWidth + 16;
                 break;
             case "devices":
-                preferredWidth = Styling.spacing(480);
+                preferredWidth = deviceMenu.item?.implicitWidth ?? Styling.spacing(920);
                 break;
             case "stats":
                 preferredWidth = Styling.spacing(600);
@@ -426,7 +423,7 @@ Item {
     })
 
     readonly property int menuHeightLimit: Math.max(1, root.height - 32)
-    readonly property int deviceAndWifiHeight: Math.min(Styling.spacing(360), menuHeightLimit)
+    readonly property int wifiHeight: Math.min(Styling.spacing(360), menuHeightLimit)
 
     readonly property int targetHeight: {
         switch (root.currentMode) {
@@ -1101,30 +1098,16 @@ Item {
 
                     ReleaseUpdateButton {}
 
-                    // Continuous bar meters on the shared island surface.
                     VolumeSlider {
-                        objectName: "bar-volume"
+                        objectName: "bar-controls"
                         usePopup: false
-                        onActivated: root.expand("sound")
+                        icon: Icons.gear
+                        tooltipText: "Controls"
+                        tooltipDescription: "Sound, microphone, and battery · Scroll for volume · Right-click to mute"
+                        onActivated: root.expand("devices")
                         bar: root
                         flat: true
                         meterSize: root.islandHeight
-                    }
-                    MicSlider {
-                        objectName: "bar-mic"
-                        usePopup: false
-                        onActivated: root.expand("mic")
-                        bar: root
-                        flat: true
-                        meterSize: root.islandHeight
-                    }
-                    BatteryIndicator {
-                        objectName: "bar-battery"
-                        bar: root
-                        flat: true
-                        meterSize: root.islandHeight
-                        usePopup: false
-                        onActivated: root.expand("battery")
                     }
 
                     // Separator before alerts
@@ -1324,14 +1307,12 @@ Item {
                 }
 
                 onOpenPower: Visibilities.togglePowerMenuForActive(root.screen.name)
-                onOpenSound: root.expand("sound")
-                onOpenMic: root.expand("mic")
+                onOpenControls: root.expand("devices")
                 onOpenWifi: root.currentMode = "wifi"
                 onOpenBluetooth: root.currentMode = "bluetooth"
                 onOpenStats: root.expand("stats")
                 onOpenAlerts: root.currentMode = "alerts"
                 onOpenWallpapers: root.currentMode = "wallpapers"
-                onOpenBattery: root.expand("battery")
                 onOpenWeather: root.currentMode = "weather"
                 onOpenMedia: root.currentMode = "media"
                 onOpenCalendar: root.currentMode = "calendar"
@@ -1343,11 +1324,10 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: root.deviceAndWifiHeight
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.wifiHeight)
                 active: root.currentMode === "devices" || root.fadingModes.includes("devices")
 
-                sourceComponent: Item {
-                    id: deviceContent
+                sourceComponent: IslandControlsPage {
                     property bool revealReady: false
                     Component.onCompleted: revealReady = true
                     visible: opacity > 0
@@ -1362,62 +1342,7 @@ Item {
                         }
                     }
 
-                    RowLayout {
-                        id: deviceTabs
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.margins: Styling.spacing(18)
-                        spacing: Styling.spacing(8)
-
-                        IslandBackButton {
-                            onClicked: root.expand("dashboard")
-                        }
-
-                        Repeater {
-                            model: [
-                                { key: "sound", label: "Sound" },
-                                { key: "mic", label: "Microphone" },
-                                { key: "battery", label: "Battery" }
-                            ]
-                            ThemeButton {
-                                required property var modelData
-                                objectName: "device-tab-" + modelData.key
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                Layout.preferredWidth: 1
-                                text: modelData.label
-                                Accessible.role: Accessible.PageTab
-                                Accessible.selected: root.deviceTab === modelData.key
-                                emphasized: Accessible.selected
-                                onClicked: root.deviceTab = modelData.key
-                            }
-                        }
-                    }
-
-                    Loader {
-                        objectName: "device-tab-content"
-                        anchors.top: deviceTabs.bottom
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        clip: true
-                        sourceComponent: root.deviceTab === "mic" ? microphonePanel
-                            : root.deviceTab === "battery" ? batteryPanel : soundPanel
-                    }
-
-                    Component {
-                        id: soundPanel
-                        IslandSoundPanel { embedded: true }
-                    }
-                    Component {
-                        id: microphonePanel
-                        IslandMicPanel { embedded: true }
-                    }
-                    Component {
-                        id: batteryPanel
-                        IslandBatteryPanel { embedded: true }
-                    }
+                    onBackRequested: root.expand("dashboard")
                 }
             }
 
@@ -1430,7 +1355,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: root.deviceAndWifiHeight
+                height: root.wifiHeight
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "wifi" || root.fadingModes.indexOf("wifi") !== -1
                 sourceComponent: IslandWifiPanel {

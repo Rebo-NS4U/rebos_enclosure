@@ -30,14 +30,12 @@ Item {
     implicitHeight: mainColumn.implicitHeight + Styling.spacing(36)
 
     signal openPower()
-    signal openSound()
-    signal openMic()
+    signal openControls()
     signal openWifi()
     signal openBluetooth()
     signal openStats()
     signal openAlerts()
     signal openWallpapers()
-    signal openBattery()
     signal openWeather()
     signal openMedia()
     signal openCalendar()
@@ -307,211 +305,72 @@ Item {
             columnSpacing: Styling.spacing(8)
             rowSpacing: Styling.spacing(8)
 
-            // 1. Sound (Vol)
-            StyledRect {
-                id: soundTile
-                objectName: "dashboardShortcut0"
+            ThemeButton {
+                id: controlsTile
+                objectName: "dashboard-controls"
+                Layout.columnSpan: quickTilesRow.columns
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.preferredWidth: 1
-                implicitHeight: tileContent0.implicitHeight + 16
-                radius: Styling.radius(3)
-                variant: shortcutMouse0.containsMouse ? "focus" : "internalbg"
+                implicitHeight: Math.max(Styling.spacing(92), contentItem.implicitHeight + 2 * padding)
+                text: "Controls"
+                Accessible.description: "Sound, microphone, and battery"
+                onClicked: root.openControls()
 
-                ColumnLayout {
-                    id: tileContent0
-                    z: 1
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: Styling.spacing(4)
-                    IslandGaugeButton {
-                        id: shortcutControl0
-                        objectName: "dashboardSoundGauge"
+                contentItem: ColumnLayout {
+                    spacing: Styling.spacing(8)
+
+                    StyledText {
                         Layout.alignment: Qt.AlignHCenter
-                        buttonSize: quickTilesRow.tileButtonSize
-                        showArc: true
-                        value: root.audioMuted ? 0 : root.audioVolume
-                        arcColor: root.audioMuted ? Colors.outlineVariant : Colors.primary
-                        icon: root.audioMuted ? Icons.speakerSlash : (root.audioVolume > 0.5 ? Icons.speakerHigh : (root.audioVolume > 0 ? Icons.speakerLow : Icons.speakerSlash))
-                        iconColor: BarAppearance.controlColor(!root.audioMuted)
-                        tooltipText: (root.audioMuted ? "Muted " : "Volume ") + Math.round(root.audioVolume * 100) + "%"
-                        tooltipDescription: "Click for sound · Right-click to mute"
-                        onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton) {
-                                Audio.toggleMute();
-                            } else {
-                                root.openSound();
+                        text: controlsTile.text
+                        font.bold: true
+                        color: controlsTile.background.itemColor
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Styling.spacing(4)
+
+                        Repeater {
+                            model: [
+                                {
+                                    icon: root.audioMuted ? Icons.speakerSlash : Icons.speakerHigh,
+                                    status: root.audioMuted ? "Muted" : Math.round(root.audioVolume * 100) + "%"
+                                },
+                                {
+                                    icon: Audio.source?.audio?.muted ? Icons.micSlash : Icons.mic,
+                                    status: Audio.source?.audio?.muted ? "Muted" : Math.round((Audio.source?.audio?.volume ?? 0) * 100) + "%"
+                                },
+                                {
+                                    icon: Battery.isPluggedIn ? Icons.plug : Battery.getBatteryIcon(),
+                                    status: Battery.available ? Math.round(Battery.percentage) + "%" : "AC"
+                                }
+                            ]
+
+                            RowLayout {
+                                id: deviceStatus
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                spacing: Styling.spacing(5)
+
+                                Item { Layout.fillWidth: true }
+                                StyledText {
+                                    text: deviceStatus.modelData.icon
+                                    font.family: Icons.font
+                                    color: controlsTile.background.itemColor
+                                }
+                                StyledText {
+                                    text: deviceStatus.modelData.status
+                                    color: controlsTile.background.itemColor
+                                }
+                                Item { Layout.fillWidth: true }
                             }
                         }
-                        onWheelScrolled: (delta) => {
-                            Audio.setVolume(Math.max(0, Math.min(1, root.audioVolume + (delta > 0 ? 0.02 : -0.02))));
-                        }
                     }
-                    StyledText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: "Sound"
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overBackground
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: root.audioMuted ? "Muted" : Math.round(root.audioVolume * 100) + "%"
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        font.pixelSize: Styling.fontSize(-3)
-                        color: Colors.overSurfaceVariant
-                    }
-                }
-
-                MouseArea {
-                    id: shortcutMouse0
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: mouse => shortcutControl0.clicked(mouse)
-                    onWheel: wheel => shortcutControl0.wheelScrolled(wheel.angleDelta.y)
                 }
             }
 
-            // 2. Microphone
-            StyledRect {
-                objectName: "dashboardShortcut1"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.preferredWidth: 1
-                implicitHeight: tileContent1.implicitHeight + 16
-                radius: Styling.radius(3)
-                variant: shortcutMouse1.containsMouse ? "focus" : "internalbg"
-
-                ColumnLayout {
-                    id: tileContent1
-                    z: 1
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: Styling.spacing(4)
-                    IslandGaugeButton {
-                        id: shortcutControl1
-                        objectName: "dashboardMicrophoneGauge"
-                        Layout.alignment: Qt.AlignHCenter
-                        buttonSize: quickTilesRow.tileButtonSize
-                        readonly property bool micMuted: Audio.source?.audio?.muted ?? false
-                        readonly property real micVol: Audio.source?.audio?.volume ?? 0.0
-                        showArc: true
-                        value: micMuted ? 0 : micVol
-                        arcColor: micMuted ? Colors.outlineVariant : Colors.primary
-                        icon: micMuted ? Icons.micSlash : Icons.mic
-                        iconColor: BarAppearance.controlColor(!micMuted)
-                        tooltipText: (micMuted ? "Mic Muted " : "Mic ") + Math.round(micVol * 100) + "%"
-                        tooltipDescription: "Click for microphone · Right-click to mute"
-                        onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton) {
-                                Audio.toggleMicMute();
-                            } else {
-                                root.openMic();
-                            }
-                        }
-                        onWheelScrolled: (delta) => {
-                            if (delta > 0) Audio.setMicVolume(Math.min(1.0, micVol + 0.02));
-                            else Audio.setMicVolume(Math.max(0.05, micVol - 0.02));
-                        }
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: "Microphone"
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overBackground
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: (Audio.source?.audio?.muted ?? false) ? "Muted" : "Ready"
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        font.pixelSize: Styling.fontSize(-3)
-                        color: Colors.overSurfaceVariant
-                    }
-                }
-
-                MouseArea {
-                    id: shortcutMouse1
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: mouse => shortcutControl1.clicked(mouse)
-                    onWheel: wheel => shortcutControl1.wheelScrolled(wheel.angleDelta.y)
-                }
-            }
-
-            // 3. Battery
-            StyledRect {
-                objectName: "dashboardShortcut2"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.preferredWidth: 1
-                implicitHeight: tileContent2.implicitHeight + 16
-                radius: Styling.radius(3)
-                variant: shortcutMouse2.containsMouse ? "focus" : "internalbg"
-
-                ColumnLayout {
-                    id: tileContent2
-                    z: 1
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: Styling.spacing(4)
-                    IslandGaugeButton {
-                        id: shortcutControl2
-                        objectName: "dashboardBatteryGauge"
-                        Layout.alignment: Qt.AlignHCenter
-                        buttonSize: quickTilesRow.tileButtonSize
-                        showArc: Battery.available
-                        value: Battery.available ? (Battery.percentage / 100) : 0
-                        arcColor: BarAppearance.batteryStatusColor(Battery.percentage, Battery.isCharging)
-                        icon: Battery.isPluggedIn ? Icons.plug : Battery.getBatteryIcon()
-                        iconColor: BarAppearance.batteryStatusColor(Battery.percentage, Battery.isCharging)
-                        tooltipText: Battery.available ? `${Math.round(Battery.percentage)}%${Battery.isPluggedIn ? " (Charging)" : ""}` : "No Battery"
-                        onClicked: (mouse) => root.openBattery()
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: "Battery"
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overBackground
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: Battery.available ? Math.round(Battery.percentage) + "%" + (Battery.isPluggedIn ? " · AC" : "") : "Unavailable"
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        font.pixelSize: Styling.fontSize(-3)
-                        color: Colors.overSurfaceVariant
-                    }
-                }
-
-                MouseArea {
-                    id: shortcutMouse2
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: mouse => shortcutControl2.clicked(mouse)
-                    onWheel: wheel => shortcutControl2.wheelScrolled(wheel.angleDelta.y)
-                }
-            }
-
-            // 4. Do Not Disturb
+            // Do Not Disturb
             StyledRect {
                 objectName: "dashboardShortcut3"
                 Layout.fillWidth: true
@@ -633,7 +492,7 @@ Item {
                 }
             }
 
-            // 6. Wallpapers
+            // Wallpapers
             StyledRect {
                 objectName: "dashboardShortcut5"
                 Layout.fillWidth: true
@@ -704,8 +563,8 @@ Item {
             RowLayout {
                 objectName: "dashboard-connection-row"
                 Layout.fillWidth: true
-                Layout.preferredHeight: soundTile.height
-                Layout.maximumHeight: soundTile.height
+                Layout.preferredHeight: controlsTile.height
+                Layout.maximumHeight: controlsTile.height
                 spacing: Styling.spacing(8)
 
                 // 1. Wi-Fi Capsule

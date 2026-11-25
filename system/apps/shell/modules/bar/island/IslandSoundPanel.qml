@@ -62,8 +62,8 @@ Item {
             Text {
                 renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferFullHinting
-                visible: !root.embedded
                 text: "Sound"
+                Accessible.role: Accessible.Heading
                 font.family: Config.theme.font
                 font.pixelSize: Styling.fontSize(3)
                 font.bold: true
@@ -111,7 +111,7 @@ Item {
             }
         }
 
-        Separator { Layout.fillWidth: true; implicitHeight: 1 }
+        Separator { visible: !root.embedded; Layout.fillWidth: true; implicitHeight: 1 }
 
         // Master Volume Slider row
         RowLayout {

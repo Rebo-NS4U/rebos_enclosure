@@ -36,39 +36,38 @@ ShellRoot {
       const body = tester.findChild(bar, "typing-island-container");
       if (!body || Math.abs(body.x + body.width / 2 - size / 2) > 1)
        throw Error(name + " is not centered");
-      for (const id of ["bar-volume", "bar-mic", "bar-battery"]) {
-       const control = tester.findChild(bar, id);
-       if (!control || !control.flat || control.width <= 0 || control.height <= 0)
-        throw Error(name + " missing circular control " + id);
-       const pos = control.mapToItem(bar, 0, 0);
-       if (pos.x < body.x || pos.x + control.width > body.x + body.width) throw Error(id + " outside bar");
-      }
-      let soundHeight;
-      for (const mode of ["dashboard", "sound", "mic", "wifi", "bluetooth", "stats", "alerts", "wallpapers", "battery", "weather", "media", "calendar", "apps"]) {
-       const device = ["sound", "mic", "battery"].includes(mode);
-       const lazy = tester.findChild(bar, "island-lazy-" + (device ? "devices" : mode));
+      const control = tester.findChild(bar, "bar-controls");
+      if (!control || !control.flat || control.width <= 0 || control.height <= 0)
+       throw Error(name + " missing the combined bar control");
+      const pos = control.mapToItem(bar, 0, 0);
+      if (pos.x < body.x || pos.x + control.width > body.x + body.width)
+       throw Error("Controls button outside bar");
+      for (const mode of ["dashboard", "devices", "wifi", "bluetooth", "stats", "alerts", "wallpapers", "weather", "media", "calendar", "apps"]) {
+       const lazy = tester.findChild(bar, "island-lazy-" + mode);
        if (lazy && lazy.item) throw Error(mode + " eagerly loaded while closed");
-       if (device) {
+       if (mode === "devices") {
         bar.expand("dashboard"); tester.wait(50);
-        const dashboard = tester.findChild(bar, "islandDashboard");
-        if (mode === "sound") dashboard.openSound();
-        else if (mode === "mic") dashboard.openMic();
-        else dashboard.openBattery();
+        const entry = tester.findChild(bar, "dashboard-controls");
+        entry.forceActiveFocus(); tester.keyClick(Qt.Key_Space);
        } else {
         bar.expand(mode);
        }
        tester.wait(50);
        if (lazy && (!lazy.active || !lazy.item)) throw Error(mode + " failed to load");
-       if (device) {
-        const tab = tester.findChild(lazy.item, "device-tab-" + mode);
-        const content = tester.findChild(lazy.item, "device-tab-content");
-        if (bar.currentMode !== "devices" || !tab.emphasized || !content.item?.embedded ||
-            body.width !== Math.min(Styling.spacing(480), size - 32))
-         throw Error(mode + " must open its tab in the shared menu");
+       if (mode === "devices") {
+        const sound = tester.findChild(lazy.item, "controls-sound");
+        const mic = tester.findChild(lazy.item, "controls-microphone");
+        const battery = tester.findChild(lazy.item, "controls-battery");
+        const viewport = tester.findChild(lazy.item, "controls-page-viewport");
+        if (!sound?.visible || !mic?.visible || !battery?.visible ||
+            bar.targetWidth !== Math.min(Styling.spacing(920), size - 32))
+         throw Error("All three sections must appear together");
+        if (size === 1920 ? mic.x <= sound.x || mic.y !== sound.y
+                          : mic.x !== sound.x || mic.y <= sound.y || !viewport.interactive)
+         throw Error("Controls must reflow and scroll on a small display");
+        if (battery.y < mic.y + mic.height || battery.x !== sound.x)
+         throw Error("Battery must appear below audio controls");
        }
-       if (mode === "sound") soundHeight = body.height;
-       if (mode === "wifi" && body.height !== soundHeight)
-        throw Error("Wi-Fi and Sound menus must match heights");
        if (mode === "stats" && lazy?.item?.objectName !== "compact-resource-monitor")
         throw Error("Resource monitor failed to load");
        if (!bar.islandActive || bar.targetWidth > size - 32 || bar.targetHeight > height - 32 || bar.targetHeight <= 36)
@@ -80,12 +79,12 @@ ShellRoot {
         throw Error(mode + " content does not fit its menu");
        if (mode === "dashboard") {
         const dashboard = tester.findChild(bar, "islandDashboard");
-        const soundTile = tester.findChild(bar, "dashboardShortcut0");
-        const shortcut = soundTile.mapToItem(dashboard, 0, 0);
+        const controlsTile = tester.findChild(bar, "dashboard-controls");
+        const shortcut = controlsTile.mapToItem(dashboard, 0, 0);
         const connections = tester.findChild(bar, "dashboard-connection-row");
-        if (Math.abs(connections.height - soundTile.height) > 1 ||
-            connections.children.some(card => Math.abs(card.height - soundTile.height) > 1))
-         throw Error("Connection cards must match the Sound tile height");
+        if (Math.abs(connections.height - controlsTile.height) > 1 ||
+            connections.children.some(card => Math.abs(card.height - controlsTile.height) > 1))
+         throw Error("Connection cards must match the Controls tile height");
         const tiles = tester.findChild(bar, "dashboard-shortcuts");
         const devices = tester.findChild(bar, "dashboard-device-controls");
         const controls = devices.mapToItem(dashboard, 0, 0);
@@ -104,6 +103,10 @@ ShellRoot {
        if (lazy && (lazy.active || lazy.item)) throw Error(mode + " retained controls after close");
        if (bar.islandActive || (bar.targetWidth <= 200 || bar.targetWidth >= size - 32)) throw Error("Failed to collapse: " + bar.currentMode + " width=" + bar.targetWidth);
       }
+      control.activated(); tester.wait(50);
+      if (bar.currentMode !== "devices" || !tester.findChild(bar, "controls-battery"))
+       throw Error("The bar control must open the shared page");
+      bar.collapse(); tester.wait(50);
      }
      bar.destroy(); tester.wait(50);
     }
@@ -158,19 +161,19 @@ ShellRoot {
         bar.barHitbox.y !== body.y || bar.barHitbox.height !== body.height)
      throw Error('Detached menu and its hitbox must settle in the screen center');
     const deviceMenu = devices.item;
-    const sound = tester.findChild(deviceMenu, 'device-tab-sound');
-    sound.forceActiveFocus(); tester.keyClick(Qt.Key_Space); tester.wait(60);
-    if (devices.item !== deviceMenu || bar.deviceTab !== 'sound' ||
-        !sound.emphasized || !sound.activeFocus || deviceMenu.opacity !== 1)
-     throw Error('Keyboard tab switching must keep the shared menu and focus');
+    for (const shortcut of ['sound', 'battery']) {
+     bar.expand(shortcut); tester.wait(40);
+     if (devices.item !== deviceMenu || bar.currentMode !== 'devices' || deviceMenu.opacity !== 1)
+      throw Error('Legacy shortcuts must open the same Controls page');
+    }
     bar.expand('wifi'); tester.wait(60);
     if (!devices.item || devices.item.enabled || devices.item.opacity <= 0 || devices.item.opacity >= 1)
      throw Error('Outgoing panel must crossfade with input disabled');
     if (!wifi.item || !wifi.item.enabled || wifi.item.opacity <= 0 || wifi.item.opacity >= 1)
      throw Error('Incoming panel must overlap outgoing fade');
     bar.expand('battery'); tester.wait(500);
-    if (wifi.active || devices.item !== deviceMenu || devices.item.opacity !== 1 || bar.deviceTab !== 'battery')
-     throw Error('Rapid switching must release old loaders and settle on the requested tab');
+    if (wifi.active || devices.item !== deviceMenu || devices.item.opacity !== 1)
+     throw Error('Rapid switching must release old loaders and settle on the Controls page');
     bar.collapse(); tester.wait(60);
     if (bar.revealProgress <= 0 || bar.revealProgress >= 1)
      throw Error('Closing silhouette must animate');
