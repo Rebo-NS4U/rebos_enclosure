@@ -347,6 +347,7 @@ Singleton {
 
     NotificationServer {
         id: notifServer
+        inlineReplySupported: true
         actionsSupported: true
         bodyHyperlinksSupported: true
         bodyImagesSupported: true
