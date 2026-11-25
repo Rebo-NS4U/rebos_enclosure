@@ -3,6 +3,8 @@
 var data = {
     "position": "top",
     "style": "island",
+    "nebulaLayout": false,
+    "nebulaPins": [],
     "screenList": [],
     "enableFirefoxPlayer": false,
     "use12hFormat": false,

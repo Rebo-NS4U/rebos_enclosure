@@ -107,6 +107,8 @@ PanelWindow {
             Region {
                 item: barContent.visible ? barContent.barHitbox : null
             },
+            Region { item: barContent.visible ? barContent.leftHitbox : null },
+            Region { item: barContent.visible ? barContent.rightHitbox : null },
             Region { item: barContent.visible ? barContent.lyricsPreviousHitbox : null },
             Region { item: barContent.visible ? barContent.lyricsNextHitbox : null },
             Region { item: barContent.visible ? barContent.lyricsCalibrationButtonHitbox : null },

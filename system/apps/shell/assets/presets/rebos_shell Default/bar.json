@@ -1,6 +1,8 @@
 {
     "position": "top",
     "style": "island",
+    "nebulaLayout": false,
+    "nebulaPins": [],
     "screenList": [],
     "enableFirefoxPlayer": true,
     "use12hFormat": true,

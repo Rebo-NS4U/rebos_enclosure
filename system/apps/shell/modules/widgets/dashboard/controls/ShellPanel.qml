@@ -624,10 +624,22 @@ Item {
                         StyledText {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            text: "The centered island bar uses expanding panels and circular brightness, volume and battery controls. Shell corner styling is configured under Theme."
+                            text: Config.bar.nebulaLayout
+                                ? "Workspaces sit on the left, apps in the middle and system controls on the right. Right-click an app to pin or unpin it."
+                                : "The centered island bar uses expanding panels and circular brightness, volume and battery controls. Shell corner styling is configured under Theme."
                             font.family: Config.theme.font
                             font.pixelSize: Styling.fontSize(-1)
                             color: Colors.overSurfaceVariant
+                        }
+
+                        SelectorRow {
+                            label: "Bar layout"
+                            options: [
+                                { label: "Centered island", value: "island", icon: Icons.layout },
+                                { label: "Nebula", value: "nebula", icon: Icons.apps }
+                            ]
+                            value: Config.bar.nebulaLayout ? "nebula" : "island"
+                            onValueSelected: value => Config.bar.nebulaLayout = value === "nebula"
                         }
 
                         ToggleRow {

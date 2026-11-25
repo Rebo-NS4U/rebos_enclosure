@@ -282,6 +282,28 @@ ShellRoot {
 }''')
 
     @unittest.skipUnless(shutil.which('qs'), 'Quickshell required')
+    def test_nebula_layout_switch(self):
+        start = HARNESS.index('     for (const [size')
+        end = HARNESS.index('     bar.destroy()', start)
+        self.run_harness(HARNESS[:start] + """
+     Config.bar.nebulaLayout = true;
+     tester.tryVerify(() => bar.leftHitbox && bar.rightHitbox);
+     if (bar.leftHitbox.x + bar.leftHitbox.width >= bar.barHitbox.x ||
+         bar.barHitbox.x + bar.barHitbox.width >= bar.rightHitbox.x)
+      throw Error("Nebula islands overlap");
+     const dock = bar.barHitbox.parent;
+     Config.bar.nebulaPins = ["example.desktop"];
+     tester.tryVerify(() => dock.apps.includes("example.desktop"));
+     Config.bar.nebulaPins = [];
+     tester.tryVerify(() => !dock.apps.includes("example.desktop"));
+     dock.openPanel("devices"); tester.wait(100);
+     if (bar.currentMode !== "devices" || bar.rightHitbox) throw Error("Controls failed to open");
+     bar.collapse(); tester.tryVerify(() => bar.rightHitbox);
+     Config.bar.nebulaLayout = false;
+     tester.tryVerify(() => !bar.rightHitbox && bar.barHitbox.width > 0);
+""" + HARNESS[end:])
+
+    @unittest.skipUnless(shutil.which('qs'), 'Quickshell required')
     def test_merged_layout_and_panels(self):
         self.run_harness(HARNESS)
 

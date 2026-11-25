@@ -527,6 +527,8 @@ Singleton {
         adapter: JsonAdapter {
             property string position: "top"
             property string style: "island"
+            property bool nebulaLayout: false
+            property list<string> nebulaPins: []
             property list<string> screenList: []
             property bool enableFirefoxPlayer: false
             property bool use12hFormat: false

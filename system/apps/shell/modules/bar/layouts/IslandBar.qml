@@ -296,7 +296,7 @@ Item {
         return null;
     }
 
-    readonly property bool lyricsInBar: LyricsService.stripEnabled && MprisController.trackTitle !== ""
+    readonly property bool lyricsInBar: !Config.bar.nebulaLayout && LyricsService.stripEnabled && MprisController.trackTitle !== ""
 
     readonly property bool isMediaPlaying: MprisController.isPlaying && MprisController.activePlayer !== null
 
@@ -307,7 +307,7 @@ Item {
         return root.screenFocusedClient?.title || "Desktop";
     }
 
-    readonly property bool isHovered: triggerHoverHandler.hovered || (islandHoverHandler.hovered && root.currentMode === "collapsed" && !root.retractingToHidden)
+    readonly property bool isHovered: nebulaHover.hovered || triggerHoverHandler.hovered || (islandHoverHandler.hovered && root.currentMode === "collapsed" && !root.retractingToHidden)
     property bool debounceActive: false
     readonly property bool isPinned: Config.bar?.pinned ?? false
     readonly property bool fullscreenOnScreen: NiriService.fullscreenOutputs.indexOf(root.screen.name) !== -1
@@ -565,7 +565,23 @@ Item {
         regions: [islandBodyBlur, lyricsStrip.backgroundBlur]
     }
 
-    property alias barHitbox: activeBarHitbox
+    readonly property bool nebulaCollapsed: Config.bar.nebulaLayout && currentMode === "collapsed" && !retractingToHidden
+    readonly property Item barHitbox: nebula.visible ? nebula.item.centerIsland : activeBarHitbox
+    readonly property Item leftHitbox: nebula.visible ? nebula.item.leftIsland : null
+    readonly property Item rightHitbox: nebula.visible ? nebula.item.rightIsland : null
+    Loader {
+        id: nebula
+        active: Config.bar.nebulaLayout
+        visible: item !== null && root.nebulaCollapsed && root.shouldBeRevealed
+        width: root.width
+        height: root.islandHeight - 4
+        y: 4
+        HoverHandler { id: nebulaHover }
+        sourceComponent: NebulaBar {
+            outputName: root.screen.name
+            onOpenPanel: mode => root.expand(mode)
+        }
+    }
 
     // Stable dummy item for dashboardHitbox contract
     Item {
@@ -695,6 +711,7 @@ Item {
     // Island body
     Item {
         id: islandContainer
+        visible: !root.nebulaCollapsed
         objectName: "typing-island-container"
         // Grow the surface around the existing top-center anchor.
         property real layoutWidth: root.targetWidth

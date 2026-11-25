@@ -445,3 +445,10 @@ Press Escape and enter `:wq` to save and close from inside the editor.
 Notepad saves to `$XDG_DATA_HOME/enclosure/scratchpad/scratch` (the default
 data directory is `~/.local/share`). The `rebos_shell notepad` and
 `rebos_shell scratchpad` commands open the same window.
+
+Under **Settings → Shell → Desktop bar → Bar layout**, choose **Nebula** for
+the [Nebula three-island layout](https://github.com/LilaccFlowerr/Nebula)
+adapted for Niri. Select a workspace on the left or focus an application in
+the center. Right-click a running app with a desktop entry to pin it, or
+right-click it again to unpin. The right island opens controls, settings,
+and the power menu.
