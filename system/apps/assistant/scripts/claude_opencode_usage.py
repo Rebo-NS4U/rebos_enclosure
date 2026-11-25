@@ -10,8 +10,11 @@ Sources (all local CLIs; this helper never reads credential files):
   model for today and the last 7 days.
 - ~/.config/opencode/opencode.json: which model each OpenCode mode uses.
 
-Prints one JSON object. Results are cached briefly so the sidebar's periodic
-refresh does not start Claude Code every minute; pass --fresh to bypass.
+Pass --opencode for the plain OpenCode backend: only the OpenCode Go
+allowance and OpenCode session stats are collected; Claude Code and the
+workflow modes are not queried. Prints one JSON object. Results are cached
+briefly so the sidebar's periodic refresh does not start Claude Code every
+minute; pass --fresh to bypass.
 """
 
 import concurrent.futures
@@ -31,9 +34,10 @@ SPECIAL = {"glm": "GLM", "gpt": "GPT", "minimax": "MiniMax", "deepseek": "DeepSe
            "claude": "Claude", "longcat": "LongCat"}
 
 
-def cache_path():
+def cache_path(opencode_only=False):
     base = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-    return os.path.join(base, "dweebo-claude-opencode-usage.json")
+    name = "dweebo-opencode-usage.json" if opencode_only else "dweebo-claude-opencode-usage.json"
+    return os.path.join(base, name)
 
 
 def model_name(model_id):
@@ -136,17 +140,20 @@ def opencode_modes():
     return modes
 
 
-def collect():
+def collect(opencode_only=False):
     today = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
     week = today - datetime.timedelta(days=6)
     jobs = {
-        "claude": (claude_usage,),
         "opencode": (opencode_limits,),
         "today": (opencode_stats, int(today.timestamp() * 1000)),
         "week": (opencode_stats, int(week.timestamp() * 1000)),
-        "modes": (opencode_modes,),
     }
-    result = {"kind": "claude-opencode", "checkedAt": int(time.time()), "errors": {}}
+    if not opencode_only:
+        # The pure OpenCode backend never queries Claude Code.
+        jobs["claude"] = (claude_usage,)
+        jobs["modes"] = (opencode_modes,)
+    result = {"kind": "opencode" if opencode_only else "claude-opencode",
+              "checkedAt": int(time.time()), "errors": {}}
     with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
         futures = {key: pool.submit(job[0], *job[1:]) for key, job in jobs.items()}
         for key, future in futures.items():
@@ -161,8 +168,10 @@ def collect():
 
 
 def main():
-    fresh = "--fresh" in sys.argv[1:]
-    path = cache_path()
+    arguments = sys.argv[1:]
+    fresh = "--fresh" in arguments
+    opencode_only = "--opencode" in arguments
+    path = cache_path(opencode_only)
     if not fresh:
         try:
             if time.time() - os.path.getmtime(path) < CACHE_SECONDS:
@@ -171,7 +180,7 @@ def main():
                 return
         except (OSError, ValueError):
             pass
-    output = json.dumps(collect())
+    output = json.dumps(collect(opencode_only))
     try:
         temporary = path + ".tmp"
         with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:

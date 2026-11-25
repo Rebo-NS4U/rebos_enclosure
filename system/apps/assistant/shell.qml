@@ -64,7 +64,7 @@ ShellRoot {
             return true;
         }
         function backendErrors(): string {
-            return JSON.stringify(Ai.sessions.filter(session => (session.currentAgentId.startsWith("free-") || session.currentAgentId === "google" || session.currentAgentId === "deepseek" || session.currentAgentId === "ollama" || session.isClaude)).map(session => ({
+            return JSON.stringify(Ai.sessions.filter(session => (session.currentAgentId.startsWith("free-") || session.currentAgentId === "google" || session.currentAgentId === "deepseek" || session.currentAgentId === "ollama" || session.currentAgentId === "opencode" || session.isClaude)).map(session => ({
                 channel: session.channelId, agent: session.currentAgentId, error: session.lastError,
                 connected: session.sessionReady, busy: session.isBusy,
                 pendingMethods: Object.values(session.pendingRpc).map(request => request.method),

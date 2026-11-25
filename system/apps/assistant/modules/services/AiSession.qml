@@ -266,6 +266,15 @@ Scope {
             provider: "acp", api_format: "ACP", model: "claude"
         },
         {
+            id: "opencode", name: "OpenCode",
+            description: "OpenCode models and agents through OpenCode's native ACP server",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/opencode.svg"),
+            command: ["sh", "-lc", "exec opencode acp"],
+            authMethod: "",
+            installHint: "Install OpenCode, run `opencode auth login` in a terminal and choose this backend again. The native ACP server reuses that login.",
+            provider: "acp", api_format: "ACP", model: "opencode"
+        },
+        {
             id: "google", name: "Google Gemini",
             description: "Gemini Flash Lite through Google's native ACP agent",
             icon: Qt.resolvedUrl("../../assets/aiproviders/google.svg"),
@@ -508,7 +517,7 @@ Scope {
     readonly property int compactionThresholdPercent: 70
     property bool contextCompactionPending: false
     property string contextCompactionSummary: ""
-    readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : isClaude ? "Claude Code" : "Codex"
+    readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : currentAgentId === "opencode" ? "OpenCode" : isClaude ? "Claude Code" : "Codex"
     function contextUsageSummary() {
         if (contextSize > 0)
             return usageBackendLabel + ": " + contextUsed + " / " + contextSize + " tokens (" + Math.round(contextUsed * 100 / contextSize) + "%)";
@@ -563,6 +572,8 @@ Scope {
         planUsageDetails = "";
         if (geminiPlanUsage)
             planUsageSummary = "Gemini: Ready";
+        else if (currentAgentId === "opencode")
+            planUsageSummary = "OpenCode: not checked";
         else if (showsContextUsage)
             planUsageSummary = contextUsageSummary();
         else
@@ -614,10 +625,12 @@ Scope {
     readonly property string questionsScript: Qt.resolvedUrl("../../scripts/ai_questions.py").toString().replace(/^file:\/\//, "")
 
     function refreshPlanUsage(showInChat, fresh) {
-        if (isClaudeOpenCode) {
+        if (isClaudeOpenCode || currentAgentId === "opencode") {
             usageRequestedInChat = usageRequestedInChat || !!showInChat;
             if (!planUsageProcess.running) {
-                planUsageProcess.command = ["python3", claudeOpenCodeUsageScript].concat(showInChat || fresh ? ["--fresh"] : []);
+                planUsageProcess.command = ["python3", claudeOpenCodeUsageScript]
+                    .concat(currentAgentId === "opencode" ? ["--opencode"] : [])
+                    .concat(showInChat || fresh ? ["--fresh"] : []);
                 planUsageProcess.running = true;
             }
             return;
@@ -649,6 +662,10 @@ Scope {
     function applyPlanUsage(data) {
         if (data && data.kind === "claude-opencode") {
             applyClaudeOpenCodeUsage(data);
+            return;
+        }
+        if (data && data.kind === "opencode") {
+            applyOpenCodeUsage(data);
             return;
         }
         if (geminiPlanUsage) return;
@@ -717,7 +734,7 @@ Scope {
     Connections {
         target: root
         function onSessionReadyChanged() {
-            if (root.sessionReady && root.isClaudeOpenCode) Qt.callLater(() => root.refreshPlanUsage(false));
+            if (root.sessionReady && (root.isClaudeOpenCode || root.currentAgentId === "opencode")) Qt.callLater(() => root.refreshPlanUsage(false));
         }
     }
 
@@ -783,6 +800,35 @@ Scope {
         lines = lines.concat(statsLines("OpenCode today", data.today), statsLines("OpenCode last 7 days", data.week));
         if (openCodeRoutesText) lines.push("Modes\n  " + openCodeRoutesText.split("\n").join("\n  "));
         lines.push("Current mode: " + openCodeModeText + " · " + openCodeModeState);
+        lines.push("Checked " + new Date((data.checkedAt || 0) * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + " · click to refresh");
+        planUsageDetails = lines.join("\n");
+        if (usageRequestedInChat) {
+            usageRequestedInChat = false;
+            Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
+        }
+    }
+
+    // The OpenCode backend reports only OpenCode Go's allowance and OpenCode's
+    // own session stats; Claude Code is not queried for this backend.
+    function applyOpenCodeUsage(data) {
+        openCodeUsage = data;
+        if (data.modes) openCodeModes = data.modes;
+        const errors = data.errors || {};
+        const goWindows = data.opencode ? data.opencode.windows || [] : [];
+        const left = window => Math.round(Math.max(0, 100 - window.usedPercent)) + "%";
+        let summary = [];
+        if (goWindows.length)
+            summary.push("Go 5h " + left(goWindows[0]) + " left" + (goWindows[1] ? " · wk " + left(goWindows[1]) : ""));
+        planUsageSummary = summary.length ? summary.join(" · ") : "Usage unavailable";
+
+        let lines = ["OpenCode Go"];
+        for (const window of goWindows)
+            lines.push(windowLine(window, window.resetsAt ? new Date(window.resetsAt).toLocaleString(Qt.locale(), Locale.ShortFormat) : ""));
+        if (errors.opencode) lines.push("  Unavailable: " + errors.opencode);
+        lines = lines.concat(statsLines("OpenCode today", data.today), statsLines("OpenCode last 7 days", data.week));
+        if (contextSize > 0)
+            lines.push("  This session: " + formatTokens(contextUsed) + " / " + formatTokens(contextSize) + " context tokens ("
+                + Math.round(contextUsed * 100 / contextSize) + "%)");
         lines.push("Checked " + new Date((data.checkedAt || 0) * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + " · click to refresh");
         planUsageDetails = lines.join("\n");
         if (usageRequestedInChat) {
@@ -1258,7 +1304,7 @@ Scope {
 
     function chooseAuthMethod(result) {
         // Claude Code reuses the CLI's saved login; never start a login flow here.
-        if (isDistill || isClaude || currentAgentId === "deepseek" || currentAgentId === "ollama" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
+        if (isDistill || isClaude || currentAgentId === "deepseek" || currentAgentId === "ollama" || currentAgentId === "opencode" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
         let methods = result && Array.isArray(result.authMethods) ? result.authMethods : [];
         if (methods.length === 0)
             return "";

@@ -74,6 +74,8 @@ Popup {
             return path + "deepseek.svg";
         if (p.includes("ollama"))
             return path + "ollama.svg";
+        if (p.includes("opencode"))
+            return path + "opencode.svg";
         if (p.includes("openrouter"))
             return path + "openrouter.svg";
         if (p.includes("github"))
