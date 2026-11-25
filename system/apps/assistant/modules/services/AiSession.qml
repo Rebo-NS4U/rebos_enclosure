@@ -241,6 +241,15 @@ Scope {
             provider: "acp", api_format: "ACP", model: "google"
         },
         {
+            id: "deepseek", name: "DeepSeek",
+            description: "DeepSeek V4 Flash and Pro through the official DeepSeek API",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/deepseek.svg"),
+            command: ["sh", "-lc", "exec python3 \"$HOME/code/rebos-assistant/scripts/deepseek_agent.py\""],
+            authMethod: "",
+            installHint: "Save your DeepSeek API key in ~/.config/dweebo/deepseek-api-key (permissions 600).",
+            provider: "acp", api_format: "ACP", model: "deepseek"
+        },
+        {
             id: "distill", name: "Distill",
             description: "Distill with Auto, UltraSave, UltraFast and UltraCode",
             icon: Qt.resolvedUrl("../../assets/aiproviders/openai.svg"),
@@ -963,7 +972,7 @@ Scope {
     }
 
     function chooseAuthMethod(result) {
-        if (isDistill || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
+        if (isDistill || currentAgentId === "deepseek" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
         let methods = result && Array.isArray(result.authMethods) ? result.authMethods : [];
         if (methods.length === 0)
             return "";
@@ -1217,6 +1226,8 @@ Scope {
             ? "\n\n" + currentModel.installHint : "";
         if (message === "Internal error" && currentAgentId.startsWith("free-"))
             hint = "\n\nThe OpenRouter request failed. If you recently replaced your API key, choose this backend again to open a fresh chat with the current key.";
+        if (message === "Internal error" && currentAgentId === "deepseek")
+            hint = "\n\nThe DeepSeek request failed. If you recently replaced your API key, choose this backend again to open a fresh chat with the current key.";
         pushSystemMessage(message + hint);
         if (currentAgentId === "codex" && isAccountAuthenticationError(message)) {
             pushSystemMessage("Codex needs its current account connection refreshed. After it reconnects, send your message again. If this continues, choose Account → Reload Codex login.");

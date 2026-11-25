@@ -2967,6 +2967,60 @@ Item {
                 }
             }
             MenuItem {
+                id: choice_deepseek
+                property string agentId: "deepseek"
+                property string subtitle: "DeepSeek V4 Flash / Pro · DeepSeek API key"
+                property bool free: false
+                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                text: "DeepSeek"
+                implicitHeight: 66
+                padding: 12
+                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
+                background: StyledRect {
+                    variant: choice_deepseek.selected ? "focus" : choice_deepseek.highlighted ? "common" : "transparent"
+                    radius: Math.max(0, Config.roundness)
+                    border.width: choice_deepseek.selected ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, 0.3)
+                }
+                contentItem: ColumnLayout {
+                    spacing: 4
+                    RowLayout {
+                        spacing: 8
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: choice_deepseek.text
+                            color: Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: choice_deepseek.free
+                            text: "FREE"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(-4)
+                            font.weight: Font.DemiBold
+                        }
+                        StyledText {
+                            visible: choice_deepseek.selected
+                            text: "✓"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(0)
+                        }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: choice_deepseek.subtitle
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-3)
+                        elide: Text.ElideRight
+                    }
+                }
+                onTriggered: {
+                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google" || agentId === "deepseek") Ai.newSession(agentId);
+                }
+            }
+            MenuItem {
                 id: choice_distill
                 property string agentId: "distill"
                 property string subtitle: "ChatGPT with efficient modes"
