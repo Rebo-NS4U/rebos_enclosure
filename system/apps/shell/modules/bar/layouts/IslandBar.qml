@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Shapes
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
@@ -407,8 +406,8 @@ Item {
             }
             return Math.max(1, Math.min(preferredWidth, root.width - 32));
         }
-        if (root.lyricsInBar) return Math.max(200, root.width - 8);
-        return Math.min(Math.max(collapsedRow.implicitWidth + collapsedRow.anchors.leftMargin + collapsedRow.anchors.rightMargin, 200), Math.max(200, root.width - 32));
+        if (root.lyricsInBar) return Math.max(1, root.width - 8);
+        return Math.max(1, Math.min(collapsedView.naturalWidth, root.width - 32));
     }
 
     readonly property var detailPanels: ({
@@ -626,7 +625,7 @@ Item {
         id: activeBarHitbox
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.max(0, islandContainer.y)
-        width: Math.max(root.currentMode === "collapsed" ? triggerStrip.width : 0, islandContainer.width)
+        width: root.isFullyRetracted ? triggerStrip.width : islandContainer.width
         height: root.fullscreenOnScreen && !root.isExpanded ? 0 : Math.max(root.triggerHeight, islandContainer.y + islandContainer.height - y)
     }
 
@@ -635,7 +634,7 @@ Item {
         id: triggerStrip
         anchors.horizontalCenter: parent.horizontalCenter
         y: 0
-        width: Math.max(200, collapsedRow.implicitWidth + 28)
+        width: Math.min(root.width, collapsedView.naturalWidth)
         height: root.triggerHeight
 
         HoverHandler {
@@ -697,65 +696,13 @@ Item {
     Item {
         id: islandContainer
         objectName: "typing-island-container"
-        // The narrow first phase stretches down the bezel before spreading inward.
-        property real dripProgress: 1
-        property real dropDepth: 1
+        // Grow the surface around the existing top-center anchor.
         property real layoutWidth: root.targetWidth
         property real layoutHeight: root.targetHeight
-        readonly property real opening: Math.max(0, (dripProgress - 0.22) / 0.78)
-        readonly property real spread: opening * opening * (3 - 2 * opening)
-        width: Math.min(layoutWidth, Styling.spacing(18)) * (1 - spread) + layoutWidth * spread
-        height: dripAnimation.running
-            ? root.islandHeight + (root.targetHeight - root.islandHeight) * dropDepth * Math.min(1, dripProgress / 0.45)
-            : layoutHeight
+        width: layoutWidth
+        height: layoutHeight
         anchors.horizontalCenter: parent.horizontalCenter
-        property real centerTravel: root.islandActive ? spread : 0
-        Behavior on centerTravel {
-            enabled: Motion.enabled && !root.islandActive
-            NumberAnimation { duration: root.morphCollapseDuration; easing.type: Easing.InOutCubic }
-        }
-
-        ParallelAnimation {
-            id: dripAnimation
-            NumberAnimation {
-                target: islandContainer
-                property: "dripProgress"
-                from: 0
-                to: 1
-                duration: root.morphDuration
-                easing.type: Easing.InOutSine
-            }
-            NumberAnimation {
-                target: islandContainer
-                property: "dropDepth"
-                from: 0
-                to: 1
-                duration: root.morphDuration
-                easing.type: Easing.OutBack
-                easing.overshoot: 1.05
-            }
-        }
-        Connections {
-            target: root
-            function onIslandActiveChanged() {
-                if (root.islandActive && Motion.enabled)
-                    dripAnimation.restart();
-                else {
-                    dripAnimation.stop();
-                    islandContainer.dripProgress = 1;
-                }
-            }
-        }
-        Connections {
-            target: Motion
-            function onEnabledChanged() {
-                if (!Motion.enabled) {
-                    dripAnimation.stop();
-                    islandContainer.dripProgress = 1;
-                }
-            }
-        }
-        y: root.containerY + centerTravel * Math.max(0, (root.height - height) / 2)
+        y: root.containerY
 
         Behavior on layoutWidth {
             enabled: Motion.enabled && (root.barNormallyVisible || root.isExpanded) && !root.retractingToHidden
@@ -792,40 +739,6 @@ Item {
             id: islandHoverHandler
         }
 
-        // Stretch the connection from the bezel and pinch it away during release.
-        Shape {
-            id: neck
-            objectName: "island-drip-neck"
-            readonly property real release: Math.min(1, Math.max(0, (islandContainer.spread - 0.12) / 0.42))
-            readonly property real shoulder: Styling.spacing(18) * (1 - release)
-            readonly property real waist: shoulder * (0.38 - 0.32 * release)
-            visible: root.islandActive && dripAnimation.running && release < 1
-            opacity: 1 - release * release
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: -islandContainer.y
-            width: shoulder * 2
-            height: Math.max(0, islandContainer.y) + 1
-            ShapePath {
-                strokeWidth: -1
-                fillColor: islandBody.color.a > 0 ? islandBody.color
-                    : Qt.alpha(Config.resolveColor(islandBody.gradientStops?.[0]?.[0] ?? Colors.background), islandBody.rectOpacity)
-                startX: 0
-                startY: 0
-                PathCubic {
-                    control1X: neck.shoulder - neck.waist; control1Y: 0
-                    control2X: neck.shoulder - neck.waist; control2Y: neck.height
-                    x: 0; y: neck.height
-                }
-                PathLine { x: neck.width; y: neck.height }
-                PathCubic {
-                    control1X: neck.shoulder + neck.waist; control1Y: neck.height
-                    control2X: neck.shoulder + neck.waist; control2Y: 0
-                    x: neck.width; y: 0
-                }
-                PathLine { x: 0; y: 0 }
-            }
-        }
-
         // Island body container
         StyledRect {
             id: islandBody
@@ -833,14 +746,14 @@ Item {
             anchors.fill: parent
             variant: "bg"
             backgroundOpacity: BarAppearance.panelOpacity(root.isExpanded)
-            topLeftRadius: root.cornerRadius * islandContainer.centerTravel
+            topLeftRadius: 0
             topRightRadius: topLeftRadius
             border.width: 0
 
             Rectangle {
                 anchors.fill: parent
                 // Clip just the upper stroke at the bezel.
-                anchors.topMargin: islandContainer.y > 0 ? 0 : -border.width
+                anchors.topMargin: -border.width
                 topLeftRadius: islandBody.topLeftRadius
                 topRightRadius: islandBody.topRightRadius
                 z: 1
@@ -855,24 +768,9 @@ Item {
                 enabled: Config.animDuration > 0
                 NumberAnimation { duration: Config.animDuration; easing.type: Motion.enterCurve }
             }
-            bottomLeftRadius: Math.max(root.cornerRadius, (1 - islandContainer.spread) * Styling.spacing(9))
+            bottomLeftRadius: root.cornerRadius
             bottomRightRadius: islandBody.bottomLeftRadius
 
-            Behavior on bottomLeftRadius {
-                enabled: Config.animDuration > 0
-                NumberAnimation {
-                    duration: (root.isExpanded || root.retractingToHidden) ? root.morphDuration : root.morphCollapseDuration
-                    easing.type: Motion.enterCurve
-                }
-            }
-
-            Behavior on bottomRightRadius {
-                enabled: Config.animDuration > 0
-                NumberAnimation {
-                    duration: (root.isExpanded || root.retractingToHidden) ? root.morphDuration : root.morphCollapseDuration
-                    easing.type: Motion.enterCurve
-                }
-            }
             enableShadow: root.currentMode !== "typing" && (root.isExpanded || root.retractingToHidden)
             enableBorder: true
             clip: true
@@ -889,6 +787,18 @@ Item {
                 color: root.currentMode === "typing" ? Qt.alpha(Colors.primary, BarAppearance.accent * 0.12) : BarAppearance.panelTint(root.isExpanded)
             }
 
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: Math.min(parent.height, root.islandHeight)
+                visible: root.isExpanded && islandContainer.y === 0 && root.currentMode !== "typing"
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.alpha(Colors.primary, 0.14) }
+                    GradientStop { position: 1; color: Qt.alpha(Colors.primary, 0) }
+                }
+            }
+
             MouseArea {
                 anchors.fill: parent
                 // Absorb clicks on empty space so backdropArea doesn't collapse the island,
@@ -900,13 +810,15 @@ Item {
             }
 
             // ═══════════════════════════════════════════════════════════════
-            // COLLAPSED BAR STATE (Image 0)
+            // Compact activity bar
             // ═══════════════════════════════════════════════════════════════
             Item {
                 id: collapsedView
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width, collapsedRow.implicitWidth + collapsedRow.anchors.leftMargin + collapsedRow.anchors.rightMargin)
+                readonly property real naturalWidth: collapsedRow.implicitWidth
+                    + collapsedRow.anchors.leftMargin + collapsedRow.anchors.rightMargin
+                width: Math.min(parent.width, naturalWidth)
                 height: root.islandHeight
                 visible: opacity > 0
                 opacity: (root.currentMode === "collapsed" && !root.retractingToHidden) ? 1.0 : 0.0
@@ -927,13 +839,14 @@ Item {
                     anchors.rightMargin: Styling.fontSize(0)
                     spacing: Math.round(Styling.fontSize(0) * 0.7)
 
-                    // Context info: Window / Media title with live fluid shader progress fill
+                    // Cover art and the track title share the media shortcut.
                     Item {
                         id: contextContainer
                         visible: !root.lyricsInBar
                         Layout.alignment: Qt.AlignVCenter
-                        Layout.maximumWidth: 200
-                        implicitWidth: Math.min(fluidContextText.implicitWidth, 200)
+                        readonly property int artworkInset: root.isMediaPlaying ? artwork.width + Styling.spacing(7) : 0
+                        Layout.maximumWidth: Styling.spacing(200)
+                        implicitWidth: Math.min(artworkInset + fluidContextText.implicitWidth, Layout.maximumWidth)
                         implicitHeight: root.islandHeight
                         scale: contextMouse.pressed ? 0.94 : 1.0
 
@@ -944,10 +857,38 @@ Item {
                             }
                         }
 
+                        ClippingRectangle {
+                            id: artwork
+                            visible: root.isMediaPlaying
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Styling.spacing(22)
+                            height: width
+                            radius: Math.min(width / 2, root.cornerRadius)
+                            color: Qt.alpha(Colors.primary, 0.16)
+
+                            BarSymbol {
+                                anchors.centerIn: parent
+                                symbol: Icons.player
+                                size: Styling.fontSize(-3)
+                                visible: cover.status !== Image.Ready
+                            }
+
+                            Image {
+                                id: cover
+                                anchors.fill: parent
+                                source: root.isMediaPlaying ? MprisController.activePlayer?.trackArtUrl ?? "" : ""
+                                sourceSize: Qt.size(64, 64)
+                                asynchronous: true
+                                fillMode: Image.PreserveAspectCrop
+                            }
+                        }
+
                         FluidTextProgress {
                             id: fluidContextText
                             visible: !root.lyricsInBar
                             anchors.left: parent.left
+                            anchors.leftMargin: contextContainer.artworkInset
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             height: Math.min(implicitHeight, parent.height)
@@ -1017,7 +958,7 @@ Item {
                             variant: "transparent"
                             enableBorder: false
                             radius: Styling.radius(0)
-                            color: BarAppearance.clockTint(dateMouse.containsMouse)
+                            color: Qt.alpha(Colors.primary, dateMouse.containsMouse ? 0.20 : 0.10)
                             Behavior on color {
                                 enabled: Config.animDuration > 0
                                 ColorAnimation { duration: Math.min(Config.animDuration, 150) }

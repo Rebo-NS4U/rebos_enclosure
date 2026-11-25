@@ -31,7 +31,7 @@ ShellRoot {
      tester.wait(100);
      for (const [size, height] of [[1920, 1200], [640, 540]]) {
       host.width = size; host.height = height; tester.wait(50);
-      if (bar.targetWidth <= 200 || bar.targetWidth >= size - 32)
+      if (bar.targetWidth <= 0 || bar.targetWidth >= size - 32)
        throw Error(name + " should stay compact: " + bar.targetWidth);
       const body = tester.findChild(bar, "typing-island-container");
       if (!body || Math.abs(body.x + body.width / 2 - size / 2) > 1)
@@ -78,8 +78,8 @@ ShellRoot {
        if (!bar.islandActive || bar.targetWidth > size - 32 || bar.targetHeight > height - 32 || bar.targetHeight <= 36)
         throw Error(name + " has incorrect menu size for " + mode);
        if (Math.abs(body.x + body.width / 2 - size / 2) > 1 ||
-           Math.abs(body.y + body.height / 2 - height / 2) > 1)
-        throw Error(mode + " is not centered");
+           body.y !== 0 || bar.barHitbox.y !== 0 || bar.barHitbox.height !== body.height)
+        throw Error(mode + " did not stay attached to the top edge");
        if (lazy && (lazy.item.width !== body.width || lazy.item.height !== body.height))
         throw Error(mode + " content does not fit its menu");
        if (mode === "dashboard") {
@@ -106,7 +106,7 @@ ShellRoot {
        }
        bar.collapse(); tester.wait(50);
        if (lazy && (lazy.active || lazy.item)) throw Error(mode + " retained controls after close");
-       if (bar.islandActive || (bar.targetWidth <= 200 || bar.targetWidth >= size - 32)) throw Error("Failed to collapse: " + bar.currentMode + " width=" + bar.targetWidth);
+       if (bar.islandActive || (bar.targetWidth <= 0 || bar.targetWidth >= size - 32)) throw Error("Failed to collapse: " + bar.currentMode + " width=" + bar.targetWidth);
       }
       control.activated(); tester.wait(50);
       if (bar.currentMode !== "devices" || !tester.findChild(bar, "controls-battery"))
@@ -166,25 +166,19 @@ ShellRoot {
     }
     const devices = tester.findChild(bar, 'island-lazy-devices');
     const wifi = tester.findChild(bar, 'island-lazy-wifi');
+    const compactWidth = body.width;
     bar.expand('mic');
-    if (Math.abs(body.x + body.width / 2 - host.width / 2) > 1 || body.y !== 0 || body.width >= bar.targetWidth / 2)
-     throw Error('Menu must begin as a narrow drip at the top center');
-    const neck = tester.findChild(body, 'island-drip-neck');
-    if (!neck || !neck.visible) throw Error('Missing drip neck at the bezel');
-    const initialShoulder = neck.shoulder;
+    if (body.width !== compactWidth || body.y !== 0)
+     throw Error('The shelf must open from the compact bar');
     tester.tryVerify(() => devices.item && devices.item.opacity > 0 && devices.item.opacity < 1, 250);
-    if (bar.revealProgress <= 0 || bar.revealProgress >= 1 || body.height < bar.islandHeight)
-     throw Error('Opening silhouette must animate without collapsing to zero');
-    tester.tryVerify(() => body.y > 2 && neck.visible && neck.height >= body.y && neck.y === -body.y, 300);
-    tester.tryVerify(() => body.height > bar.targetHeight + 1, 450);
-    tester.wait(500);
-    if (neck.shoulder >= initialShoulder || body.height !== bar.targetHeight)
-     throw Error('Neck and height must settle after the overshoot');
-    if (Math.abs(body.x + body.width / 2 - host.width / 2) > 1 || body.width !== bar.targetWidth)
-     throw Error('Drip must settle into the full centered menu');
-    if (Math.abs(body.y + body.height / 2 - host.height / 2) > 1 || neck.visible ||
-        bar.barHitbox.y !== body.y || bar.barHitbox.height !== body.height)
-     throw Error('Detached menu and its hitbox must settle in the screen center');
+    tester.tryVerify(() => body.width > compactWidth && body.width < bar.targetWidth &&
+       body.height > bar.islandHeight && body.height < bar.targetHeight, 250);
+    if (body.y !== 0 || Math.abs(body.x + body.width / 2 - host.width / 2) > 1)
+     throw Error('The shelf must stay anchored while expanding');
+    tester.tryCompare(body, 'height', bar.targetHeight);
+    tester.tryCompare(body, 'width', bar.targetWidth);
+    if (body.y !== 0 || bar.barHitbox.y !== 0 || bar.barHitbox.height !== body.height)
+     throw Error('The open shelf and its hitbox must stay at the top edge');
     const deviceMenu = devices.item;
     for (const shortcut of ['sound', 'battery']) {
      bar.expand(shortcut); tester.wait(40);
@@ -206,7 +200,8 @@ ShellRoot {
     if (bar.revealProgress !== 0 || bar.fadingModes.length || devices.active || wifi.active)
      throw Error('Reduced motion must release outgoing menus immediately');
     bar.expand('mic'); tester.wait(40);
-    if (bar.revealProgress !== 1 || !devices.item || devices.item.opacity !== 1)
+    if (bar.revealProgress !== 1 || !devices.item || devices.item.opacity !== 1 ||
+        body.y !== 0 || body.width !== bar.targetWidth || body.height !== bar.targetHeight)
      throw Error('Reduced motion must settle directly');
     bar.collapse(); tester.wait(40);
     if (bar.revealProgress !== 0 || devices.active)

@@ -451,7 +451,7 @@
   "system/apps/shell/modules/bar/island/IslandWifiPanel.qml": "48b2f9fcab44c49ffc148dd732c571165e7117410b640e25f52ffead56daab28",
   "system/apps/shell/modules/bar/island/WeatherDetails.qml": "7431581cf70c1bdbc5a114f6c9e808bb74d7fb568f6117be8184a77e1cc74457",
   "system/apps/shell/modules/bar/layouts/DefaultBar.qml": "3beb77b9e7eecf603fc3189e755e902c78abc10b300cefbb801edd1994504bea",
-  "system/apps/shell/modules/bar/layouts/IslandBar.qml": "14ba0f461277987163f375908de3e90e7e8d7ae5f242c1f2b485c178f28d0ad2",
+  "system/apps/shell/modules/bar/layouts/IslandBar.qml": "79697297fef25adbe362d2a54df4d4671c90f58823334de95c01159206f860c3",
   "system/apps/shell/modules/bar/systray/SysTray.qml": "2d7376121152ebc19954d6c528d312d1284905978185fb0510a8f97cc6baaa50",
   "system/apps/shell/modules/bar/systray/SysTrayItem.qml": "03232be1d8ed92dbb6d4ad73d92c5c97d3be797451df65c55aaf74eb7c6a61a9",
   "system/apps/shell/modules/bar/systray/SystrayMenuItem.qml": "4432ff73fbbb3a0d2c07306dbe6e37ec5a1760e40f04ab2580cea9f2dfc75f79",
