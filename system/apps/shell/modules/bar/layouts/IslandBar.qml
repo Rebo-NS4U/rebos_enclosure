@@ -1056,6 +1056,8 @@ Item {
 
                     ReleaseUpdateButton {}
 
+                    DeepSeekBalanceBadge {}
+
                     VolumeSlider {
                         objectName: "bar-controls"
                         usePopup: false
