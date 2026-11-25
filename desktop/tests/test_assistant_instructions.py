@@ -164,7 +164,7 @@ ShellRoot {
             session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
             session.performSessionAction();
             let pairPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
-            check(compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent executor") && pairPrompt.includes(".plans/"), "Claude + OpenCode adds the planner/executor workflow");
+            check(compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent <mode>") && pairPrompt.includes(".plans/") && ["executor", "ui", "quick", "research", "(design)"].every(word => pairPrompt.includes(word)), "Claude + OpenCode adds the planner/executor workflow");
             session.currentAgentId = "claude";
             session.sessionReady = true;
             session.sessionConfigOptions = [
