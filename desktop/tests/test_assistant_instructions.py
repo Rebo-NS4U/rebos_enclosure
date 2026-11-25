@@ -36,7 +36,7 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["codex", "deepseek", "distill", "google", "ollama"]), "registered backend list");
+            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "codex", "deepseek", "distill", "google", "ollama"]), "registered backend list");
             let stock = session.builtInAgents.find(item => item.id === "codex");
             let oldCommand = ["sh", "-lc", "CODEX_PATH=\"$(command -v codex)\" exec npx -y @agentclientprotocol/codex-acp"];
             check(JSON.stringify(session.normalizeAgent({command: oldCommand}, stock).command) === JSON.stringify(stock.command), "older stock launch commands adopt the current network settings");
@@ -145,6 +145,30 @@ ShellRoot {
             let configuration = session.syntheticEnvelope.params;
             check(configuration.systemPrompt.mode === "append", "free backend receives standing instructions separately");
             check(compact([{text: configuration.systemPrompt.content.map(item => item.text).join("\n")}]), "free system prompt routes task-specific procedures");
+            session.currentAgentId = "claude";
+            let claude = session.findAgent("claude");
+            check(claude && claude.command[2].includes("@agentclientprotocol/claude-agent-acp@"), "Claude Code backend runs the pinned ACP adapter");
+            check(session.chooseAuthMethod({authMethods: [{id: "claude-login"}, {id: "console-login"}]}) === "", "Claude Code reuses the saved CLI login");
+            session.currentSessionId = "claude-session";
+            let slash = send("/compact keep the plan");
+            check(slash.length === 1 && slash[0].text === "/compact keep the plan", "Claude Code slash commands stay the first prompt block");
+            session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
+            session.performSessionAction();
+            configuration = session.syntheticEnvelope.params;
+            check(configuration.systemPrompt.mode === "append"
+                && compact([{text: configuration.systemPrompt.content.map(item => item.text).join("\n")}]), "Claude Code receives standing instructions as a system-prompt append");
+            session.sessionReady = true;
+            session.sessionConfigOptions = [
+                {id: "model", category: "model", type: "select", currentValue: "default", options: [{value: "default", name: "Default"}, {value: "opus", name: "Opus"}]},
+                {id: "mode", category: "mode", type: "select", currentValue: "default", options: [{value: "default", name: "Manual"}, {value: "acceptEdits", name: "Accept edits"}, {value: "plan", name: "Plan"}]},
+                {id: "effort", type: "select", currentValue: "high", options: [{group: "levels", name: "Levels", options: [{value: "low", name: "Low"}, {value: "high", name: "High"}]}]}
+            ];
+            check(JSON.stringify(session.extraConfigOptions.map(option => option.id)) === JSON.stringify(["mode", "effort"]), "session options exclude the model picker");
+            check(session.flatConfigChoices(session.extraConfigOptions[1]).length === 2, "grouped option choices are flattened");
+            check(session.handleLocalCommand("/mode plan") && session.syntheticEnvelope.method === "session/set_config_option"
+                && session.syntheticEnvelope.params.configId === "mode" && session.syntheticEnvelope.params.value === "plan", "/mode switches the Claude Code permission mode");
+            session.pendingConfigOptionId = "";
+            session.sessionReady = false;
             session.currentAgentId = "google";
             let google = session.findAgent("google");
             check(google && google.command[2].includes("google_agent.py"), "Google backend is registered");

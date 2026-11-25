@@ -72,5 +72,10 @@ var data = {
     "sh",
     "-lc",
     "INITIAL_AGENT_MODE=workspace-write CODEX_CONFIG='{\"sandbox_workspace_write\":{\"network_access\":true},\"features\":{\"memories\":false},\"memories\":{\"generate_memories\":false,\"use_memories\":false},\"model_reasoning_summary\":\"none\",\"model_verbosity\":\"low\"}' REBOS_CODEX_BINARY=\"$(command -v codex)\" CODEX_PATH=\"$HOME/code/rebos-assistant/scripts/codex_workspace.py\" exec npx -y @agentclientprotocol/codex-acp"
+  ],
+  "claudeCommand": [
+    "sh",
+    "-lc",
+    "exec npx -y @agentclientprotocol/claude-agent-acp@0.106.0"
   ]
 };

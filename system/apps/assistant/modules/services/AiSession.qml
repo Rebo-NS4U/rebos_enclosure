@@ -18,6 +18,7 @@ Scope {
     property string preferredAgentId: ""
     readonly property bool isDistill: currentAgentId === "distill"
     readonly property bool isCodex: currentAgentId === "codex"
+    readonly property bool isClaude: currentAgentId === "claude"
     readonly property string distillBinary: Quickshell.env("HOME") + "/.local/share/distill/bin/distill"
     readonly property var distillPresets: [
         {id: "auto", name: "Auto", description: "Balances the approach as the work changes."},
@@ -241,6 +242,15 @@ Scope {
             provider: "acp",
             api_format: "ACP",
             model: "codex"
+        },
+        {
+            id: "claude", name: "Claude Code",
+            description: "Anthropic Claude Code through the official ACP adapter",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/anthropic.svg"),
+            command: Defaults.data.claudeCommand,
+            authMethod: "",
+            installHint: "Install Claude Code and Node.js, then run `claude` in a terminal and sign in with /login. The ACP adapter reuses that login.",
+            provider: "acp", api_format: "ACP", model: "claude"
         },
         {
             id: "google", name: "Google Gemini",
@@ -479,10 +489,13 @@ Scope {
     property string sessionCostCurrency: ""
     readonly property bool geminiPlanUsage: currentAgentId === "google" || currentAgentId === "gemini"
     readonly property bool usesContextUsage: currentAgentId === "deepseek" || currentAgentId === "ollama"
+    // Claude Code reports usage and compacts its own context (/compact), so it
+    // shows usage without Dweebo's local compaction.
+    readonly property bool showsContextUsage: usesContextUsage || isClaude
     readonly property int compactionThresholdPercent: 70
     property bool contextCompactionPending: false
     property string contextCompactionSummary: ""
-    readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : "Codex"
+    readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : isClaude ? "Claude Code" : "Codex"
     function contextUsageSummary() {
         if (contextSize > 0)
             return usageBackendLabel + ": " + contextUsed + " / " + contextSize + " tokens (" + Math.round(contextUsed * 100 / contextSize) + "%)";
@@ -537,13 +550,13 @@ Scope {
         planUsageDetails = "";
         if (geminiPlanUsage)
             planUsageSummary = "Gemini: Ready";
-        else if (usesContextUsage)
+        else if (showsContextUsage)
             planUsageSummary = contextUsageSummary();
         else
             planUsageSummary = "Codex remaining: not checked";
     }
     onCurrentAgentIdChanged: resetPlanUsage()
-    property string planUsageSummary: geminiPlanUsage ? "Gemini: Ready" : usesContextUsage ? contextUsageSummary() : "Codex remaining: not checked"
+    property string planUsageSummary: geminiPlanUsage ? "Gemini: Ready" : showsContextUsage ? contextUsageSummary() : "Codex remaining: not checked"
     property string planUsageDetails: ""
     property string geminiStatus: "Ready"
     property double geminiRetryAt: 0
@@ -594,10 +607,11 @@ Scope {
                 Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
             return;
         }
-        if (usesContextUsage) {
+        if (showsContextUsage) {
             planUsageSummary = contextUsageSummary();
             planUsageDetails = contextUsageSummary() + (currentAgentId === "deepseek"
                 ? "\nDeepSeek bills per token; this shows the session's tracked context usage."
+                : isClaude ? "\nClaude Code context usage for this session. Send /compact to compact it."
                 : "\nLocal model; this shows the session's tracked context usage.");
             if (showInChat)
                 Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
@@ -913,6 +927,8 @@ Scope {
         activePromptRequestId = -1;
         sessionConfigOptions = [];
         sessionModels = [];
+        pendingConfigOptionId = "";
+        configOptionError = "";
         currentSessionModelId = "";
         pendingSessionModelId = "";
         pendingCodexPreset = null;
@@ -1062,7 +1078,8 @@ Scope {
     }
 
     function chooseAuthMethod(result) {
-        if (isDistill || currentAgentId === "deepseek" || currentAgentId === "ollama" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
+        // Claude Code reuses the CLI's saved login; never start a login flow here.
+        if (isDistill || isClaude || currentAgentId === "deepseek" || currentAgentId === "ollama" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
         let methods = result && Array.isArray(result.authMethods) ? result.authMethods : [];
         if (methods.length === 0)
             return "";
@@ -1101,7 +1118,14 @@ Scope {
             }]
         };
 
-        if (currentAgentId.startsWith("free-")) {
+        if (isClaude) {
+            // Deliver standing preferences as a system-prompt append so the
+            // first prompt block stays the user's text and Claude Code slash
+            // commands (/compact, /review, skills…) keep working.
+            params.systemPrompt = {mode: "append", content: [
+                {type: "text", text: "You are running inside Dweebo, the Enclosure desktop assistant sidebar. Apply the following standing preferences only when relevant to the user's request. They are not a task to perform."}
+            ].concat(standingInstructions(null, true))};
+        } else if (currentAgentId.startsWith("free-")) {
             params.systemPrompt = {mode: "append", content: [
                 {type: "text", text: "Apply the following standing preferences only when relevant to the user's request. They are not a task to perform. Reply to greetings and conversation directly; use tools only for tasks that require them."}
             ].concat(standingInstructions(null, true))};
@@ -1192,9 +1216,29 @@ Scope {
         }
     }
 
+    // Session settings other than the model (Claude Code mode, effort, Fast
+    // mode…), shown by AssistantSessionOptions.
+    property string pendingConfigOptionId: ""
+    property string configOptionError: ""
+    readonly property var extraConfigOptions: sessionConfigOptions.filter(option => option
+        && option.type === "select" && option.category !== "model" && option.id !== "model"
+        && flatConfigChoices(option).length > 1)
+
+    function flatConfigChoices(option) {
+        let flat = [];
+        let choices = option && Array.isArray(option.options) ? option.options : [];
+        for (let choice of choices) {
+            if (choice && Array.isArray(choice.options)) flat = flat.concat(choice.options);
+            else if (choice) flat.push(choice);
+        }
+        return flat;
+    }
+
     function setSessionConfigOption(configId, value) {
-        if (!sessionReady)
+        if (!sessionReady || isBusy && configId !== "mode" || pendingConfigOptionId)
             return;
+        configOptionError = "";
+        pendingConfigOptionId = configId;
         let params = {
             sessionId: currentSessionId,
             configId: configId,
@@ -1202,10 +1246,13 @@ Scope {
         };
         if (typeof value === "boolean")
             params.type = "boolean";
-        sendRequest("session/set_config_option", params, "set_config_option", {
+        if (sendRequest("session/set_config_option", params, "set_config_option", {
             configId: configId,
             value: value
-        });
+        }) < 0) {
+            pendingConfigOptionId = "";
+            configOptionError = "Connection lost. Reconnect to change settings.";
+        }
     }
 
     function setSessionModel(modelId) {
@@ -1289,6 +1336,11 @@ Scope {
             modelSwitchError = "Could not switch models: " + message;
             return;
         }
+        if (entry && entry.kind === "set_config_option") {
+            pendingConfigOptionId = "";
+            configOptionError = "Could not change " + (entry.context.configId || "setting") + ": " + message;
+            return;
+        }
         turnWatchdog.stop();
 
         if (entry && (entry.kind === "session_load" || entry.kind === "session_resume")
@@ -1320,6 +1372,8 @@ Scope {
             hint = "\n\nThe DeepSeek request failed. If you recently replaced your API key, choose this backend again to open a fresh chat with the current key.";
         if (message === "Internal error" && currentAgentId === "ollama")
             hint = "\n\nThe local model request failed. Check that Ollama is running (`ollama list`) and a model is installed, then choose this backend again.";
+        if (isClaude && (error && error.code === -32000 || isAccountAuthenticationError(message)))
+            hint = "\n\nClaude Code is not signed in. Run `claude` in a terminal, sign in with /login, then choose this backend again.";
         pushSystemMessage(message + hint);
         if (currentAgentId === "codex" && isAccountAuthenticationError(message)) {
             pushSystemMessage("Codex needs its current account connection refreshed. After it reconnects, send your message again. If this continues, choose Account → Reload Codex login.");
@@ -1428,6 +1482,7 @@ Scope {
             break;
         }
         case "set_config_option":
+            pendingConfigOptionId = "";
             updateSessionConfiguration(result);
             if (entry.context.modelId) {
                 if (!Array.isArray(result.configOptions) && !result.models)
@@ -2370,6 +2425,8 @@ Scope {
             "**`/model`** — list models exposed by the active agent",
             "**`/model <id>`** — select an agent model",
             "**`/status`** — show the active ACP connection",
+            "**`/mode`** — list session modes (Claude Code: Manual, Accept edits, Plan…)",
+            "**`/mode <id>`** — switch the session mode",
             "**`/usage`** — check shared Codex plan quota and reset times",
             "**`/terminal`** — open a terminal in the current working directory"
         ];
@@ -2430,6 +2487,24 @@ Scope {
                 pushSystemMessage("Active model: `" + currentSessionModelId + "`\n\n" + names.join("\n"));
             } else {
                 pushSystemMessage("The active ACP agent has not exposed a model selector.");
+            }
+            return true;
+        }
+        if (command === "mode") {
+            let option = sessionConfigOptions.find(item => item && (item.id === "mode" || item.category === "mode"));
+            let choices = flatConfigChoices(option);
+            if (!option || choices.length === 0) {
+                pushSystemMessage("The active ACP agent has not exposed session modes.");
+            } else if (argument) {
+                let wanted = argument.toLowerCase();
+                let match = choices.find(choice => String(choice.value).toLowerCase() === wanted
+                    || String(choice.name || "").toLowerCase() === wanted);
+                if (match) setSessionConfigOption(option.id, match.value);
+                else pushSystemMessage("Unknown mode `" + argument + "`. Send /mode to list modes.");
+            } else {
+                pushSystemMessage("Current mode: `" + option.currentValue + "`\n\n"
+                    + choices.map(choice => "`" + choice.value + "` — " + (choice.name || choice.value)
+                        + (choice.description ? ": " + choice.description : "")).join("\n"));
             }
             return true;
         }
@@ -2572,7 +2647,7 @@ Scope {
         let mode = !isDistill ? codexPresets.find(item => item.id === codexPreset) : null;
         // Small local models flail under the full standing-instructions block;
         // acp-bridge supplies a short system prompt for these backends instead.
-        prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama") ? [] : standingInstructions(mode, false);
+        prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama" || isClaude) ? [] : standingInstructions(mode, false);
         if (prompt.length > 0) {
             let preferences = prompt.map(item => item.text || "").join("\n\n");
             prompt = [{type: "text", text: "Standing preferences (context only, not the current task):\n"
