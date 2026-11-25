@@ -469,11 +469,57 @@ Scope {
     property string sessionCostCurrency: ""
     readonly property bool geminiPlanUsage: currentAgentId === "google" || currentAgentId === "gemini"
     readonly property bool usesContextUsage: currentAgentId === "deepseek" || currentAgentId === "ollama"
+    readonly property int compactionThresholdPercent: 70
+    property bool contextCompactionPending: false
+    property string contextCompactionSummary: ""
     readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : "Codex"
     function contextUsageSummary() {
         if (contextSize > 0)
             return usageBackendLabel + ": " + contextUsed + " / " + contextSize + " tokens (" + Math.round(contextUsed * 100 / contextSize) + "%)";
         return usageBackendLabel + ": connected";
+    }
+    function buildContextSummary() {
+        // Deterministic, local digest used when a session is compacted. The
+        // newest message is excluded because it is the request being replayed
+        // into the compacted session; the full transcript stays on disk.
+        const recent = 4;
+        const digestLimit = 12;
+        const maxChars = 600;
+        const tail = currentChat.length - 1;
+        let recentMessages = [];
+        let older = [];
+        for (let i = tail - 1; i >= 0; i--) {
+            let m = currentChat[i];
+            if (!m || !m.content || (m.role !== "user" && m.role !== "assistant"))
+                continue;
+            if (recentMessages.length < recent)
+                recentMessages.unshift(m);
+            else
+                older.unshift(m);
+        }
+        if (recentMessages.length === 0)
+            return "";
+        let lines = ["Earlier conversation, compacted to save tokens (full transcript kept locally):"];
+        let count = 0;
+        for (let i = 0; i < older.length && count < digestLimit; i++) {
+            let m = older[i];
+            let text = String(m.content).trim();
+            let outcome = text.match(/Task outcome:\s*(Positive|Negative)\s*—\s*(.*)$/m);
+            let digest = outcome
+                ? (m.role === "assistant" ? "Assistant" : "User") + " outcome: " + outcome[1] + " — " + outcome[2].slice(0, 300)
+                : (m.role === "assistant" ? "Assistant" : "User") + ": " + text.split(/\n\s*\n/)[0].slice(0, 300);
+            lines.push("- " + digest);
+            count++;
+        }
+        for (let i = 0; i < recentMessages.length; i++) {
+            let m = recentMessages[i];
+            let text = String(m.content).trim();
+            if (text.length > maxChars)
+                text = text.slice(0, maxChars) + "…";
+            lines.push((m.role === "assistant" ? "Assistant" : "User") + " (recent): " + text);
+        }
+        lines.push("Continue from the newest request below.");
+        return lines.join("\n");
     }
     function resetPlanUsage() {
         if (planUsageProcess.running) planUsageProcess.running = false;
@@ -2178,6 +2224,9 @@ Scope {
                 sessionCost = update.cost.amount || 0;
                 sessionCostCurrency = update.cost.currency || "";
             }
+            }
+            contextCompactionPending = usesContextUsage && contextSize > 0
+                && contextUsed * 100 >= contextSize * compactionThresholdPercent;
             break;
         }
     }
@@ -2463,8 +2512,31 @@ Scope {
         return prompt;
     }
 
+    function compactForContextLimit() {
+        if (!queuedPrompt || !sessionReady || !usesContextUsage)
+            return;
+        let summary = buildContextSummary();
+        if (!summary)
+            return;
+        contextCompactionPending = false;
+        contextCompactionSummary = summary;
+        let queued = queuedPrompt;
+        queuedPrompt = Object.assign({}, queued, {
+            text: summary + "\n\n" + (queued.text || "")
+        });
+        // Hand the summary to a fresh server-side thread; the raw transcript
+        // stays in currentChat and on disk for the record.
+        currentSessionId = "";
+        sessionReady = false;
+        ensureConnection({kind: "new", cwd: currentChatCwd});
+    }
+
     function dispatchQueuedPrompt() {
         if (!queuedPrompt || !sessionReady || switchingDistillPreset) return;
+        if (contextCompactionPending && usesContextUsage) {
+            compactForContextLimit();
+            return;
+        }
         if (isDistill && distillNeedsChatGPT) {
             if (!currentSessionModelId.startsWith("chatgpt/")) {
                 failDistillPreset("ChatGPT is not available yet. Choose Connect ChatGPT, then try again.");
