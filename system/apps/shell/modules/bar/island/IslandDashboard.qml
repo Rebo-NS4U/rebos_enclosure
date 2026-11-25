@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.modules.bar
+import qs.modules.bar.workspaces
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
@@ -39,6 +40,7 @@ Item {
     signal openWeather()
     signal openMedia()
     signal openCalendar()
+    signal openTimer()
 
     property ShellScreen screen: null
 
@@ -141,6 +143,18 @@ Item {
         columns: width >= Styling.spacing(620) ? 2 : 1
         columnSpacing: Styling.spacing(14)
         rowSpacing: Styling.spacing(12)
+
+        Flow {
+            Layout.columnSpan: mainColumn.columns
+            Layout.fillWidth: true
+            spacing: Styling.spacing(6)
+            ThemeButton { text: "Music"; onClicked: root.openMedia() }
+            ThemeButton { text: "Weather"; onClicked: root.openWeather() }
+            ThemeButton { text: CalendarAgenda.events.length ? "Calendar · " + CalendarAgenda.events.length : "Calendar"; onClicked: root.openCalendar() }
+            ThemeButton { text: "Alerts"; onClicked: root.openAlerts() }
+            ThemeButton { text: "Bluetooth"; onClicked: root.openBluetooth() }
+            ThemeButton { text: "Timers"; onClicked: root.openTimer() }
+        }
 
         // ═══════════════════════════════════════════════════════════════
         // HEADER: CLOCK, WEATHER & UTILITIES
@@ -988,6 +1002,9 @@ Item {
                 }
 
                 Item { Layout.fillWidth: true }
+
+                RebosTaskbar { bar: root; showBackground: false }
+                ReleaseUpdateButton {}
 
                 SysTray {
                     id: dashboardTray

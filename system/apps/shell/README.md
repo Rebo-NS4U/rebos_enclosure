@@ -445,3 +445,11 @@ Press Escape and enter `:wq` to save and close from inside the editor.
 Notepad saves to `$XDG_DATA_HOME/enclosure/scratchpad/scratch` (the default
 data directory is `~/.local/share`). The `rebos_shell notepad` and
 `rebos_shell scratchpad` commands open the same window.
+
+## Quick settings
+
+Click the gear or clock on the top island to open quick settings. Music, weather, calendar, alerts, Bluetooth and timers have direct shortcuts. During playback the track title opens the player. The heart saves a favorite on this desktop. Calendar events use local time and appear as notifications when due.
+
+Super-click the clock for a five-minute timer. The clock shows the nearest deadline while timers are running. Click it to manage the list. To bind a custom duration in keyboard settings, use `qs ipc call timer start 25`, replacing 25 with a duration in minutes.
+
+In Alerts, expand a conversation to see the actions its app supplied. An inline reply field appears when the sender supports replies. A voice message supplied as a local audio file URI can be played from the conversation.

@@ -9,7 +9,6 @@ import qs.config
 import qs.modules.bar.clock
 import qs.modules.bar.systray
 import qs.modules.bar.audioformat
-import qs.modules.bar.workspaces
 import qs.modules.components
 import qs.modules.services
 import qs.modules.globals
@@ -304,7 +303,7 @@ Item {
         if (root.isMediaPlaying) {
             return MprisController.trackTitle || "Playing";
         }
-        return root.screenFocusedClient?.title || "Desktop";
+        return "Quick settings";
     }
 
     readonly property bool isHovered: triggerHoverHandler.hovered || (islandHoverHandler.hovered && root.currentMode === "collapsed" && !root.retractingToHidden)
@@ -312,7 +311,7 @@ Item {
     readonly property bool isPinned: Config.bar?.pinned ?? false
     readonly property bool fullscreenOnScreen: NiriService.fullscreenOutputs.indexOf(root.screen.name) !== -1
 
-    readonly property bool barAlwaysVisible: !fullscreenOnScreen && !NiriService.overviewOpen && (root.isPinned || !hasWindowTouchingTop)
+    readonly property bool barAlwaysVisible: !fullscreenOnScreen && !NiriService.overviewOpen && (IslandTimers.entries.length > 0 || root.isPinned || !hasWindowTouchingTop)
     readonly property bool barNormallyVisible: !fullscreenOnScreen && (barAlwaysVisible || isHovered || debounceActive)
 
     readonly property bool shouldBeRevealed: {
@@ -418,6 +417,7 @@ Item {
         wallpapers: wallpapersView,
         weather: weatherView,
         media: mediaCenterView,
+        timer: timerView,
         calendar: calendarView
     })
 
@@ -914,14 +914,14 @@ Item {
                                 if (root.isMediaPlaying)
                                     root.expand("media");
                                 else
-                                    root.expand("apps");
+                                    root.expand("dashboard");
                             }
                         }
 
                         StyledToolTip {
                             show: contextMouse.containsMouse
                             tooltipText: root.contextLabel
-                            description: root.isMediaPlaying ? "Click for media controls" : "Click to launch an app"
+                            description: root.isMediaPlaying ? "Click for media controls" : "Open quick settings"
                         }
                     }
 
@@ -978,7 +978,7 @@ Item {
                             anchors.alignWhenCentered: false
                             anchors.verticalCenterOffset: height / 2 - baselineOffset
                                 - inkBounds.y - inkBounds.height / 2
-                            clockValue: root.formattedTime
+                            clockValue: IslandTimers.entries.length ? IslandTimers.remaining(IslandTimers.entries[0].end) : root.formattedTime
                             font.family: Config.theme.monoFont
                             font.pixelSize: Styling.fontSize(-1)
                             font.bold: true
@@ -993,7 +993,11 @@ Item {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
-                                if (mouse.button === Qt.RightButton) {
+                                if (mouse.modifiers & Qt.MetaModifier) {
+                                    IslandTimers.start(5);
+                                } else if (IslandTimers.entries.length && mouse.button === Qt.LeftButton) {
+                                    root.expand("timer");
+                                } else if (mouse.button === Qt.RightButton) {
                                     root.expand("calendar");
                                 } else {
                                     root.expand("dashboard");
@@ -1003,7 +1007,7 @@ Item {
                         StyledToolTip {
                             show: dateMouse.containsMouse
                             tooltipText: Qt.formatDate(new Date(), "dddd, MMMM d")
-                            description: "Click for dashboard · Right-click for calendar"
+                            description: "Quick settings · Right-click for calendar · Super-click for a 5 min timer"
                         }
 
                     }
@@ -1019,33 +1023,13 @@ Item {
                         color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
                     }
 
-                    // Workspaces switcher shared with the default bar
-                    RebosTaskbar {
-                        Layout.alignment: Qt.AlignVCenter
-                        bar: root
-                        showBackground: false
-                    }
-
-                    // Separator before controls
-                    StyledRect {
-                        variant: "transparent"
-                        Layout.alignment: Qt.AlignVCenter
-                        implicitWidth: 1
-                        implicitHeight: Styling.fontSize(0)
-                        radius: implicitWidth / 2
-                        enableBorder: false
-                        color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
-                    }
-
-                    ReleaseUpdateButton {}
-
                     VolumeSlider {
                         objectName: "bar-controls"
                         usePopup: false
                         icon: Icons.gear
-                        tooltipText: "Controls"
-                        tooltipDescription: "Sound, microphone, and battery · Scroll for volume · Right-click to mute"
-                        onActivated: root.expand("devices")
+                        tooltipText: "Quick settings"
+                        tooltipDescription: "Open quick settings · Scroll for volume · Right-click to mute"
+                        onActivated: root.expand("dashboard")
                         bar: root
                         flat: true
                         meterSize: root.islandHeight
@@ -1257,6 +1241,18 @@ Item {
                 onOpenWeather: root.currentMode = "weather"
                 onOpenMedia: root.currentMode = "media"
                 onOpenCalendar: root.currentMode = "calendar"
+                onOpenTimer: root.expand("timer")
+            }
+
+            Loader {
+                id: timerView
+                objectName: "island-lazy-timer"
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: root.targetWidth
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? 150)
+                active: root.currentMode === "timer"
+                sourceComponent: IslandTimerPanel { onBackRequested: root.expand("dashboard") }
             }
 
             Loader {
