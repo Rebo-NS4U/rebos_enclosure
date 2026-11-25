@@ -2489,7 +2489,10 @@ Scope {
         let prompt = [];
 
         let mode = !isDistill ? codexPresets.find(item => item.id === codexPreset) : null;
-        prompt = currentAgentId.startsWith("free-") ? [] : standingInstructions(mode, false);
+        if (currentAgentId === "ollama")
+            prompt = [{type: "text", text: "You are Dweebo, a helpful assistant. Answer the user's request directly and concisely. Use tools only when needed for a concrete task; do not run commands or inspect files for greetings or simple questions. End your reply with exactly one line: Task outcome: Positive — <brief verification>, or Task outcome: Negative — <remaining work or reason>."}];
+        else
+            prompt = currentAgentId.startsWith("free-") ? [] : standingInstructions(mode, false);
         if (prompt.length > 0) {
             let preferences = prompt.map(item => item.text || "").join("\n\n");
             prompt = [{type: "text", text: "Standing preferences (context only, not the current task):\n"

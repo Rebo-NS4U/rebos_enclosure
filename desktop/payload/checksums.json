@@ -174,7 +174,7 @@
   "system/apps/assistant/modules/globals/GlobalStates.qml": "65293ed189717ae4bd31be9b180b7c6bfed8b50660a9504641331a45cbb7b495",
   "system/apps/assistant/modules/services/Ai.qml": "f91646b4288a5bce69d31c934410c26c68a05f8951c1ae83b3a99cda0d91ea0b",
   "system/apps/assistant/modules/services/AiQuestions.js": "a3cc7e2c78e43281cef6f2b54a0863b360714c5b50cd5273060c1f9e70984d8e",
-  "system/apps/assistant/modules/services/AiSession.qml": "a08292caa2736f9d258a914f03bf0432e39ad349f1095f30e002368aad15fe92",
+  "system/apps/assistant/modules/services/AiSession.qml": "1bc60989477e77cd4df2eeefb7f7665004127ded609b07a48c9ca0daa413e0cf",
   "system/apps/assistant/modules/services/DweeboDefaults.js": "684851d5ee3614d55a6eef1a18c4bbad21794367f8368d3b755f38241a169d97",
   "system/apps/assistant/modules/services/NiriService.qml": "e03e5648739de31b220b282017adabb884ecdaf70ef05268320c8def10a8555e",
   "system/apps/assistant/modules/services/Notifications.qml": "0599d6dc4642fc0f86f399ddeee011bb296e097c72aa83949d5b4ad085a11d93",
