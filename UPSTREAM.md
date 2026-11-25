@@ -11,6 +11,15 @@ The MovieBox protocol adapter retains its upstream
 [provenance record](system/apps/media/vendor/moviebox-tui/SOURCE.md) and
 [MIT notice](system/apps/media/vendor/moviebox-tui/LICENSE-MIT).
 
+The optional liquid-glass profile in [`config/lniri/`](config/lniri/) targets
+[Lniri by TattvaOrg](https://github.com/TattvaOrg/Lniri), a Niri fork whose
+glass shaders derive from
+[kwin-effects-glass](https://github.com/4v3ngR/kwin-effects-glass) and
+[Niri-glass](https://github.com/zaroutt/Niri-glass). Lniri is not vendored:
+the shipped profile only selects its config extension, and users install the
+compositor through the Lniri project's own installer. See
+[docs/LNIRI-LIQUID-GLASS.md](docs/LNIRI-LIQUID-GLASS.md).
+
 The current wallpaper collections are:
 
 - [Ismail Inceoglu / Seventeenth](https://seventeenth.artstation.com/): 60 images, with [per-image artwork sources](system/share/wallpapers/Ismail%20Inceoglu%20-%20Seventeenth/sources.json).

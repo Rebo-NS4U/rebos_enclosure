@@ -92,7 +92,8 @@ def validate_assistant(app):
         raise ValueError('Quickshell (qs) is required to validate the assistant before updating')
     for script, dependency in [('google_agent.py', 'google_settings.json'),
                                ('openrouter_agent.py', 'openrouter_models.json'),
-                               ('deepseek_agent.py', 'deepseek_models.json')]:
+                               ('deepseek_agent.py', 'deepseek_models.json'),
+                               ('ollama_agent.py', 'acp-bridge')]:
         if (app / 'scripts' / script).exists() and not (app / 'scripts' / dependency).is_file():
             raise ValueError(f'Assistant backend {script} requires {dependency}')
     validate_qml(app, ASSISTANT_HARNESS, "Assistant")

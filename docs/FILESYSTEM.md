@@ -41,6 +41,7 @@ Existing application lookup paths remain symlinks. For example:
 
 ```text
 ~/.config/niri           -> ~/.config/enclosure/niri
+~/.config/lniri          -> ~/.config/enclosure/lniri
 ~/.config/kitty          -> ~/.config/enclosure/kitty
 ~/.config/rebos_shell    -> ~/.config/enclosure/shell
 ~/.config/quickshell     -> managed system/apps/shell

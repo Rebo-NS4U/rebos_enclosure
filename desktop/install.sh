@@ -162,6 +162,18 @@ for path in Path(sys.argv[2]).rglob('*.kdl'):
 PY
 plan render "$work_dir/niri"
 if command -v niri >/dev/null; then niri validate -c "$work_dir/niri/config.kdl"; fi
+# Validate the shipped Lniri liquid-glass profile against the rendered Niri config.
+if command -v lniri >/dev/null; then
+    python3 - "$ROOT/../config/lniri" "$work_dir/lniri" "$work_dir/niri/config.kdl" <<'PY'
+from pathlib import Path
+import shutil
+import sys
+shutil.copytree(sys.argv[1], sys.argv[2])
+for path in Path(sys.argv[2]).rglob('*.kdl'):
+    path.write_text(path.read_text().replace('@HOME@/.config/niri/config.kdl', sys.argv[3]))
+PY
+    lniri validate -c "$work_dir/lniri/config.kdl"
+fi
 printf '%s\n' "$plan_json" | python3 "$ROOT/scripts/deploy.py" --setup-stdin
 export PATH="$HOME/.local/bin:$PATH"
 mkdir -p "$HOME/Pictures/Screenshots" "$HOME/code"

@@ -21,6 +21,7 @@
     ".config/gtk-4.0",
     ".config/kdeglobals",
     ".config/kitty",
+    ".config/lniri",
     ".config/niri",
     ".config/nvim",
     ".config/qt5ct",
@@ -186,6 +187,10 @@
     },
     ".config/kitty": {
       "source": "config/kitty",
+      "kind": "personal"
+    },
+    ".config/lniri": {
+      "source": "config/lniri",
       "kind": "personal"
     },
     ".config/niri": {

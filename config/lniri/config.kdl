@@ -1,0 +1,9 @@
+// Portable Lniri profile: the standard rebos desktop plus liquid-glass rendering.
+// Lniri (TattvaOrg/Lniri) loads this file before falling back to the plain Niri
+// profile; vanilla niri never reads it, so liquid-glass blocks cannot break it.
+include "@HOME@/.config/niri/config.kdl"
+
+// Live liquid-glass rules and parameters are rendered by
+// Settings > Appearance > Liquid glass. The include stays optional so the
+// profile remains valid before the shell has generated its first override.
+include optional=true "~/.cache/rebos_shell/niri-liquid-glass.kdl"

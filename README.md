@@ -29,7 +29,7 @@ Screenshots show a customized desktop; new installs start with the bundled defau
 | Area | Included |
 | --- | --- |
 | Desktop shell | Unified island bar, launcher, dashboard, notification history, system tray, power menu, lock screen and on-demand popouts. |
-| Windows and workspaces | Niri tiling, named workspaces, monitor navigation, edge window controls, configurable shortcuts, window rules and shared corner-radius controls. |
+| Windows and workspaces | Niri tiling, named workspaces, monitor navigation, edge window controls, configurable shortcuts, window rules and shared corner-radius controls. Optional Lniri liquid-glass compositor profile with live Settings controls. |
 | System controls | Wi-Fi, Bluetooth, output devices and mixer, microphone, brightness, night light, battery, power profiles, guarded keyboard/touchscreen toggles and a process-tree resource monitor. |
 | Clock and dashboard | Calendar, weather, countdown/Pomodoro timer, quick controls and playback controls. |
 | Appearance | Twelve rendered material styles, matching app/terminal surfaces, wallpaper-driven palettes, OLED mode, custom font names and font previews, borders, transparency, blur and reduced-motion controls. |

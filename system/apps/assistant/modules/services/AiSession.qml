@@ -250,6 +250,15 @@ Scope {
             provider: "acp", api_format: "ACP", model: "deepseek"
         },
         {
+            id: "ollama", name: "Ollama Local",
+            description: "Local models through Ollama's self-contained ACP bridge",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/ollama.svg"),
+            command: ["sh", "-lc", "exec python3 \"$HOME/code/rebos-assistant/scripts/ollama_agent.py\""],
+            authMethod: "",
+            installHint: "Install a model with `ollama pull llama3.2`, then choose this backend again.",
+            provider: "acp", api_format: "ACP", model: "ollama"
+        },
+        {
             id: "distill", name: "Distill",
             description: "Distill with Auto, UltraSave, UltraFast and UltraCode",
             icon: Qt.resolvedUrl("../../assets/aiproviders/openai.svg"),
@@ -972,7 +981,7 @@ Scope {
     }
 
     function chooseAuthMethod(result) {
-        if (isDistill || currentAgentId === "deepseek" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
+        if (isDistill || currentAgentId === "deepseek" || currentAgentId === "ollama" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
         let methods = result && Array.isArray(result.authMethods) ? result.authMethods : [];
         if (methods.length === 0)
             return "";
@@ -1228,6 +1237,8 @@ Scope {
             hint = "\n\nThe OpenRouter request failed. If you recently replaced your API key, choose this backend again to open a fresh chat with the current key.";
         if (message === "Internal error" && currentAgentId === "deepseek")
             hint = "\n\nThe DeepSeek request failed. If you recently replaced your API key, choose this backend again to open a fresh chat with the current key.";
+        if (message === "Internal error" && currentAgentId === "ollama")
+            hint = "\n\nThe local model request failed. Check that Ollama is running (`ollama list`) and a model is installed, then choose this backend again.";
         pushSystemMessage(message + hint);
         if (currentAgentId === "codex" && isAccountAuthenticationError(message)) {
             pushSystemMessage("Codex needs its current account connection refreshed. After it reconnects, send your message again. If this continues, choose Account → Reload Codex login.");
