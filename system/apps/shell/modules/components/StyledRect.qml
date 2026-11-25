@@ -469,21 +469,60 @@ ClippingRectangle {
         }
     }
 
+    // Orbit wirework: a faint dithered starfield and thin concentric ring
+    // outlines echo the live wallpaper's gravity-well linework. Only the outer
+    // menu shells (bg/popup) carry the marks; reading surfaces stay flat.
     Loader {
         anchors.fill: parent
-        anchors.margins: 4
         active: (root.styleOverride || Styling.shellStyle) === "orbital"
-            && root.variant === "popup" && root.enableBorder && root.border.width > 0
-            && root.rectOpacity > 0 && !root.hasFillColor && width > 8 && height > 8
-        sourceComponent: Rectangle {
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.alpha(root.itemColor, 0.18 * root.rectOpacity)
-            radius: root.themeInsetRadius(4)
-            topLeftRadius: root.topLeftRadius < 0 ? radius : Math.max(0, root.topLeftRadius - 4)
-            topRightRadius: root.topRightRadius < 0 ? radius : Math.max(0, root.topRightRadius - 4)
-            bottomLeftRadius: root.bottomLeftRadius < 0 ? radius : Math.max(0, root.bottomLeftRadius - 4)
-            bottomRightRadius: root.bottomRightRadius < 0 ? radius : Math.max(0, root.bottomRightRadius - 4)
+            && !root.hasFillColor && root.rectOpacity > 0 && root.enableBorder
+            && ["bg", "popup"].includes(root.variant) && width >= 24 && height >= 24
+        sourceComponent: Canvas {
+            anchors.fill: parent
+            objectName: "orbit-wirework"
+            opacity: root.rectOpacity
+            readonly property color ink: root.itemColor
+            readonly property color accent: Colors.primary
+            onInkChanged: requestPaint()
+            onAccentChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                if (width < 24 || height < 24)
+                    return;
+                const tint = (c, a) => Qt.rgba(c.r, c.g, c.b, a);
+                ctx.save();
+                if (root.traceThemeFrame(ctx, 0))
+                    ctx.clip();
+                ctx.lineWidth = 1;
+                // Inner ink contour mirrors the outer shell line.
+                ctx.strokeStyle = tint(ink, 0.16);
+                if (root.traceThemeFrame(ctx, 4))
+                    ctx.stroke();
+                // Fine accent ring traces the gravity-well orbit.
+                ctx.strokeStyle = tint(accent, 0.24);
+                if (root.traceThemeFrame(ctx, 7))
+                    ctx.stroke();
+                // Faint, stable starfield; dots clear the ring insets.
+                ctx.fillStyle = tint(ink, 0.09);
+                const step = 22;
+                for (let y = 12; y < height - 10; y += step) {
+                    for (let x = 12; x < width - 10; x += step) {
+                        const h = (x * 374761393 + y * 668265263) >>> 0;
+                        if ((h & 3) !== 0)
+                            continue;
+                        const dx = ((h >>> 2) & 15) - 7;
+                        const dy = ((h >>> 6) & 15) - 7;
+                        const r = 0.5 + ((h >>> 10) & 3) * 0.25;
+                        ctx.beginPath();
+                        ctx.arc(x + dx, y + dy, r, 0, 2 * Math.PI);
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+            }
         }
     }
 

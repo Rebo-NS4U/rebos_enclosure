@@ -518,11 +518,13 @@ Item {
                         ? (appsModel.count === 1 ? " match" : " matches")
                         : (appsModel.count === 1 ? " application" : " applications"))
                     color: Colors.outline
+                    font.family: root.orbital ? "Departure Mono" : Config.theme.font
                     font.pixelSize: Styling.fontSize(-2)
                 }
                 StyledText {
                     text: "Tab Projects   ·   Esc Back"
                     color: Colors.outline
+                    font.family: root.orbital ? "Departure Mono" : Config.theme.font
                     font.pixelSize: Styling.fontSize(-2)
                 }
             }
@@ -551,7 +553,7 @@ Item {
                     text: "No results found"
                     horizontalAlignment: Text.AlignHCenter
                     color: Colors.overBackground
-                    font.family: Config.theme.font
+                    font.family: root.orbital ? "Departure Mono" : Config.theme.font
                     font.pixelSize: Config.theme.fontSize
                 }
                 Text {
@@ -559,7 +561,7 @@ Item {
                     text: "Try another name or press Esc to clear"
                     horizontalAlignment: Text.AlignHCenter
                     color: Colors.outline
-                    font.family: Config.theme.font
+                    font.family: root.orbital ? "Departure Mono" : Config.theme.font
                     font.pixelSize: Styling.fontSize(-2)
                 }
             }
