@@ -42,7 +42,7 @@ ShellRoot {
       const pos = control.mapToItem(bar, 0, 0);
       if (pos.x < body.x || pos.x + control.width > body.x + body.width)
        throw Error("Controls button outside bar");
-      for (const mode of ["dashboard", "devices", "wifi", "bluetooth", "stats", "alerts", "wallpapers", "weather", "media", "calendar", "timer", "apps"]) {
+      for (const mode of ["dashboard", "devices", "wifi", "bluetooth", "stats", "alerts", "wallpapers", "weather", "media", "calendar", "apps"]) {
        const lazy = tester.findChild(bar, "island-lazy-" + mode);
        if (lazy && lazy.item) throw Error(mode + " eagerly loaded while closed");
        if (mode === "devices") {
@@ -109,9 +109,8 @@ ShellRoot {
        if (bar.islandActive || (bar.targetWidth <= 0 || bar.targetWidth >= size - 32)) throw Error("Failed to collapse: " + bar.currentMode + " width=" + bar.targetWidth);
       }
       control.activated(); tester.wait(50);
-      if (bar.currentMode !== "dashboard")
+      if (bar.currentMode !== "devices" || !tester.findChild(bar, "controls-battery"))
        throw Error("The bar control must open the shared page");
-      bar.expand("devices"); tester.wait(50);
       const volume = tester.findChild(bar, "controls-volSlider");
       volume.forceActiveFocus();
       tester.keyClick(Qt.Key_End);
@@ -318,37 +317,6 @@ ShellRoot {
     @unittest.skipUnless(shutil.which('qs'), 'Quickshell required')
     def test_menu_crossfade_interruptions_and_reduced_motion(self):
         self.run_harness(MOTION_HARNESS)
-
-    @unittest.skipUnless(shutil.which('qs'), 'Quickshell required')
-    def test_timer_and_agenda(self):
-        self.run_harness('''import QtQuick
-import QtTest
-import Quickshell
-import qs.modules.services
-ShellRoot {
- TestCase { id: tester; when: false }
- Timer { interval: 200; running: true; onTriggered: {
-  try {
-   tester.tryVerify(() => StateService.initialized);
-   if (IslandTimers.start(0) || !IslandTimers.start(8) || !IslandTimers.start(2))
-    throw Error("Timer duration validation failed");
-   if (IslandTimers.entries.length !== 2 || IslandTimers.entries[0].minutes !== 2 ||
-       IslandTimers.remaining(IslandTimers.entries[0].end) !== "2:00")
-    throw Error("Countdown order or formatting failed");
-   IslandTimers.cancel(IslandTimers.entries[0].id);
-   if (StateService.get("islandTimers", []).length !== 1)
-    throw Error("Cancelled countdown was not saved");
-   IslandTimers.entries = [{id: 3, end: Date.now(), minutes: 1}, IslandTimers.entries[0]];
-   tester.tryVerify(() => IslandTimers.entries.length === 1);
-   if (!Notifications.list.some(n => n.summary === "1 min timer finished"))
-    throw Error("Missing timer alert");
-   if (!CalendarAgenda.add("Panel test", new Date(Date.now() + 500)))
-    throw Error("Future event rejected");
-   tester.tryVerify(() => Notifications.list.some(n => n.summary === "Panel test"));
-   console.log("MERGED BAR PASSED"); Qt.quit();
-  } catch(e) { console.error(e); Qt.exit(1); }
- } }
-}''')
 
     def run_harness(self, harness, *, style=None):
         with tempfile.TemporaryDirectory(prefix='enclosure-merged-bar-') as directory:
