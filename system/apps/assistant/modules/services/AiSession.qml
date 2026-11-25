@@ -610,9 +610,18 @@ Scope {
     property bool usageRequestedInChat: false
     readonly property bool checkingPlanUsage: planUsageProcess.running
     readonly property string usageScript: Qt.resolvedUrl("../../scripts/ai_plan_usage.py").toString().replace(/^file:\/\//, "")
+    readonly property string claudeOpenCodeUsageScript: Qt.resolvedUrl("../../scripts/claude_opencode_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string questionsScript: Qt.resolvedUrl("../../scripts/ai_questions.py").toString().replace(/^file:\/\//, "")
 
-    function refreshPlanUsage(showInChat) {
+    function refreshPlanUsage(showInChat, fresh) {
+        if (isClaudeOpenCode) {
+            usageRequestedInChat = usageRequestedInChat || !!showInChat;
+            if (!planUsageProcess.running) {
+                planUsageProcess.command = ["python3", claudeOpenCodeUsageScript].concat(showInChat || fresh ? ["--fresh"] : []);
+                planUsageProcess.running = true;
+            }
+            return;
+        }
         if (geminiPlanUsage) {
             planUsageSummary = geminiStatusSummary;
             planUsageDetails = geminiStatusDetails;
@@ -638,6 +647,10 @@ Scope {
     }
 
     function applyPlanUsage(data) {
+        if (data && data.kind === "claude-opencode") {
+            applyClaudeOpenCodeUsage(data);
+            return;
+        }
         if (geminiPlanUsage) return;
         if (data.error) {
             planUsageSummary = "Plan usage unavailable";
@@ -664,6 +677,159 @@ Scope {
             usageRequestedInChat = false;
             Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
         }
+    }
+
+    // ============================================
+    // CLAUDE + OPENCODE USAGE AND MODE
+    // ============================================
+
+    // Detailed usage comes from a helper that only asks local CLIs (no
+    // inference, no credential files): Claude Code's /usage, OpenCode Go's
+    // allowance, OpenCode per-model stats and the configured mode models.
+    property var openCodeUsage: null
+    property var openCodeModes: ({})
+    property string openCodeActiveMode: ""
+    property string openCodeLastMode: ""
+    property string openCodeActiveToolId: ""
+    property double openCodeActiveSince: 0
+    property double openCodeNow: Date.now()
+    readonly property var openCodeModeLabels: ({executor: "Code", ui: "UI", quick: "Quick", research: "Research"})
+    readonly property string openCodeShownMode: openCodeActiveMode || openCodeLastMode || "executor"
+    readonly property string openCodeModeText: {
+        const mode = openCodeShownMode;
+        const info = openCodeModes[mode];
+        return (openCodeModeLabels[mode] || mode) + (info && info.name ? " · " + info.name : "");
+    }
+    readonly property string openCodeModeState: openCodeActiveMode
+        ? "Running " + formatElapsed(openCodeNow - openCodeActiveSince)
+        : openCodeLastMode ? "Last run" : "Idle"
+    readonly property string openCodeRoutesText: {
+        let lines = [];
+        for (const mode of ["executor", "ui", "quick", "research"]) {
+            const info = openCodeModes[mode];
+            if (info) lines.push((openCodeModeLabels[mode] || mode) + " → " + info.name);
+        }
+        const hard = openCodeModes["hard-step"], design = openCodeModes["design-step"];
+        if (hard) lines.push("(hard) steps → " + hard.name);
+        if (design) lines.push("(design) steps → " + design.name);
+        return lines.join("\n");
+    }
+    Connections {
+        target: root
+        function onSessionReadyChanged() {
+            if (root.sessionReady && root.isClaudeOpenCode) Qt.callLater(() => root.refreshPlanUsage(false));
+        }
+    }
+
+    function formatElapsed(ms) {
+        const seconds = Math.max(0, Math.floor(ms / 1000));
+        return seconds >= 60 ? Math.floor(seconds / 60) + "m " + (seconds % 60) + "s" : seconds + "s";
+    }
+    function formatTokens(count) {
+        const value = Number(count) || 0;
+        return value >= 1e6 ? (value / 1e6).toFixed(1) + "M" : value >= 1e3 ? (value / 1e3).toFixed(1) + "k" : String(value);
+    }
+    function usageBar(percent) {
+        const filled = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)) / 10);
+        return "█".repeat(filled) + "░".repeat(10 - filled);
+    }
+    function windowLine(window, resets) {
+        return "  " + window.label + ": " + usageBar(window.usedPercent) + " " + Math.round(window.usedPercent) + "% used"
+            + (window.limited ? " · LIMITED" : "") + (resets ? " · resets " + resets : "");
+    }
+    function statsLines(title, stats) {
+        if (!stats) return [];
+        let lines = [title + ": " + stats.steps + " steps in " + stats.sessions + " sessions · "
+            + formatTokens(stats.input) + " in · " + formatTokens(stats.output) + " out · "
+            + formatTokens(stats.reasoning) + " reasoning · " + formatTokens(stats.cacheRead) + " cached"
+            + (stats.toolCalls ? " · " + stats.toolFailures + "/" + stats.toolCalls + " tool calls failed" : "")];
+        for (const model of stats.models || []) {
+            let modes = [];
+            for (const mode in openCodeModes)
+                if (openCodeModes[mode].model === model.id.split("#")[0]) modes.push(openCodeModeLabels[mode] || mode);
+            lines.push("  " + model.name + (modes.length ? " (" + modes.join(", ") + ")" : "")
+                + (model.id.startsWith("opencode/") ? " [pay-per-use provider]" : "")
+                + " — " + model.steps + " steps · " + formatTokens(model.input) + " in · " + formatTokens(model.output) + " out");
+        }
+        return lines;
+    }
+    function applyClaudeOpenCodeUsage(data) {
+        openCodeUsage = data;
+        if (data.modes) openCodeModes = data.modes;
+        const errors = data.errors || {};
+        const claudeWindows = data.claude ? data.claude.windows || [] : [];
+        const goWindows = data.opencode ? data.opencode.windows || [] : [];
+        const left = window => Math.round(Math.max(0, 100 - window.usedPercent)) + "%";
+        let summary = [];
+        if (claudeWindows.length)
+            summary.push("Claude 5h " + left(claudeWindows[0]) + " left" + (claudeWindows[1] ? " · wk " + left(claudeWindows[1]) : ""));
+        if (goWindows.length)
+            summary.push("Go 5h " + left(goWindows[0]) + " left" + (goWindows[1] ? " · wk " + left(goWindows[1]) : ""));
+        planUsageSummary = summary.length ? summary.join(" · ") : "Usage unavailable";
+
+        let lines = ["Claude Code" + (data.claude && data.claude.plan ? " (" + data.claude.plan + ")" : "")];
+        for (const window of claudeWindows) lines.push(windowLine(window, window.resets));
+        if (contextSize > 0)
+            lines.push("  This session: " + formatTokens(contextUsed) + " / " + formatTokens(contextSize) + " context tokens ("
+                + Math.round(contextUsed * 100 / contextSize) + "%)" + (sessionCost > 0 ? " · $" + sessionCost.toFixed(2) + " API-equivalent" : ""));
+        if (data.claude && data.claude.requests24h !== null && data.claude.requests24h !== undefined)
+            lines.push("  Last 24h: " + data.claude.requests24h + " requests in " + data.claude.sessions24h + " sessions");
+        for (const tip of data.claude ? data.claude.tips || [] : []) lines.push("  Tip: " + tip.replace(/\s{2,}/g, " "));
+        if (errors.claude) lines.push("  Unavailable: " + errors.claude);
+        lines.push("OpenCode Go");
+        for (const window of goWindows)
+            lines.push(windowLine(window, window.resetsAt ? new Date(window.resetsAt).toLocaleString(Qt.locale(), Locale.ShortFormat) : ""));
+        if (errors.opencode) lines.push("  Unavailable: " + errors.opencode);
+        lines = lines.concat(statsLines("OpenCode today", data.today), statsLines("OpenCode last 7 days", data.week));
+        if (openCodeRoutesText) lines.push("Modes\n  " + openCodeRoutesText.split("\n").join("\n  "));
+        lines.push("Current mode: " + openCodeModeText + " · " + openCodeModeState);
+        lines.push("Checked " + new Date((data.checkedAt || 0) * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + " · click to refresh");
+        planUsageDetails = lines.join("\n");
+        if (usageRequestedInChat) {
+            usageRequestedInChat = false;
+            Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
+        }
+    }
+
+    // Follow Claude's `opencode run --agent <mode>` calls: tool calls give the
+    // mode immediately; process polling keeps it accurate for background runs.
+    function trackOpenCodeRun(update) {
+        if (!isClaudeOpenCode || !update) return;
+        const id = update.toolCallId || "";
+        const input = update.rawInput || {};
+        const command = typeof input.command === "string" ? input.command : "";
+        const match = command.match(/\bopencode\s+run\b[^\n]*?--agent[ =]([A-Za-z0-9_-]+)/);
+        if (match && id) {
+            openCodeActiveToolId = id;
+            if (openCodeActiveMode !== match[1]) openCodeActiveSince = Date.now();
+            openCodeActiveMode = match[1];
+            openCodeLastMode = match[1];
+        }
+    }
+    function applyOpenCodeProcesses(text) {
+        const match = String(text || "").match(/^\d+\s+\S*opencode\s+run\b[^\n]*?--agent[ =]([A-Za-z0-9_-]+)/m);
+        openCodeNow = Date.now();
+        if (match) {
+            if (openCodeActiveMode !== match[1]) openCodeActiveSince = openCodeNow;
+            openCodeActiveMode = match[1];
+            openCodeLastMode = match[1];
+        } else if (openCodeActiveMode && openCodeNow - openCodeActiveSince > 5000) {
+            openCodeActiveMode = "";
+            openCodeActiveToolId = "";
+            if (sessionReady) refreshPlanUsage(false, true);
+        }
+    }
+    Timer {
+        interval: 2000
+        repeat: true
+        running: root.isClaudeOpenCode && (root.isBusy || root.openCodeActiveMode !== "")
+        onTriggered: if (!openCodeProcesses.running) openCodeProcesses.running = true
+    }
+    Process {
+        id: openCodeProcesses
+        command: ["pgrep", "-af", "opencode run"]
+        stdout: StdioCollector { id: openCodeProcessesStdout }
+        onExited: root.applyOpenCodeProcesses(openCodeProcessesStdout.text)
     }
 
     Process {
@@ -2270,6 +2436,7 @@ Scope {
         case "tool_call":
         case "tool_call_update":
             upsertToolCall(update);
+            trackOpenCodeRun(update);
             if (update.status === "in_progress")
                 statusText = update.title || "Running tool…";
             break;

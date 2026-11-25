@@ -165,6 +165,23 @@ ShellRoot {
             session.performSessionAction();
             let pairPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
             check(compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent <mode>") && pairPrompt.includes(".plans/") && ["executor", "ui", "quick", "research", "(design)"].every(word => pairPrompt.includes(word)), "Claude + OpenCode adds the planner/executor workflow");
+            session.applyPlanUsage({kind: "claude-opencode", checkedAt: 1795640000, errors: {},
+                claude: {plan: "subscription", windows: [{label: "5-hour session", usedPercent: 59, resets: "6pm"}, {label: "Weekly (all models)", usedPercent: 6, resets: "Thu"}], tips: [], requests24h: 9, sessions24h: 2},
+                opencode: {windows: [{label: "5-hour", usedPercent: 2, limited: false, resetsAt: 1795656563000}, {label: "Weekly", usedPercent: 1, limited: false, resetsAt: 1795996800000}]},
+                today: {sessions: 2, steps: 30, input: 1200, output: 300, reasoning: 0, cacheRead: 5000, toolCalls: 10, toolFailures: 1,
+                    models: [{id: "opencode-go/glm-5.3", name: "GLM-5.3", steps: 30, input: 1200, output: 300, reasoning: 0, cacheRead: 5000}]},
+                modes: {executor: {model: "opencode-go/glm-5.3", name: "GLM-5.3"}, ui: {model: "opencode-go/kimi-k2.7-code", name: "Kimi K2.7 Code"}, "design-step": {model: "opencode-go/kimi-k3.1-pro", name: "Kimi K3.1 Pro"}}});
+            check(session.planUsageSummary === "Claude 5h 41% left · wk 94% · Go 5h 98% left · wk 99%", "Claude + OpenCode usage summary shows both plans");
+            check(session.planUsageDetails.includes("Weekly (all models)") && session.planUsageDetails.includes("GLM-5.3 (Code) — 30 steps")
+                && session.planUsageDetails.includes("(design) steps → Kimi K3.1 Pro"), "Claude + OpenCode usage details list windows, models and modes");
+            check(session.openCodeModeText === "Code · GLM-5.3" && session.openCodeModeState === "Idle", "OpenCode mode shows the default mode model");
+            session.trackOpenCodeRun({toolCallId: "t1", status: "pending", rawInput: {command: "cd /r && opencode run --standalone --agent ui \"Execute .plans/a.md\""}});
+            check(session.openCodeActiveMode === "ui" && session.openCodeModeText === "UI · Kimi K2.7 Code" && session.openCodeModeState.startsWith("Running"), "OpenCode mode follows the active run");
+            session.applyOpenCodeProcesses("123 /usr/bin/bash -c opencode run --agent quick x");
+            check(session.openCodeActiveMode === "ui", "only real opencode processes change the mode");
+            session.openCodeActiveSince = 0;
+            session.applyOpenCodeProcesses("");
+            check(session.openCodeActiveMode === "" && session.openCodeLastMode === "ui" && session.openCodeModeState === "Last run", "finished runs keep the last mode");
             session.currentAgentId = "claude";
             session.sessionReady = true;
             session.sessionConfigOptions = [

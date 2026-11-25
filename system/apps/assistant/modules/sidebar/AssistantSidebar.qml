@@ -880,6 +880,12 @@ Item {
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignTop
                     }
+                    AssistantOpenCodeMode {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignTop
+                        visible: Ai.activeSession.isClaudeOpenCode
+                    }
                 }
 
                 RowLayout {
