@@ -436,6 +436,17 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             spacing: Styling.spacing(12)
 
+            ThemeButton {
+                implicitWidth: Styling.spacing(36)
+                implicitHeight: implicitWidth
+                padding: 0
+                glyph: Icons.heart
+                Accessible.name: MprisController.liked ? "Unlike track" : "Like track"
+                enabled: !!MprisController.trackKey && StateService.initialized
+                emphasized: MprisController.liked
+                onClicked: MprisController.toggleLike()
+            }
+
             // Shuffle button
             ThemeButton {
                 id: shuffleButton
