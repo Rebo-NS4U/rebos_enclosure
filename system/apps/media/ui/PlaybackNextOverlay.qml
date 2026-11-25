@@ -31,7 +31,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "rebos_shell-playback-next"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: offered ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {
         item: overlay.offered ? nextCard : null
         regions: [Region { item: overlay.introAvailable ? introButton : null }]
@@ -64,14 +64,6 @@ PanelWindow {
     StyledRect {
         id: nextCard
         visible: overlay.offered
-        focus: overlay.offered
-        Keys.onPressed: event => {
-            if (overlay.offered && !event.isAutoRepeat
-                    && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
-                overlay.activated();
-                event.accepted = true;
-            }
-        }
         width: Math.min(360, overlay.width - 48)
         height: content.implicitHeight + 28
         x: Math.max(12, overlay.width - width - 24)

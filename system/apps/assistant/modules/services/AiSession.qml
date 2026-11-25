@@ -17,6 +17,7 @@ Scope {
     property string channelId: "default"
     property string preferredAgentId: ""
     readonly property bool isDistill: currentAgentId === "distill"
+    readonly property bool isCodex: currentAgentId === "codex"
     readonly property string distillBinary: Quickshell.env("HOME") + "/.local/share/distill/bin/distill"
     readonly property var distillPresets: [
         {id: "auto", name: "Auto", description: "Balances the approach as the work changes."},
@@ -467,13 +468,26 @@ Scope {
     property real sessionCost: 0
     property string sessionCostCurrency: ""
     readonly property bool geminiPlanUsage: currentAgentId === "google" || currentAgentId === "gemini"
-    onGeminiPlanUsageChanged: {
+    readonly property bool usesContextUsage: currentAgentId === "deepseek" || currentAgentId === "ollama"
+    readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : "Codex"
+    function contextUsageSummary() {
+        if (contextSize > 0)
+            return usageBackendLabel + ": " + contextUsed + " / " + contextSize + " tokens (" + Math.round(contextUsed * 100 / contextSize) + "%)";
+        return usageBackendLabel + ": connected";
+    }
+    function resetPlanUsage() {
         if (planUsageProcess.running) planUsageProcess.running = false;
         usageRequestedInChat = false;
-        planUsageSummary = geminiPlanUsage ? "Gemini: Ready" : "Codex remaining: not checked";
         planUsageDetails = "";
+        if (geminiPlanUsage)
+            planUsageSummary = "Gemini: Ready";
+        else if (usesContextUsage)
+            planUsageSummary = contextUsageSummary();
+        else
+            planUsageSummary = "Codex remaining: not checked";
     }
-    property string planUsageSummary: geminiPlanUsage ? "Gemini: Ready" : "Codex remaining: not checked"
+    onCurrentAgentIdChanged: resetPlanUsage()
+    property string planUsageSummary: geminiPlanUsage ? "Gemini: Ready" : usesContextUsage ? contextUsageSummary() : "Codex remaining: not checked"
     property string planUsageDetails: ""
     property string geminiStatus: "Ready"
     property double geminiRetryAt: 0
@@ -520,6 +534,15 @@ Scope {
         if (geminiPlanUsage) {
             planUsageSummary = geminiStatusSummary;
             planUsageDetails = geminiStatusDetails;
+            if (showInChat)
+                Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
+            return;
+        }
+        if (usesContextUsage) {
+            planUsageSummary = contextUsageSummary();
+            planUsageDetails = contextUsageSummary() + (currentAgentId === "deepseek"
+                ? "\nDeepSeek bills per token; this shows the session's tracked context usage."
+                : "\nLocal model; this shows the session's tracked context usage.");
             if (showInChat)
                 Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
             return;
@@ -812,7 +835,9 @@ Scope {
             activePromptRequestId = -1;
             pendingSessionModelId = "";
             statusText = "Assistant stopped";
-            pushSystemMessage("Assistant process exited (" + event.code + "). Reconnect the assistant to start it again.");
+            let exitReason = agentStderrTail.trim().replace(/(?:sk-[A-Za-z0-9_-]+|AIza[A-Za-z0-9_-]+)/g, "[redacted]").slice(-500);
+            pushSystemMessage("Assistant process exited (" + event.code + "). Reconnect the assistant to start it again."
+                + (exitReason ? "\n\n" + exitReason : ""));
         } else if (event.bridge === "error") {
             lastError = event.error || "Assistant background service is unavailable";
             statusText = lastError;
@@ -1071,7 +1096,7 @@ Scope {
                 return;
             }
             setDistillPreset(distillPreset, true);
-        } else if (codexPreset) {
+        } else if (isCodex && codexPreset) {
             setCodexPreset(codexPreset, true);
         } else if (queuedPrompt) {
             dispatchQueuedPrompt();

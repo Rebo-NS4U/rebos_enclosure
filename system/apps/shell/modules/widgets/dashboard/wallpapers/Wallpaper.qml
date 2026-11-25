@@ -1605,7 +1605,9 @@ PanelWindow {
 
         Loader {
             id: railway
-            anchors.fill: parent
+            anchors.centerIn: parent
+            width: Math.min(parent.width, parent.height * 1.6)
+            height: width / 1.6
             active: wallpaper.effectiveWallpaper === wallpaper.nightRailPath
             sourceComponent: NightRailCity {
                 id: diagram
@@ -1614,6 +1616,7 @@ PanelWindow {
                     function status(): string {
                         return JSON.stringify(diagram.routes.map(r => ({
                             workspace: r.id, active: r.active, phase: r.phase,
+                            system: r.system.index, built: diagram.systems.length, opening: r.system.opening,
                             platform: [r.platform.x, r.platform.y - 10],
                             carriages: r.members.map(w => w.id)
                         })));

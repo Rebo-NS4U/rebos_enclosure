@@ -1,66 +1,91 @@
-// Distance along a chamfered loop, starting at the platform.
-function loop(width, height, slot, count) {
-    const band = height * .65 / count;
-    const h = Math.min(height * .29, band * .65);
-    const y = height * .5 + (slot - (count-1)/2)*band - h*.42;
-    const x = width * (.12 + .045 * (slot % 3));
-    const span = width * (.74 - .035 * (slot % 3));
-    const bevel = Math.min(h*.32, span*.08);
-    const stop = x + span * (.64 - .06 * (slot % 3));
-    // Two offset straights and a dogleg form the mainline through the valley.
-    const vertices = [[stop,y],[x+span-bevel,y],[x+span,y+bevel],
-        [x+span,y+h*.63],[x+span-bevel,y+h*.63+bevel],
-        [x+span*.55,y+h*.63+bevel],[x+span*.55-h*.18,y+h*.45+bevel],
-        [x+bevel,y+h*.45+bevel],[x,y+h*.45],[x,y+h*.12],
-        [x+bevel,y+h*.12-bevel],[x+span*.32,y+h*.12-bevel],
-        [x+span*.32+bevel-h*.12,y],[stop,y]];
-    return measure(vertices, x, y+h*.45+bevel);
+// All surveys use the same interchange, neighborhoods, docks and freight yard.
+function survey(w,h) {
+    const bank = (u,offset) => {
+        const x=(u-.5)*w, y=h*(.14*Math.sin(x/h*4.3)+.05*Math.sin(x/h*8.1))+offset*h;
+        return [.5*w+x*Math.cos(.34)+y*Math.sin(.34),.49*h-x*Math.sin(.34)+y*Math.cos(.34)];
+    };
+    return {central:bank(.5,-.045), west:bank(.12,-.045), docks:bank(.88,.045),
+        north:[w*.40,h*.15], south:[w*.63,h*.84], bank};
 }
-
-function measure(vertices, x, sidingY) {
-    const segments = [];
-    let length = 0;
-    for (let i = 1; i < vertices.length; ++i) {
-        const a = vertices[i-1], b = vertices[i];
-        const dx = b[0]-a[0], dy = b[1]-a[1], size = Math.hypot(dx,dy);
-        if (size > 0) segments.push({x:a[0], y:a[1], dx:dx/size, dy:dy/size, start:length, size:size});
-        length += size;
+function line(w,h,index) {
+    const city=survey(w,h), {central,west,docks,north,south,bank}=city;
+    const at=(x,y)=>[w*x,h*y];
+    const shore=(a,b,side)=>Array.from({length:13},(_,i)=>bank(a+(b-a)*i/12,side));
+    const paths=[
+        [central,...shore(.48,.12,-.045),at(.18,.34),north,at(.58,.19),...shore(.78,.88,-.045),docks,...shore(.85,.60,.045),south,at(.49,.78),bank(.5,.045),central],
+        [central,north,at(.31,.19),west,at(.26,.67),south,at(.68,.77),docks,at(.74,.41),central],
+        [central,at(.30,.32),north,at(.65,.12),at(.88,.22),docks,at(.86,.68),south,at(.27,.86),west,at(.19,.48),central],
+        [central,bank(.5,.045),at(.55,.76),south,at(.78,.84),at(.78,.58),docks,at(.82,.28),at(.47,.28),north,at(.32,.15),at(.32,.45),west,bank(.28,-.09),central]
+    ];
+    const loop=paths[index].slice(0,-1);
+    const origin=[central,north,docks,south][index];
+    const first=loop.findIndex(v=>v[0]===origin[0] && v[1]===origin[1]);
+    const vertices=loop.slice(first).concat(loop.slice(0,first),[origin]), segments=[];
+    let length=0;
+    for(let i=1;i<vertices.length;i++) {
+        const [x,y]=vertices[i-1], dx=vertices[i][0]-x,dy=vertices[i][1]-y,size=Math.hypot(dx,dy);
+        if(size) segments.push({x,y,dx:dx/size,dy:dy/size,size,start:length});
+        length+=size;
     }
-    return {vertices, segments, length, stop:vertices[0][0], y:vertices[0][1], x, sidingY};
+    const stops=[central,west,north,docks,south].map(([x,y])=>{
+        const segment=segments.reduce((a,b)=>Math.hypot(b.x-x,b.y-y)<Math.hypot(a.x-x,a.y-y)?b:a);
+        return segment.start/length;
+    });
+    return {segments,length,stops};
 }
-
-function point(loop, phase) {
-    const d = ((phase % 1 + 1) % 1) * loop.length;
-    const s = loop.segments.find(seg => d < seg.start + seg.size) || loop.segments[0];
-    return {x:s.x+s.dx*(d-s.start), y:s.y+s.dy*(d-s.start), angle:Math.atan2(s.dy,s.dx)};
+function point(path,phase) {
+    const d=((phase%1+1)%1)*path.length;
+    const s=path.segments.find(seg=>d<seg.start+seg.size)||path.segments[0];
+    return {x:s.x+s.dx*(d-s.start),y:s.y+s.dy*(d-s.start),angle:Math.atan2(s.dy,s.dx)};
 }
-
-// Every loop has the same ordered landmarks, so trains and sidings follow the
-// same deforming rails while adjacent workspaces make room.
-function blend(a,b,t) {
-    const mix=(u,v)=>u+(v-u)*t;
-    const vertices=a.vertices.map((v,i)=>[mix(v[0],b.vertices[i][0]),mix(v[1],b.vertices[i][1])]);
-    return measure(vertices,mix(a.x,b.x),mix(a.sidingY,b.sidingY));
-}
-
-// Trace away from the platform in both directions. The two ends meet on the far side.
 function trace(c,path,progress) {
-    if (progress>=1) {
-        c.moveTo(path.stop,path.y);
-        for (const v of path.vertices.slice(1)) c.lineTo(v[0],v[1]);
-        c.closePath();
-        return;
+    c.moveTo(path.segments[0].x,path.segments[0].y);
+    for(const s of path.segments) {
+        const d=Math.min(s.size,progress*path.length-s.start);
+        if(d<=0) break;
+        c.lineTo(s.x+d*s.dx,s.y+d*s.dy);
     }
-    for (const reverse of [false,true]) {
-        let left=path.length*.5*progress;
-        let x=path.stop,y=path.y;
-        c.moveTo(x,y);
-        for (let i=0;i<path.segments.length && left>0;i++) {
-            const seg=path.segments[reverse ? path.segments.length-1-i : i];
-            const distance=Math.min(left,seg.size)*(reverse ? -1 : 1);
-            x+=distance*seg.dx; y+=distance*seg.dy;
-            c.lineTo(x,y);
-            left-=Math.abs(distance);
+}
+
+// In clockwise service order the district edges meet at Hill Terrace,
+// East Docks, South Yard and West Bank.
+function transferLegs(lines,source,phase,target) {
+    const queue=[[source]],seen=[source];
+    while(queue.length) {
+        const chain=queue.shift(), current=chain[chain.length-1];
+        if(current===target) {
+            const legs=[];
+            for(let i=1;i<chain.length;i++) {
+                const a=chain[i-1],b=chain[i];
+                const edge=(a+1)%4===b?a:b;
+                const station=[2,3,4,1][edge];
+                const end=lines[a].path.stops[station];
+                legs.push({index:a,start:phase,end});
+                phase=lines[b].path.stops[station];
+            }
+            legs.push({index:target,start:phase});
+            return legs;
         }
+        for(const n of [(current+1)%4,(current+3)%4])
+            if(lines[n] && !seen.includes(n)){seen.push(n);queue.push(chain.concat(n));}
+    }
+    return [];
+}
+function transferPoint(lines,legs,end,t) {
+    let total=0;
+    const spans=legs.map(leg=>{
+        const delta=(( (leg.end ?? end)-leg.start+1.5)%1)-.5;
+        const length=Math.abs(delta)*lines[leg.index].path.length;
+        total+=length;
+        return {delta,length};
+    });
+    let remaining=t*total;
+    for(let i=0;i<legs.length;i++) {
+        const leg=legs[i],span=spans[i];
+        if(remaining<=span.length || i===legs.length-1) {
+            const phase=leg.start+span.delta*Math.min(1,remaining/Math.max(.000001,span.length));
+            return {index:leg.index,phase,pt:point(lines[leg.index].path,phase)};
+        }
+        remaining-=span.length;
     }
 }

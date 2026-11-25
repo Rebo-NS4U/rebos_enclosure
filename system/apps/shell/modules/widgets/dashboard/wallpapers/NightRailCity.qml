@@ -96,12 +96,17 @@ Rectangle {
     onAccentChanged: track.requestPaint()
     Component.onCompleted: reconcile()
 
+    Image {
+        anchors.fill: parent
+        source: "Portland.png"
+        mipmap: true
+    }
     Canvas {
         anchors.fill: parent
         onPaint: {
             const c = getContext("2d");
             c.reset();
-            rail.districtLights=Terrain.draw(c,width,height);
+            rail.districtLights=Terrain.lamps.map(p=>({x:p[0]*width/1200,y:p[1]*height/750}));
             for(let district=0;district<4;district++){
                 const path=Rail.line(width,height,district);
                 for(const stop of path.stops){
@@ -168,10 +173,10 @@ Rectangle {
         if(marked){c.fillStyle="#ffad65";c.fillRect(-5,-5,6,2);}
         c.restore();
     }
-    function illuminate(c,lights,x,y,radius,strength,ring){
+    function illuminate(c,lights,x,y,radius,strength){
         for(const lamp of lights){
             const d=Math.hypot(x-lamp.x,y-lamp.y);
-            const a=ring?1-Math.abs(radius-d)/20:1-d/radius;
+            const a=1-d/radius;
             if(a<=0)continue;
             c.fillStyle="rgba(255,211,141,"+(strength*a)+")";c.fillRect(lamp.x,lamp.y,3,2);
         }
@@ -189,30 +194,19 @@ Rectangle {
             rail.previous = now;
             if (pointer.containsMouse && !rail.hit(pointer.mouseX,pointer.mouseY)) {
                 const x=pointer.mouseX, y=pointer.mouseY;
-                const glow=c.createRadialGradient(x,y,0,x,y,85);
-                glow.addColorStop(0,"rgba(182,192,202,0.09)");
-                glow.addColorStop(1,"transparent");
-                c.fillStyle=glow;
-                c.fillRect(x-85,y-85,170,170);
-                rail.illuminate(c,rail.districtLights,x,y,115,.9,false);
+                rail.illuminate(c,rail.districtLights,x,y,115,.9);
             }
             if (rail.echo) {
                 const t=Math.min(1,(now-rail.echo.start)/950);
-                const radius=8+Math.min(width,height)*.34*t;
-                c.save();
-                c.globalAlpha=.46*(1-t);
-                c.strokeStyle="#ddd"; c.lineWidth=1;
-                c.setLineDash([3,5]); c.beginPath();
-                c.arc(rail.echo.x,rail.echo.y,radius,0,Math.PI*2);
-                c.stroke(); c.restore();
-                rail.illuminate(c,rail.districtLights,rail.echo.x,rail.echo.y,radius,1-t,true);
+                rail.illuminate(c,rail.districtLights,rail.echo.x,rail.echo.y,95,1-t);
                 if (t===1) rail.echo=null;
             }
-            for(const row of [4,10,16]){
-                const t=((now/3500+row*3)%34)-2;
-                const a=Terrain.corner(Math.floor(t),row),b=Terrain.corner(Math.floor(t)+1,row);
-                const f=t-Math.floor(t);
-                c.fillStyle="#d5c497";c.fillRect((a[0]+(b[0]-a[0])*f)*width/1200,(a[1]+(b[1]-a[1])*f)*height/750,2,1);
+            for(const trip of Terrain.bridgeTrips){
+                const point=Terrain.vehicle(trip,now/130);
+                if(point){
+                    c.fillStyle="#d3c4aa";
+                    c.fillRect(point[0]*width/1200,point[1]*height/750,2,1);
+                }
             }
             const targets = [];
             for (const r of rail.routes) {
