@@ -83,6 +83,14 @@ class DeepSeekAgentTest(unittest.TestCase):
             self.assertIn('Respond to greetings naturally', model['model_messages']['instructions_template'])
             self.assertEqual({level['effort'] for level in model['supported_reasoning_levels']},
                              {'low', 'high', 'max'})
+            # Codex parses the catalog strictly; every required field must be present.
+            self.assertEqual(model['experimental_supported_tools'], [])
+            for required in ('include_plugin_usage_instructions', 'include_apps_usage_instructions',
+                             'additional_speed_tiers', 'service_tiers', 'supports_search_tool',
+                             'supports_experimental_context', 'supports_reasoning_effort_updates',
+                             'node_repl_auto_review_required', 'node_repl_disabled',
+                             'multi_agent_reasoning_effort'):
+                self.assertIn(required, model)
 
     def test_invalid_configuration(self):
         for config in ('[]', 'null', '{'):
