@@ -48,10 +48,13 @@ SettingsGroup {
         property bool ready: false
         spacing: 2
 
-        onConfigValueChanged: {
-            const wasReady = ready; ready = false; control.value = configValue; ready = wasReady;
+        function sliderForConfig() {
+            return maximum > minimum ? (configValue - minimum) / (maximum - minimum) : 0;
         }
-        Component.onCompleted: { control.value = configValue; ready = true; }
+        onConfigValueChanged: {
+            const wasReady = ready; ready = false; control.value = sliderForConfig(); ready = wasReady;
+        }
+        Component.onCompleted: { control.value = sliderForConfig(); ready = true; }
 
         RowLayout {
             Layout.fillWidth: true
@@ -62,7 +65,7 @@ SettingsGroup {
                 font.pixelSize: Styling.fontSize(-1)
             }
             StyledText {
-                text: Number(control.value).toFixed(2)
+                text: Number(minimum + control.value * (maximum - minimum)).toFixed(2)
                 Layout.preferredWidth: 42
                 horizontalAlignment: Text.AlignRight
                 color: Colors.overSurfaceVariant
@@ -75,13 +78,12 @@ SettingsGroup {
             tooltip: false
             Layout.fillWidth: true
             Layout.preferredHeight: 26
-            from: minimum
-            to: maximum
             stepSize: 0.01
             snapMode: "always"
             smoothDrag: false
             onValueChanged: {
-                if (ready && Math.abs(value - configValue) > 0.005) changed(value);
+                const real = minimum + value * (maximum - minimum);
+                if (ready && Math.abs(real - configValue) > 0.005) changed(real);
             }
         }
     }

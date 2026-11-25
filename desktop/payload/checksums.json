@@ -645,7 +645,7 @@
   "system/apps/shell/modules/widgets/dashboard/controls/GpuPanel.qml": "270b5cc8d47073ea55cd9cb04d075ea6f8962662ea6157afe92e688c627fabff",
   "system/apps/shell/modules/widgets/dashboard/controls/GradientStopsEditor.qml": "05492918469f88b15d56f909a97e07eef2af3babff606f71087607225f09e32b",
   "system/apps/shell/modules/widgets/dashboard/controls/KeybindingsPanel.qml": "017d6e0282f89c16aaebf2de61de6c2d09b64da7adeebf03e30d2db906aabbc6",
-  "system/apps/shell/modules/widgets/dashboard/controls/LiquidGlassSettings.qml": "155138e3aaa55d694c5a720b4a8aed2da2f4006298b78750bf3c2540257cb425",
+  "system/apps/shell/modules/widgets/dashboard/controls/LiquidGlassSettings.qml": "2bd81417c17e590297ce796ad8d005826478e5e60a0102181e959fb0212d682b",
   "system/apps/shell/modules/widgets/dashboard/controls/MediaEqualizer.qml": "1ce40c2e14e8adfc04796bf3eda74c4f89ac11d1e79d37d42384fa3403d05664",
   "system/apps/shell/modules/widgets/dashboard/controls/MotionSettings.qml": "47a6920c13dc7d5b77af50fb5fa395a64056039ccb78bc1f35de141d4437a71a",
   "system/apps/shell/modules/widgets/dashboard/controls/OrbitWallpaperSettings.qml": "e84cf1c4030dd0b05e87940c287082f7b1c3e244d63fa75de47ed3d4e19614d9",
