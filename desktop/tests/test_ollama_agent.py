@@ -65,6 +65,13 @@ class OllamaAgentTest(unittest.TestCase):
         opener = FakeOpener(tags=['llama3.2:latest', 'qwen2.5:7b'])
         self.assertEqual(agent.choose_model(None, {}, opener=opener), 'llama3.2:latest')
 
+    def test_saved_default_model_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'dweebo/ollama-model'
+            path.parent.mkdir(parents=True)
+            path.write_text('qwen2.5-coder:7b\n')
+            self.assertEqual(agent.choose_model(None, {'XDG_CONFIG_HOME': temp}, opener=FakeOpener()), 'qwen2.5-coder:7b')
+
     def test_no_models_errors_with_pull_hint(self):
         with self.assertRaisesRegex(ValueError, 'ollama pull'):
             agent.choose_model(None, {}, opener=FakeOpener(tags=[]))

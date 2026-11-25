@@ -213,7 +213,7 @@
   "system/apps/assistant/scripts/deepseek_models.json": "a8d47f6fa57a7360f67205bbb5b0f1244e19b1ea199cdd9cdb5b187671a86d33",
   "system/apps/assistant/scripts/google_agent.py": "3626662de6a547a2aaab87ddf67ea71604153818a2bdd8b35f5e1633586543ed",
   "system/apps/assistant/scripts/google_settings.json": "a01126635b9ae8666839ddb52ab8ebb5481bbfa225ff49dd62b2f7763cc586dd",
-  "system/apps/assistant/scripts/ollama_agent.py": "4661fa555ea9dfd9a765d6164f849aef0a3c9a0eec917af786b7dd50c4e70ded",
+  "system/apps/assistant/scripts/ollama_agent.py": "a2688f4943d71ed9ebe3d94aca56d6fcc760627c73864d08b92301de4d52a7a5",
   "system/apps/assistant/scripts/openrouter_agent.py": "97e6bc53af0b5416c2867f3c3678fdd7d49fe695f6de99fad55bafe616764479",
   "system/apps/assistant/scripts/openrouter_models.json": "61e8e431eff5f75935950d63fb765dc9ea1f35cf85448aac01559a1313719689",
   "system/apps/assistant/scripts/preset_tools.py": "631f339195ed726a1c5cb3ecda79d0f02c37afbd817a381c9402cd6e8edbacb8",

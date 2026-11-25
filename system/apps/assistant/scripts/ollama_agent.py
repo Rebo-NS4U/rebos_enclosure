@@ -71,6 +71,12 @@ def choose_model(selection=None, environment=None, opener=None):
         value = env.get(name, '').strip()
         if value:
             return value
+    config = Path(env.get('XDG_CONFIG_HOME', str(Path.home() / '.config')))
+    saved = config / 'dweebo/ollama-model'
+    if saved.is_file():
+        value = saved.read_text().strip()
+        if value:
+            return value
     base = base_url(env)
     try:
         tags = fetch_tags(base, opener=opener)
