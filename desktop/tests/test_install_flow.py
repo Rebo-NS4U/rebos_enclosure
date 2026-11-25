@@ -87,11 +87,6 @@ class InstallFlowTests(unittest.TestCase):
             media_service = (home / '.config/systemd/user/anime-streamer.service').read_text()
             self.assertIn(str(home / 'code/anime-streamer/backend_server.py'), media_service)
             self.assertNotIn('@HOME@', media_service)
-            activation = (home / '.local/share/dbus-1/services/rs.wl-gammarelay.service').read_text()
-            self.assertIn('SystemdService=wl-gammarelay.service', activation)
-            gamma = (home / '.config/systemd/user/wl-gammarelay.service').read_text()
-            self.assertIn('BusName=rs.wl-gammarelay', gamma)
-            self.assertIn('PartOf=graphical-session.target', gamma)
             panel = (home / '.config/systemd/user/rebos-panel.service').read_text()
             self.assertNotIn('Environment=QS_DISABLE_FILE_WATCHER=1', panel)
             self.assertIn('Restart=on-failure', panel)
@@ -102,8 +97,8 @@ class InstallFlowTests(unittest.TestCase):
             bindings = (home / '.config/niri/keybindings-defaults.kdl').read_text()
             self.assertIn(f'"ipc" "-p" "{home}/.config/quickshell"', bindings)
             entries = [json.loads(line) for line in log.read_text().splitlines()]
-            self.assertTrue(any(e['command'] == 'paru' and e['args'][:2] == ['-S', '--needed']
-                                for e in entries), 'AUR installation must use the recording stub')
+            self.assertFalse(any(e['command'] == 'paru' for e in entries),
+                             'A no-groups install has no AUR packages and must not invoke the AUR helper')
             self.assertTrue(any(e['command'] == 'sudo' and 'nvidia-open-dkms' in e['args'] and
                                 'linux-headers' in e['args'] for e in entries))
             copied = {e['args'][-1]: e['content'] for e in entries if 'content' in e}
@@ -138,7 +133,7 @@ class InstallFlowTests(unittest.TestCase):
                 self.assertFalse(any('regreet.toml' in str(e['args']) or 'layout.so' in str(e['args']) for e in entries))
                 package_call = next(e['args'] for e in entries if e['command'] == 'sudo'
                                     and e['args'][:2] == ['pacman', '-S'])
-                self.assertTrue({'greetd', 'quickshell', 'cage'} <= set(package_call))
+                self.assertTrue({'greetd', 'quickshell', 'cage', 'gammastep'} <= set(package_call))
                 self.assertNotIn('ly', package_call)
                 self.assertNotIn('greetd-regreet', package_call)
             else:

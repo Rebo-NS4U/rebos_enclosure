@@ -26,10 +26,9 @@ the installer keeps normal AUR review and checks enabled.
 
 ## Night Light
 
-The shell needs `wl-gammarelay-rs` from the AUR for Night Light. Both profiles
-select it unless `--no-aur` is used. The session starts it on demand through
-D-Bus and supervises it with a user service; no compositor restart is needed.
-With `--no-aur`, install this backend separately to enable Night Light.
+The shell uses `gammastep` (from the `extra` repository) for Night Light. Its
+one-shot mode applies a color temperature and exits, so no daemon, D-Bus
+activation or user service is required.
 
 ## Removed from core
 

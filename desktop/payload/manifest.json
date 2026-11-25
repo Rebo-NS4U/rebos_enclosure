@@ -51,7 +51,6 @@
     ".config/systemd/user/greeter-sync.path",
     ".config/systemd/user/greeter-sync.service",
     ".config/systemd/user/greeter-sync.timer",
-    ".config/systemd/user/wl-gammarelay.service",
     ".config/themes",
     ".config/vesktop/themes/rebos_shell.css",
     ".config/xdg-desktop-portal/niri-portals.conf",
@@ -105,7 +104,6 @@
     ".local/share/applications/thinkpad-fan-control.desktop",
     ".local/share/applications/wallpaper-switcher.desktop",
     ".local/share/applications/zotify-gui.desktop",
-    ".local/share/dbus-1/services/rs.wl-gammarelay.service",
     ".local/share/fonts/opendyslexic",
     ".local/share/fonts/phosphor",
     ".local/share/fonts/rebos_shell",
@@ -307,10 +305,6 @@
     },
     ".config/systemd/user/greeter-sync.timer": {
       "source": "system/services/user/greeter-sync.timer",
-      "kind": "managed"
-    },
-    ".config/systemd/user/wl-gammarelay.service": {
-      "source": "system/services/user/wl-gammarelay.service",
       "kind": "managed"
     },
     ".config/themes": {
@@ -515,10 +509,6 @@
     },
     ".local/share/applications/zotify-gui.desktop": {
       "source": "system/share/applications/zotify-gui.desktop",
-      "kind": "managed"
-    },
-    ".local/share/dbus-1/services/rs.wl-gammarelay.service": {
-      "source": "system/share/dbus-1/services/rs.wl-gammarelay.service",
       "kind": "managed"
     },
     ".local/share/fonts/opendyslexic": {
