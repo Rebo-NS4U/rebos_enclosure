@@ -2980,6 +2980,60 @@ Item {
                 }
             }
             MenuItem {
+                id: choice_claude_opencode
+                property string agentId: "claude-opencode"
+                property string subtitle: "Claude plans and reviews · OpenCode Go writes the code"
+                property bool free: false
+                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                text: "Claude + OpenCode"
+                implicitHeight: 66
+                padding: 12
+                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
+                background: StyledRect {
+                    variant: choice_claude_opencode.selected ? "focus" : choice_claude_opencode.highlighted ? "common" : "transparent"
+                    radius: Math.max(0, Config.roundness)
+                    border.width: choice_claude_opencode.selected ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, 0.3)
+                }
+                contentItem: ColumnLayout {
+                    spacing: 4
+                    RowLayout {
+                        spacing: 8
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: choice_claude_opencode.text
+                            color: Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: choice_claude_opencode.free
+                            text: "FREE"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(-4)
+                            font.weight: Font.DemiBold
+                        }
+                        StyledText {
+                            visible: choice_claude_opencode.selected
+                            text: "✓"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(0)
+                        }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: choice_claude_opencode.subtitle
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-3)
+                        elide: Text.ElideRight
+                    }
+                }
+                onTriggered: {
+                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                }
+            }
+            MenuItem {
                 id: choice_google
                 property string agentId: "google"
                 property string subtitle: "Gemini Flash Lite · Google API key"

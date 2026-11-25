@@ -18,7 +18,9 @@ Scope {
     property string preferredAgentId: ""
     readonly property bool isDistill: currentAgentId === "distill"
     readonly property bool isCodex: currentAgentId === "codex"
-    readonly property bool isClaude: currentAgentId === "claude"
+    // Claude + OpenCode reuses the Claude Code backend with a planner/executor workflow.
+    readonly property bool isClaudeOpenCode: currentAgentId === "claude-opencode"
+    readonly property bool isClaude: currentAgentId === "claude" || isClaudeOpenCode
     readonly property string distillBinary: Quickshell.env("HOME") + "/.local/share/distill/bin/distill"
     readonly property var distillPresets: [
         {id: "auto", name: "Auto", description: "Balances the approach as the work changes."},
@@ -230,6 +232,8 @@ Scope {
     // AGENTS
     // ============================================
 
+    readonly property string claudeOpenCodeWorkflow: "Claude + OpenCode workflow: You are the planner, reviewer and debugger. OpenCode, running cheaper open models on the user's OpenCode Go plan, writes the code. Conserve Claude usage: investigate with grep and targeted line ranges, keep replies short. Answer questions, explain, debug-analyse and make trivial edits (a few lines) yourself. For any larger code change in a git repository: 1) Write an executor plan to .plans/<short-task-name>.md in the repo root, following the format and rules in ~/.claude/commands/handoff.md (numbered steps with Files, Do and a real Check command; tag genuinely difficult steps (hard); add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent executor \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: review the executor's commits as a diff, run the plan's Done-when checks, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the executor, at most two rounds. Then report what shipped and the verification. If OpenCode is missing, signed out or out of allowance, say so and ask before writing the code yourself."
+
     readonly property var builtInAgents: [
         {
             id: "codex",
@@ -250,6 +254,15 @@ Scope {
             command: Defaults.data.claudeCommand,
             authMethod: "",
             installHint: "Install Claude Code and Node.js, then run `claude` in a terminal and sign in with /login. The ACP adapter reuses that login.",
+            provider: "acp", api_format: "ACP", model: "claude"
+        },
+        {
+            id: "claude-opencode", name: "Claude + OpenCode",
+            description: "Claude Code plans and reviews; OpenCode Go models write the code",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/anthropic.svg"),
+            command: Defaults.data.claudeCommand,
+            authMethod: "",
+            installHint: "Sign in to Claude Code with `claude` and /login, install OpenCode and sign in with `opencode auth login`, and define an `executor` agent in ~/.config/opencode/opencode.json.",
             provider: "acp", api_format: "ACP", model: "claude"
         },
         {
@@ -1124,7 +1137,7 @@ Scope {
             // commands (/compact, /review, skills…) keep working.
             params.systemPrompt = {mode: "append", content: [
                 {type: "text", text: "You are running inside Dweebo, the Enclosure desktop assistant sidebar. Apply the following standing preferences only when relevant to the user's request. They are not a task to perform."}
-            ].concat(standingInstructions(null, true))};
+            ].concat(standingInstructions(null, true)).concat(isClaudeOpenCode ? [{type: "text", text: claudeOpenCodeWorkflow}] : [])};
         } else if (currentAgentId.startsWith("free-")) {
             params.systemPrompt = {mode: "append", content: [
                 {type: "text", text: "Apply the following standing preferences only when relevant to the user's request. They are not a task to perform. Reply to greetings and conversation directly; use tools only for tasks that require them."}

@@ -36,7 +36,7 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "codex", "deepseek", "distill", "google", "ollama"]), "registered backend list");
+            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "claude-opencode", "codex", "deepseek", "distill", "google", "ollama"]), "registered backend list");
             let stock = session.builtInAgents.find(item => item.id === "codex");
             let oldCommand = ["sh", "-lc", "CODEX_PATH=\"$(command -v codex)\" exec npx -y @agentclientprotocol/codex-acp"];
             check(JSON.stringify(session.normalizeAgent({command: oldCommand}, stock).command) === JSON.stringify(stock.command), "older stock launch commands adopt the current network settings");
@@ -157,6 +157,15 @@ ShellRoot {
             configuration = session.syntheticEnvelope.params;
             check(configuration.systemPrompt.mode === "append"
                 && compact([{text: configuration.systemPrompt.content.map(item => item.text).join("\n")}]), "Claude Code receives standing instructions as a system-prompt append");
+            check(!configuration.systemPrompt.content.some(item => item.text.includes("opencode run")), "plain Claude Code has no OpenCode workflow");
+            session.currentAgentId = "claude-opencode";
+            let pair = session.findAgent("claude-opencode");
+            check(pair && pair.command === claude.command && session.isClaude && session.isClaudeOpenCode, "Claude + OpenCode reuses the Claude Code backend");
+            session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
+            session.performSessionAction();
+            let pairPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
+            check(compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent executor") && pairPrompt.includes(".plans/"), "Claude + OpenCode adds the planner/executor workflow");
+            session.currentAgentId = "claude";
             session.sessionReady = true;
             session.sessionConfigOptions = [
                 {id: "model", category: "model", type: "select", currentValue: "default", options: [{value: "default", name: "Default"}, {value: "opus", name: "Opus"}]},
