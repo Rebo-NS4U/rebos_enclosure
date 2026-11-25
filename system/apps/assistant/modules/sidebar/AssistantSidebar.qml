@@ -865,6 +865,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignTop
+                        visible: Ai.activeSession.isCodex || Ai.activeSession.isDistill
                     }
                     AssistantModelPicker {
                         id: modelPicker
@@ -902,7 +903,7 @@ Item {
                         }
                         StyledToolTip {
                             show: planUsageButton.hovered
-                            tooltipText: Ai.activeSession.geminiPlanUsage ? Ai.activeSession.geminiStatusDetails : Ai.activeSession.planUsageDetails || "Click to check remaining shared Codex allowance"
+                            tooltipText: Ai.activeSession.geminiPlanUsage ? Ai.activeSession.geminiStatusDetails : Ai.activeSession.planUsageDetails || "Click for usage details"
                         }
                         onClicked: Ai.activeSession.refreshPlanUsage(true)
                     }

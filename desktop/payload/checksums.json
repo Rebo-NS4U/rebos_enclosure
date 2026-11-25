@@ -184,7 +184,7 @@
   "system/apps/assistant/modules/sidebar/AssistantModelPicker.qml": "6df022dc0a0d42c3c704a3b7a7ccaf2b1b926b96990945b23bbb22d06818d44f",
   "system/apps/assistant/modules/sidebar/AssistantPresetPicker.qml": "4ba2e76d1ed252c07a7709dd9ff66ccb7ae5a52ec5f99dd820f61437f7bf486f",
   "system/apps/assistant/modules/sidebar/AssistantQuestions.qml": "866fefe55724a4d05a19224d2c86a80a53fed27899c02b2dcd8354ce02a257cd",
-  "system/apps/assistant/modules/sidebar/AssistantSidebar.qml": "03d4dfc6fbb8533dabb855eb37e7f0936df9a675083c7a9ad54d84b748ae243d",
+  "system/apps/assistant/modules/sidebar/AssistantSidebar.qml": "099183975e0beee9a3c0e5456956a56bbd0e91b0228e3db431cf111c3f5df17c",
   "system/apps/assistant/modules/sidebar/AssistantWindow.qml": "dbc19b212caa1cf170074976a323246914df7d2e4b5a4c2214bd9186e1835596",
   "system/apps/assistant/modules/sidebar/CodeBlock.qml": "947b288a5f07dd13e4ec9607b89cb0603e5da5b14f5252481258853c732a20ac",
   "system/apps/assistant/modules/sidebar/ModelSelectorPopup.qml": "0ad47f17d1a3dc1b7b8da05bd0aeebfa68c6a3e3e7963fa72496ef10340ad687",
