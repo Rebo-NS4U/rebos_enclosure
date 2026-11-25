@@ -62,6 +62,11 @@ ShellRoot {
         if (!sound?.visible || !mic?.visible || !battery?.visible ||
             bar.targetWidth !== Math.min(Styling.spacing(920), size - 32))
          throw Error("All three sections must appear together");
+        for (const section of [sound, mic]) {
+         const heading = tester.findChild(section, "audio-applications-heading");
+         if (!heading || heading.visible)
+          throw Error("Idle audio sections must omit empty app controls");
+        }
         if (size === 1920 ? mic.x <= sound.x || mic.y !== sound.y
                           : mic.x !== sound.x || mic.y <= sound.y || !viewport.interactive)
          throw Error("Controls must reflow and scroll on a small display");

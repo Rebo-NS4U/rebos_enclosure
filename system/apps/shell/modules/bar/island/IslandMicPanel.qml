@@ -15,7 +15,8 @@ Item {
     id: root
 
     implicitWidth: Styling.spacing(480)
-    implicitHeight: Math.min(480, mainColumn.implicitHeight + Styling.spacing(36))
+    implicitHeight: Math.min(Styling.spacing(480), mainColumn.implicitHeight + 2 * contentInset)
+    readonly property int contentInset: Styling.spacing(embedded ? 14 : 18)
 
     property bool embedded: false
 
@@ -45,8 +46,8 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: root.embedded ? parent.bottom : undefined
-        anchors.margins: Styling.spacing(18)
-        spacing: Styling.spacing(14)
+        anchors.margins: root.contentInset
+        spacing: Styling.spacing(root.embedded ? 8 : 14)
 
         // Header: Back button + Title
         RowLayout {
@@ -113,6 +114,8 @@ Item {
             Text {
                 renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferFullHinting
+                Layout.minimumWidth: root.embedded ? Styling.spacing(38) : 0
+                horizontalAlignment: Text.AlignRight
                 text: Math.round(root.micVolume * 100) + "%"
                 font.family: Config.theme.monoFont
                 font.pixelSize: Styling.fontSize(0)
@@ -130,13 +133,14 @@ Item {
             Flickable {
                 anchors.fill: parent
                 contentHeight: scrollContent.implicitHeight
+                interactive: contentHeight > height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
                 ColumnLayout {
                     id: scrollContent
                     width: parent.width
-                    spacing: Styling.spacing(8)
+                    spacing: Styling.spacing(root.embedded ? 6 : 8)
 
                     // Section 1: Input Devices
                     Text {
@@ -147,7 +151,7 @@ Item {
                         font.pixelSize: Styling.fontSize(-2)
                         font.bold: true
                         color: Colors.overSurfaceVariant
-                        Layout.topMargin: 4
+                        Layout.topMargin: root.embedded ? 0 : 4
                     }
 
                     Repeater {
@@ -162,7 +166,7 @@ Item {
                             }
 
                             Layout.fillWidth: true
-                            implicitHeight: Styling.spacing(44)
+                            implicitHeight: Styling.spacing(root.embedded ? 36 : 44)
 
                             readonly property bool isCurrent: delegateRoot.modelData === Audio.source || String(delegateRoot.modelData.id) === root.activeSourceId
 
@@ -243,12 +247,14 @@ Item {
                     Text {
                         renderType: Text.NativeRendering
                         font.hintingPreference: Font.PreferFullHinting
-                        text: "APPLICATIONS USING MIC"
+                        objectName: "audio-applications-heading"
+                        visible: !root.embedded || root.appNodes.length > 0
+                        text: "Applications using microphone"
                         font.family: Config.theme.monoFont
                         font.pixelSize: Styling.fontSize(-2)
                         font.bold: true
                         color: Colors.overSurfaceVariant
-                        Layout.topMargin: 8
+                        Layout.topMargin: Styling.spacing(root.embedded ? 4 : 8)
                     }
 
                     Repeater {
@@ -263,7 +269,10 @@ Item {
                             }
 
                             Layout.fillWidth: true
-                            implicitHeight: 60
+                            implicitHeight: appLayout.implicitHeight + 2 * appInset
+
+                            readonly property int appInset: Styling.spacing(compact ? 6 : 9)
+                            readonly property bool compact: root.embedded && width >= Styling.spacing(310)
 
                             readonly property bool isAppMuted: appDelegate.modelData?.audio?.muted ?? false
                             readonly property real appVolume: appDelegate.modelData?.audio?.volume ?? 0.0
@@ -273,16 +282,20 @@ Item {
                                 radius: Styling.radius(2)
                                 variant: "internalbg"
 
-                                ColumnLayout {
+                                GridLayout {
+                                    id: appLayout
                                     anchors.fill: parent
-                                    anchors.leftMargin: 14
-                                    anchors.rightMargin: 14
-                                    anchors.topMargin: 9
-                                    anchors.bottomMargin: 10
-                                    spacing: Styling.spacing(6)
+                                    anchors.leftMargin: Styling.spacing(12)
+                                    anchors.rightMargin: Styling.spacing(12)
+                                    anchors.topMargin: appDelegate.appInset
+                                    anchors.bottomMargin: appDelegate.appInset
+                                    columns: appDelegate.compact ? 2 : 1
+                                    columnSpacing: Styling.spacing(8)
+                                    rowSpacing: Styling.spacing(6)
 
                                     RowLayout {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         spacing: Styling.spacing(6)
 
                                         Item {
@@ -335,7 +348,9 @@ Item {
 
                                     StyledSlider {
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 16
+                                        Layout.minimumWidth: appDelegate.compact ? Styling.spacing(96) : 0
+                                        Layout.preferredWidth: appDelegate.compact ? Styling.spacing(120) : -1
+                                        Layout.preferredHeight: Styling.spacing(16)
                                         Layout.leftMargin: 2
                                         Layout.rightMargin: 2
                                         value: appDelegate.appVolume
@@ -352,7 +367,7 @@ Item {
                     }
 
                     Text {
-                        visible: root.appNodes.length === 0
+                        visible: !root.embedded && root.appNodes.length === 0
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         renderType: Text.NativeRendering
