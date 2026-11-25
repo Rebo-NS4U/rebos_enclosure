@@ -13,6 +13,7 @@ import QtTest
 import Quickshell
 import qs.config
 import qs.modules.theme
+import qs.modules.services
 import qs.modules.bar.layouts
 ShellRoot {
  FloatingWindow {
@@ -134,6 +135,20 @@ ShellRoot {
       tester.keyClick(Qt.Key_Escape); tester.wait(50);
       if (bar.islandActive) throw Error("Escape must close dashboard");
      }
+     WeatherService.dataAvailable = true; WeatherService.currentTemp = 18;
+     if (!IslandTimers.start(2)) throw Error("Could not start compact timer");
+     tester.wait(80);
+     const clock = tester.findChild(bar, "bar-clock");
+     const timer = tester.findChild(bar, "bar-timer");
+     const weather = tester.findChild(bar, "bar-weather");
+     if (clock.clockValue !== bar.formattedTime || !timer.visible || !weather.visible ||
+         weather.text !== "18°" || timer.width <= 0 || timer.x < weather.x + weather.width)
+      throw Error("Clock, weather and countdown must remain visible side by side");
+     timer.clicked(); tester.wait(60);
+     if (bar.currentMode !== "timer") throw Error("Countdown must open timers");
+     bar.collapse(); tester.wait(60); weather.clicked(); tester.wait(60);
+     if (bar.currentMode !== "weather") throw Error("Temperature must open the forecast");
+     IslandTimers.cancel(IslandTimers.entries[0].id);
      bar.destroy(); tester.wait(50);
     }
     console.log("MERGED BAR PASSED"); Qt.quit();

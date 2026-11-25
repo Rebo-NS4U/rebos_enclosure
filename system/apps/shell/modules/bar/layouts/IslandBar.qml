@@ -239,6 +239,7 @@ Item {
         }
     }
 
+    property string formattedDate: ""
     property string formattedTime: ""
 
     Timer {
@@ -250,6 +251,7 @@ Item {
         onTriggered: {
             const now = new Date();
             const format = Config.bar?.use12hFormat ? "hh:mm AP" : "HH:mm";
+            root.formattedDate = Qt.formatDate(now, "ddd d MMM");
             root.formattedTime = Qt.formatTime(now, format);
         }
     }
@@ -303,7 +305,7 @@ Item {
         if (root.isMediaPlaying) {
             return MprisController.trackTitle || "Playing";
         }
-        return "Quick settings";
+        return root.formattedDate;
     }
 
     readonly property bool isHovered: triggerHoverHandler.hovered || (islandHoverHandler.hovered && root.currentMode === "collapsed" && !root.retractingToHidden)
@@ -864,7 +866,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Styling.spacing(22)
                             height: width
-                            radius: Math.min(width / 2, root.cornerRadius)
+                            radius: Math.min(width / 4, root.cornerRadius)
                             color: Qt.alpha(Colors.primary, 0.16)
 
                             BarSymbol {
@@ -901,7 +903,7 @@ Item {
                             progress: (root.isMediaPlaying && MprisController.length > 0) ? MprisController.progress : 0.0
                             isPlaying: root.isMediaPlaying
                             baseColor: BarAppearance.foregroundColor
-                            fillColor: BarAppearance.foregroundColor
+                            fillColor: Colors.primary
                         }
 
                         MouseArea {
@@ -972,13 +974,14 @@ Item {
 
                         ClockText {
                             id: dateTimeRow
+                            objectName: "bar-clock"
                             anchors.centerIn: parent
                             // Center the visible digits, including the chosen font's bearings.
                             readonly property rect inkBounds: clockMetrics.tightBoundingRect(clockValue)
                             anchors.alignWhenCentered: false
                             anchors.verticalCenterOffset: height / 2 - baselineOffset
                                 - inkBounds.y - inkBounds.height / 2
-                            clockValue: IslandTimers.entries.length ? IslandTimers.remaining(IslandTimers.entries[0].end) : root.formattedTime
+                            clockValue: root.formattedTime
                             font.family: Config.theme.monoFont
                             font.pixelSize: Styling.fontSize(-1)
                             font.bold: true
@@ -995,8 +998,6 @@ Item {
                             onClicked: mouse => {
                                 if (mouse.modifiers & Qt.MetaModifier) {
                                     IslandTimers.start(5);
-                                } else if (IslandTimers.entries.length && mouse.button === Qt.LeftButton) {
-                                    root.expand("timer");
                                 } else if (mouse.button === Qt.RightButton) {
                                     root.expand("calendar");
                                 } else {
@@ -1012,15 +1013,24 @@ Item {
 
                     }
 
-                    // Separator
-                    StyledRect {
-                        variant: "transparent"
-                        Layout.alignment: Qt.AlignVCenter
-                        implicitWidth: 1
-                        implicitHeight: Styling.fontSize(0)
-                        radius: implicitWidth / 2
-                        enableBorder: false
-                        color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
+                    IslandGlanceButton {
+                        objectName: "bar-weather"
+                        visible: WeatherService.dataAvailable && root.width >= Styling.spacing(480)
+                        symbol: WeatherService.weatherSymbol || Icons.sun
+                        accent: Colors.yellow
+                        text: Math.round(WeatherService.currentTemp) + "°"
+                        Accessible.name: "Weather, " + text + Config.weather.unit
+                        onClicked: root.expand("weather")
+                    }
+
+                    IslandGlanceButton {
+                        objectName: "bar-timer"
+                        visible: IslandTimers.entries.length > 0
+                        symbol: Icons.countdown
+                        accent: Colors.primary
+                        text: IslandTimers.entries.length ? IslandTimers.remaining(IslandTimers.entries[0].end) : ""
+                        Accessible.name: "Timer, " + text + " remaining"
+                        onClicked: root.expand("timer")
                     }
 
                     VolumeSlider {
