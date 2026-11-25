@@ -368,8 +368,9 @@ The launcher preserves existing workspace/network and approval settings.
 
 ### Dweebo backends
 
-The backend selector offers Codex, Distill, and Google Gemini. Each backend
-manages its own authentication and usage limits.
+The backend selector offers Codex, Claude Code, Claude + OpenCode, OpenCode,
+Google Gemini, DeepSeek, and Ollama Local. Each backend manages its own
+authentication and usage limits.
 
 ### Google Gemini backend
 

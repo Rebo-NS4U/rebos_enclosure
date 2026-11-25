@@ -32,7 +32,6 @@ ShellRoot {
         QtObject {
             property bool sessionReady: true
             property bool switchingSessionModel: false
-            property bool switchingDistillPreset: false
             property string currentSessionModelId: "default-model"
             property string modelSwitchError: ""
             property string lastError: ""

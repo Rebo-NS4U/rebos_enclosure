@@ -61,7 +61,7 @@ class BridgeModeTests(unittest.IsolatedAsyncioTestCase):
     async def test_pending_work_and_user_questions_prevent_parking(self):
         for key in ('isLoading', 'agentTurnActive', 'queuedPrompt', 'pendingRpc',
                     'pendingPermissions', 'questionRequests', 'pendingSessionAction',
-                    'pendingSessionModelId', 'pendingDistillPreset'):
+                    'pendingSessionModelId'):
             with self.subTest(key=key):
                 bridge = self.bridge('assistant')
                 bridge.stop, bridge.send = AsyncMock(), Mock()

@@ -36,7 +36,7 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "claude-opencode", "codex", "deepseek", "distill", "google", "ollama", "opencode"]), "registered backend list");
+            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "claude-opencode", "codex", "deepseek", "google", "ollama", "opencode"]), "registered backend list");
             let stock = session.builtInAgents.find(item => item.id === "codex");
             let oldCommand = ["sh", "-lc", "CODEX_PATH=\"$(command -v codex)\" exec npx -y @agentclientprotocol/codex-acp"];
             check(JSON.stringify(session.normalizeAgent({command: oldCommand}, stock).command) === JSON.stringify(stock.command), "older stock launch commands adopt the current network settings");
@@ -129,12 +129,6 @@ ShellRoot {
             check(session.instructionSessionId === "quick-session", "failed transport does not consume delivery");
             session.syntheticTransportWorks = true;
             check(compact(send("Try again")), "retry receives compact context");
-            session.currentAgentId = "distill";
-            session.distillPresetReady = true;
-            session.distillNeedsChatGPT = false;
-            session.currentSessionId = "distill-session";
-            check(compact(send("Other backend")), "Distill receives compact context");
-            check(send("Backend follow up").length === 1, "Distill does not repeat shared context");
             session.currentAgentId = "free-code";
             session.currentSessionId = "free-model-policy-test";
             let freePrompt = send("Say hello");

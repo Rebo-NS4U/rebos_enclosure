@@ -227,7 +227,7 @@ Item {
         if (!mainChatArea) return;
         const inputField = mainChatArea.input;
         const chatView = mainChatArea.chat;
-        if (Ai.activeSession.waitingForCodexSignIn || Ai.activeSession.isBusy || Ai.activeSession.switchingSessionModel || Ai.activeSession.switchingDistillPreset || (!inputField.text.trim() && mainChatArea.pendingAttachments.length === 0))
+        if (Ai.activeSession.waitingForCodexSignIn || Ai.activeSession.isBusy || Ai.activeSession.switchingSessionModel || (!inputField.text.trim() && mainChatArea.pendingAttachments.length === 0))
             return;
         // Keep typing available while the pointer remains over this window.
         root.wantsFocus = root.tiled || panelHover.hovered;
@@ -865,7 +865,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignTop
-                        visible: Ai.activeSession.isCodex || Ai.activeSession.isDistill
+                        visible: Ai.activeSession.isCodex
                     }
                     AssistantSessionOptions {
                         id: sessionOptions
@@ -3253,60 +3253,6 @@ Item {
                 }
                 onTriggered: {
                     if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google" || agentId === "deepseek" || agentId === "ollama") Ai.newSession(agentId);
-                }
-            }
-            MenuItem {
-                id: choice_distill
-                property string agentId: "distill"
-                property string subtitle: "ChatGPT with efficient modes"
-                property bool free: false
-                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
-                text: "Distill"
-                implicitHeight: 66
-                padding: 12
-                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
-                background: StyledRect {
-                    variant: choice_distill.selected ? "focus" : choice_distill.highlighted ? "common" : "transparent"
-                    radius: Math.max(0, Config.roundness)
-                    border.width: choice_distill.selected ? Config.controlBorderWidth : 0
-                    border.color: Qt.alpha(Colors.primary, 0.3)
-                }
-                contentItem: ColumnLayout {
-                    spacing: 4
-                    RowLayout {
-                        spacing: 8
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: choice_distill.text
-                            color: Colors.overSurface
-                            font.pixelSize: Styling.fontSize(-1)
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
-                        }
-                        StyledText {
-                            visible: choice_distill.free
-                            text: "FREE"
-                            color: Colors.primary
-                            font.pixelSize: Styling.fontSize(-4)
-                            font.weight: Font.DemiBold
-                        }
-                        StyledText {
-                            visible: choice_distill.selected
-                            text: "✓"
-                            color: Colors.primary
-                            font.pixelSize: Styling.fontSize(0)
-                        }
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        text: choice_distill.subtitle
-                        color: Colors.outline
-                        font.pixelSize: Styling.fontSize(-3)
-                        elide: Text.ElideRight
-                    }
-                }
-                onTriggered: {
-                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
                 }
             }
         }

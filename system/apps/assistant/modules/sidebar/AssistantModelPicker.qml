@@ -10,13 +10,12 @@ ColumnLayout {
     id: root
     spacing: 8
     property bool expanded: false
-    readonly property bool canSwitch: Ai.activeSession.sessionReady && !Ai.activeSession.isBusy && !Ai.activeSession.switchingSessionModel && !Ai.activeSession.switchingDistillPreset
+    readonly property bool canSwitch: Ai.activeSession.sessionReady && !Ai.activeSession.isBusy && !Ai.activeSession.switchingSessionModel
     readonly property var filteredModels: {
         const query = search.text.trim().toLowerCase();
         const seen = new Set();
         return Ai.activeSession.sessionModels.filter(choice => {
             const id = String(choice.modelId || "");
-            if (Ai.activeSession.isDistill && !id.startsWith("chatgpt/")) return false;
             const key = id.replace(/^chatgpt\//, "").toLowerCase();
             if (seen.has(key)) return false;
             seen.add(key);

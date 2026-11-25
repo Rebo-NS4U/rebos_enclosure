@@ -208,7 +208,7 @@ class Bridge:  # pylint: disable=too-many-instance-attributes
             any(state.get(key) for key in (
                 "isLoading", "toolRunning", "agentTurnActive", "queuedPrompt",
                 "pendingRpc", "pendingPermissions", "questionRequests",
-                "pendingSessionAction", "pendingSessionModelId", "pendingDistillPreset"))):
+                "pendingSessionAction", "pendingSessionModelId"))):
             self.send(dict(bridge="park-rejected"))
             return True
         await self.stop(preserve_state=True)

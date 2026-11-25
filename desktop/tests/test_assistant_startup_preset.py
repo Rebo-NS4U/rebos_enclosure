@@ -69,7 +69,7 @@ ShellRoot {
             session.dispatchQueuedPrompt();
             check(session.syntheticEnvelope.method === "session/prompt", "custom checkpoint sends prompt without overriding model or effort");
             session.handleBridgeLine(JSON.stringify({bridge: "attached", state: {
-                currentAgentId: "distill", codexPreset: "", agentTurnActive: false
+                currentAgentId: "deepseek", codexPreset: "", agentTurnActive: false
             }}));
             check(session.codexPreset === "", "other backends are preserved");
             session.currentAgentId = "codex";

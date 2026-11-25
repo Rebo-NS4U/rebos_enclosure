@@ -144,7 +144,7 @@ agent session. Normal tool approvals are shown by CodeCompanion; question forms
 use Neovim's selection/input UI.
 
 This integration exposes the Codex agent in the editor. Desktop-only controls
-(speech, desktop sidebar layout, Gemini/Distill selectors and the desktop
+(speech, desktop sidebar layout, backend selectors and the desktop
 background-service lifecycle) stay in the desktop app. Closing Neovim stops its
 agent process; it does not stop the desktop assistant. Resume a saved agent
 session to continue later. Required runtime dependencies are the same as desktop

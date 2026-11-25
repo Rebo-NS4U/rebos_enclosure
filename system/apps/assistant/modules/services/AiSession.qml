@@ -16,18 +16,10 @@ Scope {
 
     property string channelId: "default"
     property string preferredAgentId: ""
-    readonly property bool isDistill: currentAgentId === "distill"
     readonly property bool isCodex: currentAgentId === "codex"
     // Claude + OpenCode reuses the Claude Code backend with a planner/executor workflow.
     readonly property bool isClaudeOpenCode: currentAgentId === "claude-opencode"
     readonly property bool isClaude: currentAgentId === "claude" || isClaudeOpenCode
-    readonly property string distillBinary: Quickshell.env("HOME") + "/.local/share/distill/bin/distill"
-    readonly property var distillPresets: [
-        {id: "auto", name: "Auto", description: "Balances the approach as the work changes."},
-        {id: "ultrasave", name: "UltraSave", description: "Uses fewer tokens with focused searches and concise replies."},
-        {id: "ultrafast", name: "UltraFast", description: "Starts work directly with less planning."},
-        {id: "ultracode", name: "UltraCode", description: "Can share suitable work with parallel agents."}
-    ]
     // Start with Do; named per-chat choices still survive restoration.
     readonly property var codexPresets: Defaults.data.profiles.map(function(profile) {
         return Object.assign({}, profile, {guidance: profile.guidance.replace(/@HOME@/g, Quickshell.env("HOME"))});
@@ -61,7 +53,7 @@ Scope {
     function setCodexPreset(value, duringSetup) {
         let preset = codexPresets.find(item => item.id === value);
         if (currentAgentId !== "codex" || !preset || switchingCodexPreset
-            || switchingSessionModel || switchingDistillPreset || ((isBusy || waitingForCodexSignIn) && !duringSetup)) return;
+            || switchingSessionModel || ((isBusy || waitingForCodexSignIn) && !duringSetup)) return;
         codexPresetError = "";
         if (!sessionReady) {
             codexPreset = value;
@@ -142,79 +134,6 @@ Scope {
         onTriggered: root.failCodexPreset("Codex did not confirm the mode in time. Choose it again to retry.")
     }
 
-    property string distillPreset: "auto"
-    property string pendingDistillPreset: ""
-    property string distillPresetError: ""
-    property bool distillPresetReady: false
-    property bool distillNeedsChatGPT: false
-    readonly property bool switchingDistillPreset: pendingDistillPreset.length > 0
-    readonly property string distillPresetName: {
-        let preset = distillPresets.find(item => item.id === distillPreset);
-        return preset ? preset.name : "Auto";
-    }
-
-    function setDistillPreset(value, duringSetup) {
-        if (!isDistill || !distillPresets.some(item => item.id === value)
-            || switchingDistillPreset || switchingSessionModel || (isBusy && !duringSetup)) return;
-        distillPresetError = "";
-        if (!sessionReady) {
-            distillPreset = value;
-            bridgeDirty = true;
-            saveCurrentChat();
-            return;
-        }
-        pendingDistillPreset = value;
-        let request = sendRequest("_x.ai/session/execution_mode/set", {
-            sessionId: currentSessionId, mode: value
-        }, "distill_preset", {preset: value});
-        if (request < 0) failDistillPreset("Connection lost. Try again after reconnecting.");
-    }
-
-    Timer {
-        interval: 15000
-        running: root.switchingDistillPreset
-        onTriggered: {
-            let pending = Object.assign({}, root.pendingRpc);
-            for (let id of Object.keys(pending)) {
-                if (pending[id].kind === "distill_preset") delete pending[id];
-            }
-            root.pendingRpc = pending;
-            root.distillPresetReady = false;
-            root.failDistillPreset("Distill did not confirm in time. Choose the preset again to retry.");
-        }
-    }
-
-    function failDistillPreset(message) {
-        pendingDistillPreset = "";
-        distillPresetError = message;
-        if (!distillPresetReady && queuedPrompt) {
-            queuedPrompt = null;
-            turnWatchdog.stop();
-            turnFailureHandled = true;
-            taskOutcome = "Negative";
-            outcomeFinding = "The task could not start because Distill session setup failed.";
-            isLoading = false;
-            agentTurnActive = false;
-            statusText = "";
-            pushSystemMessage("The message was not sent because Distill could not apply the preset. " + message);
-        }
-        bridgeDirty = true;
-    }
-
-    function connectDistillAccount() {
-        if (distillLogin.running || isBusy || switchingDistillPreset || switchingSessionModel) return;
-        distillLogin.running = true;
-    }
-    readonly property bool connectingDistillAccount: distillLogin.running
-    Process {
-        id: distillLogin
-        command: [root.distillBinary, "login", "--chatgpt"]
-        // OAuth output is deliberately not copied into chat or checkpoints.
-        onExited: code => {
-            if (code === 0 && root.isDistill && !root.isBusy) root.reconnectAgent();
-            else if (code !== 0) root.pushSystemMessage("Distill sign-in did not finish. You can try Connect ChatGPT again.");
-        }
-    }
     property string inputDraft: ""
     property list<var> attachmentDraft: []
     readonly property string sessionTitle: {
@@ -300,15 +219,6 @@ Scope {
             authMethod: "",
             installHint: "Install a model with `ollama pull llama3.2`, then choose this backend again.",
             provider: "acp", api_format: "ACP", model: "ollama"
-        },
-        {
-            id: "distill", name: "Distill",
-            description: "Distill with Auto, UltraSave, UltraFast and UltraCode",
-            icon: Qt.resolvedUrl("../../assets/aiproviders/openai.svg"),
-            command: [distillBinary, "agent", "--no-leader", "--model", "chatgpt/gpt-6.1-sol", "stdio"],
-            authMethod: "",
-            installHint: "Choose Connect ChatGPT in the preset menu to sign in to Distill.",
-            provider: "acp", api_format: "ACP", model: "distill"
         }
     ]
 
@@ -428,7 +338,7 @@ Scope {
 
     function refreshCodexAccount() {
         if (!featureEnabled || currentAgentId !== "codex" || isBusy
-            || switchingSessionModel || switchingDistillPreset) return;
+            || switchingSessionModel) return;
         codexAccountRefreshAttempted = true;
         if (planUsageProcess.running) planUsageProcess.running = false;
         planUsageSummary = "Codex remaining: not checked";
@@ -923,7 +833,7 @@ Scope {
     property int idleReleaseInterval: 60000
     readonly property bool canReleaseIdleAgent: bridgeAttached && !agentParked && sessionReady && !bridgeUpgrade.running
         && !foreground && !isBusy && !queuedPrompt && !pendingSessionAction
-        && !switchingDistillPreset && !switchingSessionModel && !connectingDistillAccount
+        && !switchingSessionModel
         && Object.keys(pendingRpc).length === 0 && Object.keys(pendingPermissions).length === 0
         && questionRequests.length === 0 && currentSessionId.length > 0
         && (agentCapabilities.loadSession === true
@@ -968,7 +878,6 @@ Scope {
         "turnFailureHandled", "taskOutcome", "outcomeVersion", "outcomeFinding", "backendEvidence", "sessionConfigOptions", "sessionModels", "currentSessionModelId",
         "pendingSessionModelId", "modelSwitchError", "availableCommands", "currentModeId",
         "codexPreset", "pendingCodexPreset", "codexPresetError", "pendingCodexResumeWarning",
-        "distillPreset", "pendingDistillPreset", "distillPresetError", "distillPresetReady", "distillNeedsChatGPT",
         "contextUsed", "contextSize", "sessionCost", "sessionCostCurrency",
         "activeAssistantMessageId", "activeAssistantIndex", "pendingPermissions", "isLoading",
         "toolRunning", "agentTurnActive", "statusText", "thoughtText", "thoughtMessageId", "lastError",
@@ -1159,9 +1068,6 @@ Scope {
         pendingCodexPreset = null;
         pendingCodexResumeWarning = null;
         codexPresetError = "";
-        pendingDistillPreset = "";
-        distillPresetReady = false;
-        distillPresetError = "";
         modelSwitchError = "";
         availableCommands = [];
         currentModeId = "";
@@ -1304,7 +1210,7 @@ Scope {
 
     function chooseAuthMethod(result) {
         // Claude Code reuses the CLI's saved login; never start a login flow here.
-        if (isDistill || isClaude || currentAgentId === "deepseek" || currentAgentId === "ollama" || currentAgentId === "opencode" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
+        if (isClaude || currentAgentId === "deepseek" || currentAgentId === "ollama" || currentAgentId === "opencode" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
         let methods = result && Array.isArray(result.authMethods) ? result.authMethods : [];
         if (methods.length === 0)
             return "";
@@ -1356,10 +1262,6 @@ Scope {
             ].concat(standingInstructions(null, true))};
         }
 
-        // Permission policy is separate from execution mode and never enables bypass.
-        if (isDistill)
-            params._meta = {autoMode: true, yoloMode: false};
-
         pendingCodexResumeWarning = null;
         if (action.kind === "load" && action.sessionId) {
             let sessionCapabilities = agentCapabilities && agentCapabilities.sessionCapabilities
@@ -1393,15 +1295,7 @@ Scope {
         updateSessionConfiguration(setup);
         statusText = queuedPrompt ? "Thinking…" : "";
         saveCurrentChat();
-        if (isDistill) {
-            distillPresetReady = false;
-            if (actionKind === "session_new") distillNeedsChatGPT = !currentSessionModelId.startsWith("chatgpt/");
-            if (distillNeedsChatGPT) {
-                failDistillPreset("ChatGPT is not available yet. Choose Connect ChatGPT, then try again.");
-                return;
-            }
-            setDistillPreset(distillPreset, true);
-        } else if (isCodex && codexPreset) {
+        if (isCodex && codexPreset) {
             setCodexPreset(codexPreset, true);
         } else if (queuedPrompt) {
             dispatchQueuedPrompt();
@@ -1481,7 +1375,7 @@ Scope {
     }
 
     function setSessionModel(modelId) {
-        if (waitingForCodexSignIn || !sessionReady || isBusy || switchingDistillPreset || switchingSessionModel || !modelId || modelId === currentSessionModelId)
+        if (waitingForCodexSignIn || !sessionReady || isBusy || switchingSessionModel || !modelId || modelId === currentSessionModelId)
             return;
         if (!sessionModels.some(model => model.modelId === modelId)) {
             modelSwitchError = "This model is no longer available. Reopen the model list.";
@@ -1550,10 +1444,6 @@ Scope {
         console.warn("ACP " + (entry ? entry.method : "request") + " failed: " + message);
         if (entry && entry.kind === "codex_preset") {
             failCodexPreset("Could not apply mode: " + message);
-            return;
-        }
-        if (entry && entry.kind === "distill_preset") {
-            failDistillPreset("Could not apply preset: " + message);
             return;
         }
         if (entry && (entry.kind === "set_model" || (entry.kind === "set_config_option" && entry.context.modelId))) {
@@ -1688,22 +1578,6 @@ Scope {
                 break;
             }
             continueCodexPreset();
-            break;
-        }
-        case "distill_preset": {
-            let confirmed = result.choice || result.mode;
-            if (confirmed !== entry.context.preset) {
-                distillPresetReady = false;
-                failDistillPreset("Distill did not confirm the selected preset. Try again.");
-                break;
-            }
-            distillPreset = confirmed;
-            pendingDistillPreset = "";
-            distillPresetError = "";
-            distillPresetReady = true;
-            saveCurrentChat();
-            bridgeDirty = true;
-            if (queuedPrompt) dispatchQueuedPrompt();
             break;
         }
         case "set_config_option":
@@ -2748,7 +2622,7 @@ Scope {
     }
 
     function sendMessage(message, attachments) {
-        if (waitingForCodexSignIn || switchingSessionModel || switchingDistillPreset)
+        if (waitingForCodexSignIn || switchingSessionModel)
             return;
         let text = message || "";
         if (handleLocalCommand(text))
@@ -2842,20 +2716,9 @@ Scope {
     }
 
     function dispatchQueuedPrompt() {
-        if (!queuedPrompt || !sessionReady || switchingDistillPreset) return;
+        if (!queuedPrompt || !sessionReady) return;
         if (contextCompactionPending && usesContextUsage) {
             compactForContextLimit();
-            return;
-        }
-        if (isDistill && distillNeedsChatGPT) {
-            if (!currentSessionModelId.startsWith("chatgpt/")) {
-                failDistillPreset("ChatGPT is not available yet. Choose Connect ChatGPT, then try again.");
-                return;
-            }
-            distillNeedsChatGPT = false;
-        }
-        if (isDistill && !distillPresetReady) {
-            setDistillPreset(distillPreset, true);
             return;
         }
         if (currentAgentId === "codex") {
@@ -2870,7 +2733,7 @@ Scope {
         queuedPrompt = null;
         let prompt = [];
 
-        let mode = !isDistill ? codexPresets.find(item => item.id === codexPreset) : null;
+        let mode = codexPresets.find(item => item.id === codexPreset);
         // Small local models flail under the full standing-instructions block;
         // acp-bridge supplies a short system prompt for these backends instead.
         prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama" || isClaude) ? [] : standingInstructions(mode, false);
@@ -3074,7 +2937,6 @@ Scope {
             instructionSessionId: instructionSessionId,
             deliveredSharedInstructionVersion: deliveredSharedInstructionVersion,
             instructionModeGuidance: instructionModeGuidance,
-            distillPreset: distillPreset,
             codexPreset: codexPreset,
             cwd: currentChatCwd || workingDirectory(),
             taskPlan: taskPlan,
@@ -3206,8 +3068,6 @@ for path in files:
                 root.currentModel = agent;
                 root.currentAgentId = agent.id;
                 root.currentChatAgentId = agent.id;
-                root.distillPreset = root.distillPresets.some(item => item.id === payload.distillPreset) ? payload.distillPreset : "auto";
-                root.distillPresetReady = false;
                 root.codexPreset = root.restoredCodexPreset(agent.id, payload.codexPreset);
                 root.currentChat = isLegacy ? payload : (payload.messages || []);
                 root.currentChatId = targetId;
