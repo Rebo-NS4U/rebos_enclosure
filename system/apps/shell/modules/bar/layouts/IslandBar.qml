@@ -954,11 +954,187 @@ Item {
                         color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
                     }
 
+                    // Clock with an Orbit wire frame and Departure Mono digits
+                    Item {
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitHeight: root.islandHeight
+                        implicitWidth: dateTimeRow.implicitWidth + Styling.fontSize(1)
+                        scale: dateMouse.pressed ? 0.96 : 1.0
+
+                        Behavior on scale {
+                            NumberAnimation {
+                                duration: Config.animDuration > 0 ? Math.min(Config.animDuration, dateMouse.pressed ? 80 : 160) : 0
+                                easing.type: Motion.enterCurve
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.topMargin: (root.islandHeight - Styling.fontSize(0) * 1.9) / 2
+                            anchors.bottomMargin: anchors.topMargin
+                            radius: Styling.radius(2)
+                            color: dateMouse.containsMouse ? Qt.alpha(Colors.primary, 0.12) : "transparent"
+                            border.width: 1
+                            border.color: dateMouse.containsMouse
+                                ? Qt.alpha(Colors.primary, 0.55)
+                                : Qt.alpha(Colors.overSurfaceVariant, 0.32)
+                            Behavior on color {
+                                enabled: Config.animDuration > 0
+                                ColorAnimation { duration: Math.min(Config.animDuration, 150) }
+                            }
+                            Behavior on border.color {
+                                enabled: Config.animDuration > 0
+                                ColorAnimation { duration: Math.min(Config.animDuration, 150) }
+                            }
+                        }
+
+                        FontMetrics {
+                            id: clockMetrics
+                            font: dateTimeRow.font
+                        }
+
+                        ClockText {
+                            id: dateTimeRow
+                            anchors.centerIn: parent
+                            // Center the visible digits, including the chosen font's bearings.
+                            readonly property rect inkBounds: clockMetrics.tightBoundingRect(clockValue)
+                            anchors.alignWhenCentered: false
+                            anchors.verticalCenterOffset: height / 2 - baselineOffset
+                                - inkBounds.y - inkBounds.height / 2
+                            clockValue: root.formattedTime
+                            font.family: Styling.shellStyle === "orbital" ? "Departure Mono" : Config.theme.monoFont
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.bold: true
+                            color: BarAppearance.foregroundColor
+                            renderType: Text.NativeRendering
+                        }
+
+                        MouseArea {
+                            id: dateMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    root.expand("calendar");
+                                } else {
+                                    root.expand("dashboard");
+                                }
+                            }
+                        }
+                        StyledToolTip {
+                            show: dateMouse.containsMouse
+                            tooltipText: Qt.formatDate(new Date(), "dddd, MMMM d")
+                            description: "Click for dashboard · Right-click for calendar"
+                        }
+                    }
+
+                    // Separator
+                    StyledRect {
+                        variant: "transparent"
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: 1
+                        implicitHeight: Styling.fontSize(0)
+                        radius: implicitWidth / 2
+                        enableBorder: false
+                        color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
+                    }
+
                     // Workspaces switcher shared with the default bar
                     RebosTaskbar {
                         Layout.alignment: Qt.AlignVCenter
                         bar: root
                         showBackground: false
+                    }
+
+                    // Separator before controls
+                    StyledRect {
+                        variant: "transparent"
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: 1
+                        implicitHeight: Styling.fontSize(0)
+                        radius: implicitWidth / 2
+                        enableBorder: false
+                        color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
+                    }
+
+                    ReleaseUpdateButton {}
+
+                    VolumeSlider {
+                        objectName: "bar-controls"
+                        usePopup: false
+                        icon: Icons.gear
+                        tooltipText: "Controls"
+                        tooltipDescription: "Sound, microphone, and battery · Scroll for volume · Right-click to mute"
+                        onActivated: root.expand("devices")
+                        bar: root
+                        flat: true
+                        meterSize: root.islandHeight
+                    }
+
+                    // Separator before alerts
+                    StyledRect {
+                        visible: !Notifications.silent && (root.alertsCount > 0 || root.hasNotifications)
+                        variant: "transparent"
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: 1
+                        implicitHeight: Styling.fontSize(0)
+                        radius: implicitWidth / 2
+                        enableBorder: false
+                        color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
+                    }
+
+                    // Alerts indicator
+                    Item {
+                        visible: !Notifications.silent && (root.alertsCount > 0 || root.hasNotifications)
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: alertsRow.implicitWidth
+                        implicitHeight: alertsRow.implicitHeight
+                        scale: alertsMouse.pressed ? 0.90 : 1.0
+
+                        Behavior on scale {
+                            NumberAnimation {
+                                duration: alertsMouse.pressed ? Motion.press : Motion.feedback
+                                easing.type: Motion.feedbackCurve
+                            }
+                        }
+
+                        RowLayout {
+                            id: alertsRow
+                            anchors.fill: parent
+                            spacing: Styling.spacing(4)
+
+                            BarSymbol {
+                                Layout.alignment: Qt.AlignVCenter
+                                symbol: Icons.bell
+                                size: Styling.fontSize(-1)
+                                color: root.alertsCount > 0 ? Colors.primary : BarAppearance.foregroundColor
+                            }
+
+                            StyledText {
+                                text: String(root.alertsCount)
+                                font.family: Styling.shellStyle === "orbital" ? "Departure Mono" : Config.theme.monoFont
+                                font.pixelSize: Styling.fontSize(-2)
+                                font.bold: true
+                                color: root.alertsCount > 0 ? Colors.primary : BarAppearance.foregroundColor
+                                renderType: Text.NativeRendering
+                            }
+                        }
+
+                        MouseArea {
+                            id: alertsMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton)
+                                    Notifications.toggleSilent();
+                                else
+                                    root.expand("alerts");
+                            }
+                        }
                     }
 
                 }
