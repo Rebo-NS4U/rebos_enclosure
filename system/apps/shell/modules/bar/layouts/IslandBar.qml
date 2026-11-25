@@ -420,6 +420,7 @@ Item {
     })
 
     readonly property int menuHeightLimit: Math.max(1, root.height - 32)
+    readonly property int soundAndWifiHeight: Math.min(Styling.spacing(360), menuHeightLimit)
 
     readonly property int targetHeight: {
         switch (root.currentMode) {
@@ -1337,7 +1338,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
+                height: root.soundAndWifiHeight
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "sound" || root.fadingModes.indexOf("sound") !== -1
                 sourceComponent: IslandSoundPanel {
@@ -1407,7 +1408,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
+                height: root.soundAndWifiHeight
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "wifi" || root.fadingModes.indexOf("wifi") !== -1
                 sourceComponent: IslandWifiPanel {

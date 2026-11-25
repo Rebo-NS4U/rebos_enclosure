@@ -43,11 +43,15 @@ ShellRoot {
        const pos = control.mapToItem(bar, 0, 0);
        if (pos.x < body.x || pos.x + control.width > body.x + body.width) throw Error(id + " outside bar");
       }
+      let soundHeight;
       for (const mode of ["dashboard", "sound", "mic", "wifi", "bluetooth", "stats", "alerts", "wallpapers", "battery", "weather", "media", "calendar", "apps"]) {
        const lazy = tester.findChild(bar, "island-lazy-" + mode);
        if (lazy && lazy.item) throw Error(mode + " eagerly loaded while closed");
        bar.expand(mode); tester.wait(50);
        if (lazy && (!lazy.active || !lazy.item)) throw Error(mode + " failed to load");
+       if (mode === "sound") soundHeight = body.height;
+       if (mode === "wifi" && body.height !== soundHeight)
+        throw Error("Wi-Fi and Sound menus must match heights");
        if (mode === "stats" && lazy?.item?.objectName !== "compact-resource-monitor")
         throw Error("Resource monitor failed to load");
        if (!bar.islandActive || bar.targetWidth > size - 32 || bar.targetHeight > height - 32 || bar.targetHeight <= 36)
@@ -59,7 +63,12 @@ ShellRoot {
         throw Error(mode + " content does not fit its menu");
        if (mode === "dashboard") {
         const dashboard = tester.findChild(bar, "islandDashboard");
-        const shortcut = tester.findChild(bar, "dashboardShortcut0").mapToItem(dashboard, 0, 0);
+        const soundTile = tester.findChild(bar, "dashboardShortcut0");
+        const shortcut = soundTile.mapToItem(dashboard, 0, 0);
+        const connections = tester.findChild(bar, "dashboard-connection-row");
+        if (Math.abs(connections.height - soundTile.height) > 1 ||
+            connections.children.some(card => Math.abs(card.height - soundTile.height) > 1))
+         throw Error("Connection cards must match the Sound tile height");
         const tiles = tester.findChild(bar, "dashboard-shortcuts");
         const devices = tester.findChild(bar, "dashboard-device-controls");
         const controls = devices.mapToItem(dashboard, 0, 0);

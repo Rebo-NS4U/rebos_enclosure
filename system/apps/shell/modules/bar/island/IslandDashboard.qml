@@ -309,6 +309,7 @@ Item {
 
             // 1. Sound (Vol)
             StyledRect {
+                id: soundTile
                 objectName: "dashboardShortcut0"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -701,8 +702,10 @@ Item {
             // CONNECTIONS: WI-FI & BLUETOOTH
             // ═══════════════════════════════════════════════════════════════
             RowLayout {
+                objectName: "dashboard-connection-row"
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: soundTile.height
+                Layout.maximumHeight: soundTile.height
                 spacing: Styling.spacing(8)
 
                 // 1. Wi-Fi Capsule
@@ -712,7 +715,6 @@ Item {
                     Layout.preferredWidth: 1
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.preferredHeight: Styling.spacing(56)
                     radius: Styling.radius(3)
                     readonly property bool isHovered: wifiMouse.containsMouse || wifiIconMouse.containsMouse
                     variant: isHovered ? "focus" : "internalbg"
@@ -843,7 +845,6 @@ Item {
                     Layout.preferredWidth: 1
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.preferredHeight: Styling.spacing(56)
                     radius: Styling.radius(3)
                     readonly property bool isHovered: btMouse.containsMouse || btIconMouse.containsMouse
                     variant: isHovered ? "focus" : "internalbg"
@@ -970,6 +971,7 @@ Item {
             // ═══════════════════════════════════════════════════════════════
             StyledRect {
                 Layout.fillWidth: true
+                Layout.fillHeight: true
                 Layout.preferredHeight: 44
                 radius: Styling.radius(2)
                 variant: "internalbg"
