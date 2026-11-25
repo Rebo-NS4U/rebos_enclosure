@@ -15,6 +15,8 @@ Singleton {
     property bool available: true
     property string lastError: ""
     property bool restored: false
+    property bool shuttingDown: false
+    property bool restarting: false
     property int pendingTemperature: -1
     property int requestedTemperature: maxTemperature
     readonly property real normalizedTemperature: (temperature - minTemperature) / (maxTemperature - minTemperature)
@@ -37,28 +39,33 @@ Singleton {
 
     function applyTemperature(value) {
         const next = clampTemperature(value);
-        if (applyProcess.running) {
+        // gammastep must stay resident to hold the exclusive wlr-gamma-control
+        // ramp, so a temperature change restarts it. The latest value wins
+        // while a restart is in flight.
+        root.active = root.desiredActive && next < root.maxTemperature - 50;
+        if (root.restarting) {
             root.pendingTemperature = next;
             return;
         }
-        root.pendingTemperature = -1;
-        root.requestedTemperature = next;
-        // gammastep one-shot applies the color temperature and exits; 6500K is neutral.
-        applyProcess.command = ["gammastep", "-m", "wayland", "-O", String(next)];
-        applyProcess.running = true;
+        if (gammastepProcess.running) {
+            root.restarting = true;
+            root.pendingTemperature = next;
+            gammastepProcess.running = false;
+            return;
+        }
+        startGammastep(next);
+    }
+
+    function startGammastep(temp) {
+        root.requestedTemperature = temp;
+        root.available = true;
+        gammastepProcess.command = ["gammastep", "-m", "wayland", "-O", String(temp)];
+        gammastepProcess.running = true;
     }
 
     function toggle() {
         root.desiredActive = !root.desiredActive;
         applyTemperature(root.desiredActive ? root.temperature : maxTemperature);
-    }
-
-    function continuePending() {
-        if (root.pendingTemperature >= 0) {
-            const next = root.pendingTemperature;
-            root.pendingTemperature = -1;
-            Qt.callLater(() => root.applyTemperature(next));
-        }
     }
 
     function restoreState() {
@@ -71,21 +78,29 @@ Singleton {
     }
 
     Process {
-        id: applyProcess
-        stderr: StdioCollector { id: applyError }
+        id: gammastepProcess
+        stdout: StdioCollector { id: gammastepOutput }
+        stderr: StdioCollector { id: gammastepError }
         onExited: exitCode => {
+            if (root.shuttingDown)
+                return;
+            if (root.restarting) {
+                root.restarting = false;
+                const next = root.pendingTemperature >= 0 ? root.pendingTemperature : root.requestedTemperature;
+                root.pendingTemperature = -1;
+                Qt.callLater(() => root.startGammastep(next));
+                return;
+            }
+            // Spontaneous exit: failed to bind gamma control or crashed.
             if (exitCode !== 0) {
-                root.lastError = applyError.text.trim() || "Could not change display temperature";
+                root.lastError = gammastepError.text.trim() || "Could not change display temperature";
                 root.available = false;
                 root.active = false;
-                root.desiredActive = root.active;
+                root.desiredActive = false;
                 console.warn("Night Light:", root.lastError);
             } else {
                 root.lastError = "";
-                root.available = true;
-                root.active = root.requestedTemperature < root.maxTemperature - 50;
             }
-            root.continuePending();
         }
     }
 
@@ -95,4 +110,8 @@ Singleton {
     }
 
     Component.onCompleted: Qt.callLater(root.restoreState)
+    Component.onDestruction: {
+        root.shuttingDown = true;
+        gammastepProcess.running = false;
+    }
 }
