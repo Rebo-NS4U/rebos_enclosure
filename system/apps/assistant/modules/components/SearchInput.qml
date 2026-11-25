@@ -6,7 +6,7 @@ import qs.config
 
 StyledRect {
     id: root
-    readonly property bool orbital: Styling.shellStyle === "orbital"
+    readonly property bool orbital: Styling.orbitalFamily
     variant: orbital ? "internalbg" : "pane"
     border.width: (orbital && inputActiveFocus) || (enableBorder && borderData?.[1] > 0) ? Config.controlBorderWidth : 0
     border.color: orbital && inputActiveFocus ? Colors.primary : Config.resolveColor(borderData?.[0] ?? "transparent")

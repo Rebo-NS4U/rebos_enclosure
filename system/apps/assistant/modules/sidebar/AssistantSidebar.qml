@@ -558,7 +558,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.leftMargin: 4
                             text: "Dweebo"
-                            font.family: Styling.shellStyle === "orbital" ? Styling.displayFont : Config.theme.font
+                            font.family: Styling.orbitalFamily ? Styling.displayFont : Config.theme.font
                             font.pixelSize: Styling.fontSize(0)
                             font.weight: Font.DemiBold
                             color: Colors.overSurface
@@ -568,14 +568,14 @@ Item {
                         StyledRect {
                             objectName: "assistantStatusBubble"
                             id: statusBubble
-                            readonly property int markerSpace: Styling.shellStyle === "orbital" ? 10 : 0
+                            readonly property int markerSpace: Styling.orbitalFamily ? 10 : 0
                             Layout.preferredWidth: statusLabel.implicitWidth + markerSpace + 16
                             Layout.maximumWidth: Math.max(48, root.hitbox.width - 260)
                             Layout.preferredHeight: 24
                             variant: "common"
                             radius: Config.roundness
 
-                            backgroundOpacity: Styling.shellStyle === "orbital" ? 0 : -1
+                            backgroundOpacity: Styling.orbitalFamily ? 0 : -1
                             Rectangle {
                                 visible: statusBubble.markerSpace > 0
                                 anchors.left: parent.left
@@ -785,7 +785,7 @@ Item {
                                     Layout.preferredWidth: 14
                                     objectName: "assistantSessionTabStatus"
                                     text: sessionTab.statusSymbol
-                                    color: sessionTab.needsAnswer ? Colors.overPrimary : sessionTab.selected ? Colors.primary : Colors.overSurface
+                                    color: sessionTab.needsAnswer ? Colors.overPrimary : sessionTab.selected && Styling.shellStyle !== "orbit-dither" ? Colors.primary : Colors.overSurface
                                     font.family: Icons.font
                                     font.pixelSize: 12
                                     horizontalAlignment: Text.AlignHCenter
@@ -799,7 +799,7 @@ Item {
                                         const shortTitle = title.split(" ").slice(0, 5).join(" ").slice(0, 32).trim();
                                         return shortTitle + (shortTitle.length < title.length ? "…" : "");
                                     }
-                                    color: sessionTab.needsAnswer ? Colors.overPrimary : sessionTab.selected ? Colors.primary : Colors.overSurface
+                                    color: sessionTab.needsAnswer ? Colors.overPrimary : sessionTab.selected && Styling.shellStyle !== "orbit-dither" ? Colors.primary : Colors.overSurface
                                     opacity: sessionTab.needsAnswer || sessionTab.selected ? 1 : 0.75
                                     font.family: Config.theme.font
                                     font.pixelSize: Styling.fontSize(-2)

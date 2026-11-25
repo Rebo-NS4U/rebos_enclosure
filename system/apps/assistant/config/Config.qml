@@ -726,6 +726,7 @@ Singleton {
             ]
             property int sidebarWidth: 400
             property string sidebarPosition: "right"
+            property string sidebarStyle: ""
             property bool sidebarPinnedOnStartup: false
         }
     }
@@ -792,7 +793,8 @@ Singleton {
     property bool lightMode: theme.lightMode
 
     readonly property int controlBorderWidth: Math.max(0, Math.min(6, theme.controlBorderWidth))
-    property int roundness: theme.roundness
+    // Orbit Dither keeps square pixel corners across Dweebo.
+    property int roundness: ai.sidebarStyle === "orbit-dither" ? 0 : theme.roundness
     property string defaultFont: theme.font
     property int animDuration: theme.animDuration
     property bool tintIcons: theme.tintIcons

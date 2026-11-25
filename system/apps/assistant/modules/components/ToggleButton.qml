@@ -19,7 +19,7 @@ Button {
     property color iconColor: Styling.srItem("overprimary") || Colors.foreground
     property bool enableShadow: false
     readonly property bool hardware: Styling.shellStyle === "terminal-hardware"
-    readonly property bool outlined: hardware || Styling.shellStyle === "orbital"
+    readonly property bool outlined: hardware || Styling.orbitalFamily
     hoverEnabled: true
     // Radius handling
     property real radius: 0

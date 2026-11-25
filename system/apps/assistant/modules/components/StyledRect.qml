@@ -61,9 +61,11 @@ ClippingRectangle {
     property color item: itemColor
 
     readonly property real rectOpacity: backgroundOpacity >= 0 ? backgroundOpacity : variantConfig.opacity
-    readonly property bool usesDitherGrid: false
+    // Orbit Dither fills share the wallpaper's ordered 4x4 dither grid.
+    readonly property bool usesDitherGrid: (styleOverride || Styling.shellStyle) === "orbit-dither"
     readonly property real ditherCellSize: Styling.ditherCellSize
-    readonly property bool ditheredOutline: usesDitherGrid
+    // Orbit Dither keeps solid pixel wires, so its outlines are not dithered.
+    readonly property bool ditheredOutline: usesDitherGrid && (styleOverride || Styling.shellStyle) !== "orbit-dither"
         && enableBorder && border.width > 0 && border.color.a > 0
 
     // Check if gradient is actually a single color (optimization: treat as solid)
@@ -405,7 +407,7 @@ ClippingRectangle {
     Loader {
         anchors.fill: parent
         anchors.margins: 4
-        active: (root.styleOverride || Styling.shellStyle) === "orbital"
+        active: ["orbital", "orbit-dither"].includes(root.styleOverride || Styling.shellStyle)
             && root.variant === "popup" && root.enableBorder && root.border.width > 0
             && root.rectOpacity > 0 && !root.hasFillColor && width > 8 && height > 8
         sourceComponent: Rectangle {

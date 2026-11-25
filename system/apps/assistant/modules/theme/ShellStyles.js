@@ -62,7 +62,45 @@ function ditherCellSize(strength) {
     return 1 + value * 0.04;
 }
 
+// Orbit Dither: the Orbit wallpaper's 1-bit dither pass as a sidebar style.
+// Black paper, ink text, violet wire outlines and ordered-dither accent fills
+// for hover and selection, with square pixel corners (see Styling.radius).
+var sidebarStyles = [
+    {id: "orbit-dither", label: "Orbit Dither", font: "Departure Mono", description: "Black paper, violet pixel wires and ordered-dither highlights matching the Orbit wallpaper."}
+];
+
+function orbitDitherSurface(variant, p) {
+    var paper = "#000000", ink = p.foreground, wire = p.primary;
+    var faintWire = mix(paper, wire, 0.38), dimWire = mix(paper, wire, 0.6);
+    var fill = paper, item = ink, opacity = 1, border = [faintWire, 1], dither = false, dot = paper;
+    switch (variant) {
+    case "transparent": case "barbg": opacity = 0; border = [paper, 0]; break;
+    case "bg": case "popup": border = [wire, 2]; break;
+    case "internalbg": border = [dimWire, 1]; break;
+    case "focus": case "surfaceVariant":
+        dither = true; dot = mix(paper, wire, 0.5); border = [wire, 1]; break;
+    case "primary": fill = wire; item = p.onPrimary; border = [wire, 0]; break;
+    case "primaryfocus":
+        dither = true; fill = wire; dot = mix(wire, ink, 0.45); item = p.onPrimary; border = [ink, 1]; break;
+    case "secondary": case "secondaryfocus": fill = p.secondary; item = p.onSecondary; border = [p.secondary, 0]; break;
+    case "tertiary": case "tertiaryfocus": fill = p.tertiary; item = p.onTertiary; border = [p.tertiary, 0]; break;
+    case "error": case "errorfocus": fill = p.error; item = p.onError; border = [p.error, 0]; break;
+    case "overprimary": item = wire; border = [wire, 1]; break;
+    case "oversecondary": item = p.secondary; border = [p.secondary, 1]; break;
+    case "overtertiary": item = p.tertiary; border = [p.tertiary, 1]; break;
+    case "overerror": item = p.error; border = [p.error, 1]; break;
+    }
+    return {
+        gradient: [[fill, 0]], gradientType: dither ? "halftone" : "linear", gradientAngle: 0,
+        gradientCenterX: 0.5, gradientCenterY: 0.5,
+        halftoneDotMin: dither ? 2 : 0, halftoneDotMax: dither ? 2 : 0, halftoneStart: 0, halftoneEnd: 1,
+        halftoneDotColor: dither ? dot : fill, halftoneBackgroundColor: fill,
+        border: border, itemColor: item, opacity: opacity
+    };
+}
+
 function surface(style, variant, p, ditherStrength) {
+    if (style === "orbit-dither") return orbitDitherSurface(variant, p);
     if (style === "dithered") style = "quiet"; // Compatibility with saved appearances.
     var strength = Number.isFinite(ditherStrength) ? Math.max(0, Math.min(100, ditherStrength)) : 20;
     var colorful = style === "colorful", dithered = style === "dithered", quiet = style === "quiet" || dithered;

@@ -10,7 +10,7 @@ Singleton {
     readonly property FontLoader dotTypeface: FontLoader {
         source: root.shellStyle === "glyph" ? Qt.resolvedUrl("fonts/Doto.ttf") : ""
     }
-    readonly property string displayFont: shellStyle === "orbital" ? "Departure Mono"
+    readonly property string displayFont: orbitalFamily ? "Departure Mono"
         : dotTypeface.status === FontLoader.Ready ? dotTypeface.name : Config.theme.font
     readonly property string defaultFont: Config.defaultFont
 
@@ -24,14 +24,20 @@ Singleton {
         return Qt.rgba(value.r, value.g, value.b, opacity);
     }
 
-    readonly property string shellStyle: Config.theme?.shellStyle === "dithered" ? "quiet" : (Config.theme?.shellStyle ?? "glass")
+    readonly property string sharedStyle: Config.theme?.shellStyle === "dithered" ? "quiet" : (Config.theme?.shellStyle ?? "glass")
+    // Dweebo may wear its own style (ai.json "sidebarStyle"); the bar keeps the shared theme.
+    readonly property string shellStyle: ShellStyles.sidebarStyles.some(style => style.id === Config.ai?.sidebarStyle)
+        ? Config.ai.sidebarStyle : sharedStyle
+    readonly property bool orbitalFamily: shellStyle === "orbital" || shellStyle === "orbit-dither"
     readonly property bool unifiedStyle: shellStyle !== "custom"
-    readonly property real ditherCellSize: ShellStyles.ditherCellSize(Config.theme.ditherStrength)
+    // Orbit Dither matches the wallpaper's 2px dither cells.
+    readonly property real ditherCellSize: shellStyle === "orbit-dither" ? 2 : ShellStyles.ditherCellSize(Config.theme.ditherStrength)
     readonly property real ditherEdgeWidth: Math.max(1, Math.round(ditherCellSize * 0.75))
 
     function radius(offset: real): real {
         // Keep the argument for existing callers; all corners share one metric.
-        return Math.max(Config.roundness, 0);
+        // Orbit Dither keeps square pixel corners like the wallpaper.
+        return shellStyle === "orbit-dither" ? 0 : Math.max(Config.roundness, 0);
     }
 
     function fontSize(offset: real): real {
