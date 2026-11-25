@@ -35,7 +35,7 @@ Item {
         }
     }
 
-    Flickable {
+    FocusFlickable {
         id: viewport
         objectName: "controls-page-viewport"
         anchors.top: header.bottom

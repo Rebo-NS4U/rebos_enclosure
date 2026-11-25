@@ -138,6 +138,8 @@ Item {
             // Slider track
             StyledSlider {
                 id: volSlider
+                objectName: "controls-volSlider"
+                Accessible.name: "Output volume"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 18
                 value: root.volume
@@ -168,7 +170,7 @@ Item {
             Layout.fillHeight: true
             implicitHeight: Math.min(320, scrollContent.implicitHeight)
 
-            Flickable {
+            FocusFlickable {
                 anchors.fill: parent
                 contentHeight: scrollContent.implicitHeight
                 interactive: contentHeight > height
@@ -195,7 +197,7 @@ Item {
                     Repeater {
                         model: root.outputDevices
 
-                        delegate: Item {
+                        delegate: ThemeButton {
                             id: delegateRoot
                             required property PwNode modelData
 
@@ -204,63 +206,54 @@ Item {
                             }
 
                             Layout.fillWidth: true
+                            padding: Styling.spacing(10)
+                            verticalPadding: 0
+                            text: Audio.friendlyDeviceName(modelData)
+                            Accessible.description: isCurrent ? "Selected device" : ""
+                            onClicked: Audio.setDefaultSink(modelData)
                             implicitHeight: Styling.spacing(root.embedded ? 36 : 44)
 
                             readonly property bool isCurrent: delegateRoot.modelData === Audio.sink || String(delegateRoot.modelData.id) === root.activeSinkId
 
-                            StyledRect {
-                                anchors.fill: parent
+                            background: StyledRect {
                                 radius: Styling.radius(2)
-                                variant: delegateRoot.isCurrent || devMouse.containsMouse ? "focus" : "common"
+                                variant: delegateRoot.isCurrent || delegateRoot.hovered || delegateRoot.activeFocus ? "focus" : "common"
                                 enableBorder: true
-                                border.color: delegateRoot.isCurrent ? Colors.primary : Qt.alpha(Colors.outline, 0.2)
+                                border.color: delegateRoot.isCurrent || delegateRoot.activeFocus ? Colors.primary : Qt.alpha(Colors.outline, 0.2)
+                            }
 
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 10
-                                    spacing: Styling.spacing(8)
+                            contentItem: RowLayout {
+                                spacing: Styling.spacing(8)
 
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        font.hintingPreference: Font.PreferFullHinting
-                                        text: Icons.speakerHigh
-                                        font.family: Icons.font
-                                        font.pixelSize: Styling.fontSize(2)
-                                        color: Colors.overBackground
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        renderType: Text.NativeRendering
-                                        font.hintingPreference: Font.PreferFullHinting
-                                        text: Audio.friendlyDeviceName(delegateRoot.modelData)
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Styling.fontSize(0)
-                                        font.bold: delegateRoot.isCurrent
-                                        color: Colors.overBackground
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Text {
-                                        visible: delegateRoot.isCurrent
-                                        renderType: Text.NativeRendering
-                                        font.hintingPreference: Font.PreferFullHinting
-                                        text: Icons.check
-                                        font.family: Icons.font
-                                        font.pixelSize: Styling.fontSize(2)
-                                        color: Colors.primary
-                                    }
+                                Text {
+                                    renderType: Text.NativeRendering
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    text: Icons.speakerHigh
+                                    font.family: Icons.font
+                                    font.pixelSize: Styling.fontSize(2)
+                                    color: Colors.overBackground
                                 }
 
-                                MouseArea {
-                                    id: devMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        Audio.setDefaultSink(delegateRoot.modelData);
-                                    }
+                                Text {
+                                    Layout.fillWidth: true
+                                    renderType: Text.NativeRendering
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    text: delegateRoot.text
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Styling.fontSize(0)
+                                    font.bold: delegateRoot.isCurrent
+                                    color: Colors.overBackground
+                                    elide: Text.ElideRight
+                                }
+
+                                Text {
+                                    visible: delegateRoot.isCurrent
+                                    renderType: Text.NativeRendering
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    text: Icons.check
+                                    font.family: Icons.font
+                                    font.pixelSize: Styling.fontSize(2)
+                                    color: Colors.primary
                                 }
                             }
                         }
@@ -336,29 +329,18 @@ Item {
                                         Layout.minimumWidth: 0
                                         spacing: Styling.spacing(6)
 
-                                        Item {
-                                            implicitWidth: 16
-                                            implicitHeight: 16
-                                            Layout.alignment: Qt.AlignVCenter
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                renderType: Text.NativeRendering
-                                                font.hintingPreference: Font.PreferFullHinting
-                                                text: appDelegate.isAppMuted ? Icons.speakerSlash : (appDelegate.appVolume > 0.5 ? Icons.speakerHigh : (appDelegate.appVolume > 0 ? Icons.speakerLow : Icons.speakerSlash))
-                                                font.family: Icons.font
-                                                font.pixelSize: Styling.fontSize(-1)
-                                                color: BarAppearance.controlColor(!appDelegate.isAppMuted)
-                                            }
-
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    if (appDelegate.modelData?.audio) {
-                                                        appDelegate.modelData.audio.muted = !appDelegate.modelData.audio.muted;
-                                                    }
-                                                }
+                                        ThemeButton {
+                                            implicitWidth: Styling.spacing(24)
+                                            implicitHeight: implicitWidth
+                                            padding: 0
+                                            glyphSize: Styling.fontSize(-1)
+                                            glyph: appDelegate.isAppMuted ? Icons.speakerSlash : (appDelegate.appVolume > 0.5 ? Icons.speakerHigh : (appDelegate.appVolume > 0 ? Icons.speakerLow : Icons.speakerSlash))
+                                            Accessible.name: (appDelegate.isAppMuted ? "Unmute " : "Mute ") +
+                                                Audio.appNodeDisplayName(appDelegate.modelData)
+                                            emphasized: appDelegate.isAppMuted
+                                            onClicked: {
+                                                if (appDelegate.modelData?.audio)
+                                                    appDelegate.modelData.audio.muted = !appDelegate.modelData.audio.muted;
                                             }
                                         }
 

@@ -111,7 +111,27 @@ ShellRoot {
       control.activated(); tester.wait(50);
       if (bar.currentMode !== "devices" || !tester.findChild(bar, "controls-battery"))
        throw Error("The bar control must open the shared page");
-      bar.collapse(); tester.wait(50);
+      const volume = tester.findChild(bar, "controls-volSlider");
+      volume.forceActiveFocus();
+      tester.keyClick(Qt.Key_End);
+      tester.keyClick(Qt.Key_Left);
+      if (!volume.activeFocus || Math.abs(volume.value - 0.99) > 0.001)
+       throw Error("Volume keyboard adjustment failed");
+      tester.keyClick(Qt.Key_Home);
+      if (volume.value !== 0) throw Error("Home did not reset the slider");
+      const micSlider = tester.findChild(bar, "controls-micSlider");
+      micSlider.forceActiveFocus();
+      tester.keyClick(Qt.Key_Tab); tester.wait(30);
+      const viewport = tester.findChild(bar, "controls-page-viewport");
+      const focused = host.Window.window.activeFocusItem;
+      const focusedY = focused.mapToItem(viewport, 0, 0).y;
+      if (focused === micSlider || (size === 640 && (viewport.contentY <= 0 ||
+          focusedY < 0 || focusedY + focused.height > viewport.height + 1)))
+       throw Error("Tab must bring the focused control into view");
+      tester.keyClick(Qt.Key_Escape); tester.wait(50);
+      if (bar.currentMode !== "dashboard") throw Error("Escape must return to dashboard");
+      tester.keyClick(Qt.Key_Escape); tester.wait(50);
+      if (bar.islandActive) throw Error("Escape must close dashboard");
      }
      bar.destroy(); tester.wait(50);
     }
