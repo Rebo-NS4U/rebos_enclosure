@@ -52,7 +52,34 @@ vec3 cellHash(vec3 c) {
                           dot(c, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
 }
 
-vec2 terrain(vec3 p, int kind) {
+float crater(vec3 p, vec3 center, float radius, vec3 light) {
+    center = normalize(center);
+    float d = distance(p, center) / radius;
+    float floorMask = 1.0 - smoothstep(0.56, 0.92, d);
+    float wall = smoothstep(0.38, 0.84, d) * (1.0 - smoothstep(0.89, 1.22, d));
+    vec3 inward = center - dot(center, p) * p;
+    float wallLight = dot(inward, light) / max(length(inward), 0.001);
+    return -46.0 * floorMask + wall * (25.0 + 83.0 * wallLight);
+}
+
+float lunarTerrain(vec3 p, vec3 light) {
+    // Broad, irregular maria remain visible when the moon is only 22 pixels wide.
+    float terrain = sin(dot(p, vec3(4.0, -3.0, 5.0)))
+                  + 0.48 * sin(dot(p, vec3(-9.0, 8.0, 2.0)))
+                  + 0.25 * sin(dot(p, vec3(15.0, 12.0, -7.0)));
+    float tone = mix(100.0, 208.0, smoothstep(-0.62, 0.48, terrain));
+    tone += 9.0 * sin(23.0 * p.x + 4.0 * cos(19.0 * p.y)) * sin(17.0 * p.z);
+    tone += crater(p, vec3(-0.55, -0.28, 0.79), 0.29, light);
+    tone += crater(p, vec3( 0.37,  0.34, 0.86), 0.23, light);
+    tone += crater(p, vec3( 0.72, -0.38, 0.58), 0.18, light);
+    tone += crater(p, vec3(-0.68,  0.54, 0.48), 0.16, light);
+    tone += crater(p, vec3( 0.55, -0.16,-0.82), 0.31, light);
+    tone += crater(p, vec3(-0.60,  0.34,-0.72), 0.24, light);
+    tone += crater(p, vec3(-0.21, -0.63,-0.75), 0.15, light);
+    return clamp(tone / 255.0, 0.0, 1.0);
+}
+
+vec2 terrain(vec3 p, int kind, vec3 terrainLight) {
     float x = p.x, y = p.y, z = p.z;
     float phase = float(kind) * 1.83;
     float lon = atan(x, z) + phase;
@@ -78,9 +105,7 @@ vec2 terrain(vec3 p, int kind) {
         accent = land < 0.36 && abs(y) < 0.77;
         tone = abs(y) > 0.77 ? 248.0 : accent ? 102.0 : 186.0 + 49.0 * sin(8.0 * y - lon);
     } else if (kind == 4) {
-        float basin = min(distance(p, vec3(0.45, -0.38, 0.81)),
-                          min(distance(p, vec3(-0.61, 0.26, 0.73)), distance(p, vec3(0.50, 0.46, -0.84))));
-        tone = basin < 0.27 ? 48.0 : basin < 0.39 ? 245.0 : 140.0 + 36.0 * sin(17.0 * y + 6.0 * lon);
+        return vec2(lunarTerrain(p, terrainLight), 1.0);
     } else if (kind == 5) {
         float belt = sin(21.0 * y + 0.21 * sin(3.0 * lon));
         accent = belt < -0.75;
@@ -130,10 +155,17 @@ void main() {
     float lat = asin(clamp(y, -1.0, 1.0));
     vec3 light = vec3(0.8 * cos(bearing), 0.8 * sin(bearing), 0.6);
     float illumination = max(0.0, dot(normal, light));
+    int kind = int(family);
+    vec3 terrainLight = light;
+    if (kind == 4) {
+        // Apply the same inverse tilt and spin to the light as to the terrain.
+        float lightZ = -0.28 * light.y + 0.96 * light.z;
+        terrainLight = vec3(c * light.x - s * lightZ, 0.96 * light.y + 0.28 * light.z,
+                            s * light.x + c * lightZ);
+    }
     if (printMode > 0.5) {
         // Continuous terrain (no facets): halftone dots carry the gradients.
-        vec2 surface = terrain(vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)), int(family));
-        int kind = int(family);
+        vec2 surface = terrain(vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)), kind, terrainLight);
         // Most terrain sits between shadow and mid so the globe prints with
         // solid ink coverage; only the brightest features reach the light stop.
         float t = smoothstep(0.0, 1.0, surface.x);
@@ -154,12 +186,14 @@ void main() {
         fragColor = vec4(clamp(col, 0.0, 1.0), 1.0) * printMarker * cover;
         return;
     }
-    // Sample staggered cells to retain the original faceted terrain.
-    float row = floor((lat + pi / 2.0) * 16.0 / pi);
-    float offset = 0.5 * mod(row, 2.0);
-    lon = (floor(lon * 18.0 / pi - offset) + offset + 0.5) * pi / 18.0;
-    lat = (row + 0.5) * pi / 16.0 - pi / 2.0;
-    vec2 material = terrain(vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)), int(family));
+    // Keep the moon's crater rims round while the other families retain their facets.
+    if (kind != 4) {
+        float row = floor((lat + pi / 2.0) * 16.0 / pi);
+        float offset = 0.5 * mod(row, 2.0);
+        lon = (floor(lon * 18.0 / pi - offset) + offset + 0.5) * pi / 18.0;
+        lat = (row + 0.5) * pi / 16.0 - pi / 2.0;
+    }
+    vec2 material = terrain(vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)), kind, terrainLight);
     // Lift the sunward terrain and catch the light along the edge of the globe.
     float rim = smoothstep(0.75, 0.96, r) * max(0.0, dot(point, light.xy));
     float value = min(1.0, material.x * (0.48 + 0.18 * highlight + (0.64 + 0.42 * highlight) * illumination)
