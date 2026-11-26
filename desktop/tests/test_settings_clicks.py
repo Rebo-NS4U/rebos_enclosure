@@ -461,6 +461,11 @@ ShellRoot {
       tester.wait(50);
       tester.mouseClick(pixel);
       tester.tryVerify(() => orbit.saved?.halftoneSampling === "pixel" && pixel.checked, 3000, "Per-pixel sampling is saved");
+      const darkStock = fixture.find(orbit, "orbit-halftoneStock-dark");
+      categoryScroller.contentY = Math.max(0, darkStock.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(darkStock);
+      tester.tryVerify(() => orbit.saved?.halftoneStock === "dark" && darkStock.checked, 3000, "Dark print stock is saved");
       const dither = fixture.find(orbit, "orbit-renderMode-dither");
       categoryScroller.contentY = Math.max(0, dither.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
       tester.wait(50);
@@ -657,7 +662,9 @@ class SettingsClickTests(unittest.TestCase):
                 '    paper="#000000", ink="#f2f2f2", accent="#d71921",\n'
                 '    orbitSpeed=1, starCount=560, showLabels=True, wellAction="",\n'
                 '    renderMode="dither", halftoneDotSize=8, halftoneSampling="center",\n'
-                '    halftoneOverlap=True, halftoneGooeyness=0.25, halftoneInks="press")\n'
+                '    halftoneOverlap=True, halftoneGooeyness=1, halftoneInks="press",\n'
+                '    halftoneStock="light", halftoneSoftness=1, halftoneGridNoise=0.2,\n'
+                '    halftoneContrast=1, halftoneGrain=0, halftoneGrainOverlay=0)\n'
                 'assert sys.argv[1:3] == ["ipc", "-p"]\n'
                 'assert sys.argv[4:7] == ["call", "settings", "appearance"]\n'
                 'values.update(json.loads(sys.argv[7]))\n'
