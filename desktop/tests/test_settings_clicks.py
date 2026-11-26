@@ -449,6 +449,23 @@ ShellRoot {
       tester.mouseClick(launcherOption());
       tester.tryVerify(() => orbit.saved?.wellAction === "launcher" &&
        wellAction.currentValue === "launcher", 3000, "Gravity well click saves App launcher");
+      const halftone = fixture.find(orbit, "orbit-halftone-controls");
+      fixture.check(!halftone.visible, "Halftone controls stay hidden in dither mode");
+      const cmyk = fixture.find(orbit, "orbit-renderMode-cmyk");
+      categoryScroller.contentY = Math.max(0, cmyk.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(cmyk);
+      tester.tryVerify(() => orbit.saved?.renderMode === "cmyk" && halftone.visible, 3000, "CMYK halftone render is saved");
+      const pixel = fixture.find(orbit, "orbit-halftoneSampling-pixel");
+      categoryScroller.contentY = Math.max(0, pixel.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(pixel);
+      tester.tryVerify(() => orbit.saved?.halftoneSampling === "pixel" && pixel.checked, 3000, "Per-pixel sampling is saved");
+      const dither = fixture.find(orbit, "orbit-renderMode-dither");
+      categoryScroller.contentY = Math.max(0, dither.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(dither);
+      tester.tryVerify(() => orbit.saved?.renderMode === "dither" && !halftone.visible, 3000, "Dither render can be restored");
       categoryScroller.contentY = Math.max(0, orbitToggle.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
       tester.wait(50);
       tester.mouseClick(orbitToggle);
@@ -638,7 +655,9 @@ class SettingsClickTests(unittest.TestCase):
                 'state = Path("orbit-appearance.json")\n'
                 'values = json.loads(state.read_text()) if state.exists() else dict(\n'
                 '    paper="#000000", ink="#f2f2f2", accent="#d71921",\n'
-                '    orbitSpeed=1, starCount=560, showLabels=True, wellAction="")\n'
+                '    orbitSpeed=1, starCount=560, showLabels=True, wellAction="",\n'
+                '    renderMode="dither", halftoneDotSize=8, halftoneSampling="center",\n'
+                '    halftoneOverlap=True, halftoneGooeyness=0.25, halftoneInks="press")\n'
                 'assert sys.argv[1:3] == ["ipc", "-p"]\n'
                 'assert sys.argv[4:7] == ["call", "settings", "appearance"]\n'
                 'values.update(json.loads(sys.argv[7]))\n'

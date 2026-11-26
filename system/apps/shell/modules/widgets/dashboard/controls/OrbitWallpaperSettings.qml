@@ -19,6 +19,13 @@ SettingsGroup {
     property bool checkedConnection: false
     readonly property string accent: pending.accent ?? inFlight.accent ?? saved?.accent ?? "#d71921"
     readonly property string wellAction: pending.wellAction ?? inFlight.wellAction ?? saved?.wellAction ?? ""
+    readonly property bool renderControls: typeof saved?.renderMode === "string"
+    readonly property string renderMode: setting("renderMode", "dither")
+
+    // Latest value for a key: unsent edit, then in-flight edit, then saved.
+    function setting(key, fallback) {
+        return pending[key] ?? inFlight[key] ?? saved?.[key] ?? fallback;
+    }
     readonly property var wellActions: [
         { label: "Animation only", value: "" },
         { label: "App launcher", value: "launcher" },
@@ -81,6 +88,100 @@ SettingsGroup {
             valueRole: "value"
             currentIndex: root.wellActions.findIndex(action => action.value === root.wellAction)
             onActivated: index => root.apply({wellAction: root.wellActions[index].value})
+        }
+    }
+
+    component Choice: RowLayout {
+        id: choice
+        required property string label
+        required property string key
+        required property var options
+        Layout.fillWidth: true
+        StyledText { text: choice.label; Layout.fillWidth: true }
+        Repeater {
+            model: choice.options
+            delegate: SettingsButton {
+                required property var modelData
+                objectName: "orbit-" + choice.key + "-" + modelData.value
+                text: modelData.label
+                Accessible.name: choice.label + ", " + text
+                checked: root.setting(choice.key, "") === modelData.value
+                onClicked: root.apply({[choice.key]: modelData.value})
+            }
+        }
+    }
+
+    component Amount: ColumnLayout {
+        id: amount
+        required property string label
+        required property string key
+        required property real minimum
+        required property real maximum
+        required property real fallback
+        property int decimals: 2
+        readonly property real configValue: root.setting(key, fallback)
+        property bool ready: false
+        Layout.fillWidth: true
+        spacing: 2
+        function fraction() { return (configValue - minimum) / (maximum - minimum); }
+        onConfigValueChanged: if (!control.pressed) { ready = false; control.value = fraction(); ready = true; }
+        Component.onCompleted: { control.value = fraction(); ready = true; }
+        RowLayout {
+            Layout.fillWidth: true
+            StyledText { text: amount.label; Layout.fillWidth: true }
+            StyledText {
+                text: Number(amount.minimum + control.value * (amount.maximum - amount.minimum)).toFixed(amount.decimals)
+                color: Colors.overSurfaceVariant
+            }
+        }
+        StyledSlider {
+            id: control
+            objectName: "orbit-" + amount.key
+            scroll: false
+            tooltip: false
+            Layout.fillWidth: true
+            Layout.preferredHeight: 26
+            stepSize: 0.01
+            snapMode: "always"
+            smoothDrag: false
+            onValueChanged: {
+                const real = amount.minimum + value * (amount.maximum - amount.minimum);
+                if (amount.ready && Math.abs(real - amount.configValue) > 0.005)
+                    root.apply({[amount.key]: Number(real.toFixed(amount.decimals))});
+            }
+        }
+    }
+
+    Choice {
+        visible: root.renderControls
+        label: "Render style"
+        key: "renderMode"
+        options: [{value: "dither", label: "Dither"}, {value: "cmyk", label: "CMYK halftone"}]
+    }
+
+    ColumnLayout {
+        objectName: "orbit-halftone-controls"
+        visible: root.renderControls && root.renderMode === "cmyk"
+        Layout.fillWidth: true
+        spacing: Styling.spacing(6)
+        Choice {
+            label: "Dot sampling"
+            key: "halftoneSampling"
+            options: [{value: "center", label: "Dot centre"}, {value: "pixel", label: "Per pixel"}]
+        }
+        SettingsToggleRow {
+            objectName: "orbit-halftoneOverlap"
+            label: "Overlapping dots"
+            description: "Dots may grow into neighbouring cells"
+            checked: root.setting("halftoneOverlap", true)
+            onToggled: checked => root.apply({halftoneOverlap: checked})
+        }
+        Amount { label: "Gooeyness"; key: "halftoneGooeyness"; minimum: 0; maximum: 1; fallback: 0.25 }
+        Amount { label: "Dot size"; key: "halftoneDotSize"; minimum: 4; maximum: 32; fallback: 8; decimals: 1 }
+        Choice {
+            label: "Inks"
+            key: "halftoneInks"
+            options: [{value: "press", label: "Press"}, {value: "digital", label: "Digital"}]
         }
     }
 
