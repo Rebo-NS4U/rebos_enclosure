@@ -3042,7 +3042,7 @@ Item {
             MenuItem {
                 id: choice_prompt_writer
                 property string engine: StateService.get("lastPromptWriterEngine", "claude")
-                property string subtitle: "Drafts high-level prompts for other agents"
+                property string subtitle: "Asks questions to turn your idea into a vivid prompt"
                 property bool free: false
                 readonly property bool selected: Ai.activeSession.promptWriter
                 text: "Prompt Writer"
