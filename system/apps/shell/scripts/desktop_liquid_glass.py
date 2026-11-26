@@ -72,7 +72,10 @@ def render(enabled, mode='liquid', liquidity=0.8, refraction=4.0, edge_lighting=
             '            contrast 1\n'
             '        }\n'
             '    }\n')
-        header += ('layer-rule {\n    match namespace=r#"^rebos_shell$"#\n' + effect + '}\n'
+        # Bar menus are popups of the shell layer surface, so they need the
+        # same glass as the surface itself.
+        popups = '    popups {\n' + ''.join('    ' + line + '\n' for line in effect.splitlines()) + '    }\n'
+        header += ('layer-rule {\n    match namespace=r#"^rebos_shell$"#\n' + effect + popups + '}\n'
                    'window-rule {\n    match app-id=r#"^org[.]quickshell$"# title=r#"^rebos_shell Settings$"#\n' + effect + '}\n')
     return header
 
