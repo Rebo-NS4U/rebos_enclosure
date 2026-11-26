@@ -427,7 +427,7 @@ Item {
                     root.ringAccent.b, ring.focused ? 0.42 : 0.28)
                 property size itemSize: Qt.size(parent.width, parent.height)
                 property size ringSize: Qt.size(ring.rw, ring.rh)
-                property real stroke: ring.focused ? 1.3 : 1.0
+                property real stroke: 3.0
                 property real cornerRadius: ring.radius
                 property real innerAlpha: ring.focused ? 0.18 : 0.0
                 property real innerInset: 4.0

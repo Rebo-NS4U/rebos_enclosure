@@ -637,7 +637,7 @@
   "system/apps/shell/modules/shell/UnifiedShellPanel.qml": "ffb59d364b1ad6990c18eccefc82906681574dd0367e49907c7b4b8edc9a15c9",
   "system/apps/shell/modules/shell/WindowRing.frag": "16b2fd512e5fcab20b029450f28fb1da0db300e29dd79a203243c8d3c3756c48",
   "system/apps/shell/modules/shell/WindowRing.frag.qsb": "b1f84efbc1564611c20c29f57d3b14e3c03e538d7754432ed421129152a078f8",
-  "system/apps/shell/modules/shell/WindowRings.qml": "ecd8fb2b908a3a5ad3e8557219c77ee7b991ea9b18048bc3d47289af4357587b",
+  "system/apps/shell/modules/shell/WindowRings.qml": "8a4fa4f3d602da4f661bffde10c40318260cac8a9d8f754109af54b71822371e",
   "system/apps/shell/modules/shell/osd/LockKeyOSD.qml": "f53ebd4de94a92d073804705995fa1897e186ff804933d37ded06064f90b49a2",
   "system/apps/shell/modules/shell/osd/LockKeyToast.qml": "74083d5ba68063bb9dccc69f1dc30ef02ee803b0cb9fea1d771ec661f63ce65a",
   "system/apps/shell/modules/shell/osd/OSD.qml": "f67e9e353ce9c28b51ee0bae3415c4f652b0912b232e5eecd97756c7a54bdea4",
