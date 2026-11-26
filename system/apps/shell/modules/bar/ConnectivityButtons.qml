@@ -17,8 +17,11 @@ Row {
 
         required property string glyph
         required property string label
+        // Glyph used to size the whole icon family, so state changes (signal
+        // level, connected, off) keep their natural proportions.
+        required property string referenceGlyph
         required property string panel
-        property real targetInkHeight: Styling.spacing(15)
+        property real targetInkHeight: Styling.spacing(14)
 
         width: Styling.spacing(24)
         height: root.buttonHeight
@@ -27,16 +30,15 @@ Row {
         Accessible.name: label
         Accessible.onPressAction: root.openPanel(panel)
 
-        // Measure each glyph's ink box at a fixed reference size so Wi-Fi and
-        // Bluetooth icons share one visual height instead of following the
-        // font's per-glyph outline size.
+        // Measure the family's reference glyph at a fixed size so Wi-Fi and
+        // Bluetooth share one visual height without stretching small glyphs.
         FontMetrics {
             id: iconMetrics
             font.family: Icons.font
             font.pixelSize: 100
         }
 
-        readonly property rect inkBox: iconMetrics.tightBoundingRect(button.glyph)
+        readonly property rect inkBox: iconMetrics.tightBoundingRect(button.referenceGlyph)
         readonly property real inkHeight: Math.max(1, inkBox.height)
         readonly property real iconSize: Math.min(root.buttonHeight, 100 * button.targetInkHeight / inkHeight)
 
@@ -71,18 +73,20 @@ Row {
     NetworkButton {
         objectName: "bar-wifi"
         panel: "wifi"
-        label: NetworkService.wifiConnected ? "Wi-Fi connected" : "Wi-Fi disconnected"
-        glyph: NetworkService.wifiConnected
-            ? (NetworkService.networkStrength > 80 ? Icons.wifiHigh
-             : NetworkService.networkStrength > 55 ? Icons.wifiMedium
-             : NetworkService.networkStrength > 30 ? Icons.wifiLow
-             : Icons.wifiNone)
-            : Icons.wifiOff
+        referenceGlyph: Icons.wifiHigh
+        label: !NetworkService.wifiEnabled ? "Wi-Fi off"
+            : NetworkService.wifiConnected ? "Wi-Fi connected" : "Wi-Fi disconnected"
+        glyph: !NetworkService.wifiEnabled ? Icons.wifiOff
+            : !NetworkService.wifiConnected ? Icons.wifiX
+            : NetworkService.networkStrength > 66 ? Icons.wifiHigh
+            : NetworkService.networkStrength > 33 ? Icons.wifiMedium
+            : Icons.wifiLow
     }
 
     NetworkButton {
         objectName: "bar-bluetooth"
         panel: "bluetooth"
+        referenceGlyph: Icons.bluetooth
         label: !BluetoothService.enabled ? "Bluetooth off"
             : BluetoothService.connected ? "Bluetooth connected" : "Bluetooth on"
         glyph: !BluetoothService.enabled ? Icons.bluetoothOff
