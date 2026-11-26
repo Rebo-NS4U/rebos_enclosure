@@ -6,6 +6,7 @@ PathChanged=@HOME@/.cache/rebos_shell/wallpapers.json
 PathChanged=@HOME@/.cache/rebos_shell/effective-palette.json
 PathChanged=@HOME@/.config/enclosure/shell/config/theme.json
 PathChanged=@HOME@/.config/enclosure/shell/config/bar.json
+PathChanged=@HOME@/.config/enclosure/orbit-wallpaper/appearance.ini
 Unit=greeter-sync.service
 
 [Install]
