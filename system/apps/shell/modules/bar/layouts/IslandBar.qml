@@ -954,7 +954,7 @@ Item {
                         color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
                     }
 
-                    // Clock with an Orbit wire frame and Departure Mono digits
+                    // Clock with Departure Mono digits
                     Item {
                         Layout.alignment: Qt.AlignVCenter
                         implicitHeight: root.islandHeight
@@ -972,21 +972,11 @@ Item {
                             anchors.fill: parent
                             anchors.topMargin: (root.islandHeight - Styling.fontSize(0) * 1.9) / 2
                             anchors.bottomMargin: anchors.topMargin
-                            radius: Styling.radius(2)
-                            // Carry the bar's accent into the frame instead of
-                            // floating a neutral gray outline over the theme.
-                            color: dateMouse.containsMouse
-                                ? Qt.alpha(Colors.primary, 0.18)
-                                : Qt.alpha(Colors.primary, 0.06)
-                            border.width: 1
-                            border.color: dateMouse.containsMouse
-                                ? Colors.primary
-                                : Qt.alpha(Colors.primary, 0.75)
+                            radius: height / 2
+                            // Match the other bar controls: no resting frame,
+                            // just a soft hover wash.
+                            color: dateMouse.containsMouse ? Qt.alpha(Colors.primary, 0.12) : "transparent"
                             Behavior on color {
-                                enabled: Config.animDuration > 0
-                                ColorAnimation { duration: Math.min(Config.animDuration, 150) }
-                            }
-                            Behavior on border.color {
                                 enabled: Config.animDuration > 0
                                 ColorAnimation { duration: Math.min(Config.animDuration, 150) }
                             }
