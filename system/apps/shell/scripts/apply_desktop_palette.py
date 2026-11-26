@@ -98,18 +98,16 @@ def apply_niri_theme(p, home):
     radius = theme_radius(home)
     opacity = max(0, min(1, float(p.get('opacity', 1))))
     orbit = p.get('style') == 'orbit-wallpaper'
-    # The compositor draws a gradient on each rounded outline.
-    border = (f'        width 2\n        active-gradient from="{accent}" to="{p["secondary"]}" angle=35\n'
-              f'        inactive-gradient from="{p["outlineVariant"]}" to="{p["secondary"]}80" angle=35\n'
-              if orbit else '')
-    ring = (f'        on\n        width 2\n        active-gradient from="{p["secondary"]}60" to="{accent}" angle=145\n'
-            if orbit else '')
+    # Orbit draws one solid accent line around the window; it follows the
+    # configured accent and fades to a muted tone when the window is inactive.
+    border = '        width 2\n' if orbit else ''
+    ring = '        on\n        width 2\n' if orbit else ''
     write(home / '.cache/rebos_shell/niri-colors.kdl',
           '// Generated from the effective QuickShell palette and theme geometry.\n'
           'layout {\n'
           '    border {\n'
           f'        active-color "{accent}"\n'
-          f'        inactive-color "{p["secondary"]}99"\n{border}'
+          f'        inactive-color "{p["outlineVariant"]}"\n{border}'
           '    }\n'
           '    focus-ring {\n'
           f'        active-color "{accent}"\n'

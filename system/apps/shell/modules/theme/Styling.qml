@@ -64,7 +64,8 @@ Singleton {
             error: Colors.error.toString(), onError: Colors.overError.toString()
         }, Config.theme.ditherStrength, buttonSurface, inputSurface);
         if (style === "orbit-wallpaper" && ["bar", "bg", "popup"].includes(variant))
-            result.opacity = 1;
+            // Translucent so the compositor's liquid glass shows through.
+            result.opacity = 0.55;
         else if ((variant === "bg" || variant === "popup") && Config.theme.shellTransparency >= 0)
             result.opacity = 1 - Config.theme.shellTransparency / 100;
         return result;
