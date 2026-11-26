@@ -6,6 +6,7 @@ import qs.config
 import qs.modules.components
 import qs.modules.services
 import qs.modules.theme
+import ".."
 
 Item {
     id: root
@@ -132,7 +133,14 @@ Item {
         Row {
             id: actions
             anchors.centerIn: parent
-            Button { label: "System controls"; glyph: Icons.speakerHigh; onActivated: root.openPanel("devices") }
+            AudioNetworkIndicator {
+                height: root.cell
+                onActivated: root.openPanel("devices")
+            }
+            BatteryBar {
+                height: root.cell
+                onActivated: root.openPanel("battery")
+            }
             Button { label: "Settings"; glyph: Icons.gear; onActivated: GlobalShortcuts.run("settings") }
             Button { label: "Power menu"; glyph: Icons.power; onActivated: Visibilities.togglePowerMenuForActive(root.outputName) }
         }

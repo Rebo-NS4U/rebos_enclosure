@@ -1,4 +1,4 @@
-"""Exercise centered bar geometry, circular controls and expanding panels offscreen."""
+"""Exercise centered bar geometry, status controls and expanding panels offscreen."""
 import json
 import os
 from pathlib import Path
@@ -37,7 +37,7 @@ ShellRoot {
       if (!body || Math.abs(body.x + body.width / 2 - size / 2) > 1)
        throw Error(name + " is not centered");
       const control = tester.findChild(bar, "bar-controls");
-      if (!control || !control.flat || control.width <= 0 || control.height <= 0)
+      if (!control || control.width <= 0 || control.height <= 0)
        throw Error(name + " missing the combined bar control");
       const pos = control.mapToItem(bar, 0, 0);
       if (pos.x < body.x || pos.x + control.width > body.x + body.width)
@@ -108,7 +108,7 @@ ShellRoot {
        if (lazy && (lazy.active || lazy.item)) throw Error(mode + " retained controls after close");
        if (bar.islandActive || (bar.targetWidth <= 0 || bar.targetWidth >= size - 32)) throw Error("Failed to collapse: " + bar.currentMode + " width=" + bar.targetWidth);
       }
-      control.activated(); tester.wait(50);
+      tester.mouseClick(control); tester.wait(50);
       if (bar.currentMode !== "devices" || !tester.findChild(bar, "controls-battery"))
        throw Error("The bar control must open the shared page");
       const volume = tester.findChild(bar, "controls-volSlider");

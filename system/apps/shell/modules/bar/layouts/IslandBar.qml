@@ -1061,16 +1061,14 @@ Item {
 
                     ReleaseUpdateButton {}
 
-                    VolumeSlider {
-                        objectName: "bar-controls"
-                        usePopup: false
-                        icon: Icons.gear
-                        tooltipText: "Controls"
-                        tooltipDescription: "Sound, microphone, and battery · Scroll for volume · Right-click to mute"
+                    AudioNetworkIndicator {
+                        Layout.alignment: Qt.AlignVCenter
                         onActivated: root.expand("devices")
-                        bar: root
-                        flat: true
-                        meterSize: root.islandHeight
+                    }
+
+                    BatteryBar {
+                        Layout.alignment: Qt.AlignVCenter
+                        onActivated: root.expand("battery")
                     }
 
                     // Separator before alerts
