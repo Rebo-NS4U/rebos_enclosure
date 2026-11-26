@@ -179,10 +179,13 @@ function surface(style, variant, p, ditherStrength, buttonSurface, inputSurface)
         // Printed outer sheets sit on the paper colour like the Orbit sky;
         // nested panes lift slightly and keep quiet hairlines.
         var sheet = outer || variant === "bar";
-        fill = mix(p.background, p.foreground, inset ? 0.015 : focused ? 0.09 : sheet ? 0.03 : 0.055);
+        // Ground colours are generated from the wallpaper palette: a quiet wash
+        // of its primary and tertiary hues over the background.
+        var wash = mix(p.primary, p.tertiary || p.primary, 0.35);
+        fill = mix(p.background, wash, inset ? 0.05 : focused ? 0.16 : sheet ? 0.10 : 0.12);
         item = p.foreground;
         opacity = 1;
-        border = [focused ? p.primary : sheet ? mix(fill, p.primary, 0.55) : mix(fill, p.foreground, 0.12), 1];
+        border = [focused ? p.primary : sheet ? mix(fill, p.primary, 0.75) : mix(fill, wash, 0.30), 1];
     }
     var clearGlass = style === "clear-glass";
     if (clearGlass && neutral) {

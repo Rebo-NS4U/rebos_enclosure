@@ -93,15 +93,15 @@ vec3 vivid(vec3 a) {
     return hi - lo > 1e-3 ? (a - lo) / (hi - lo) : vec3(0.0, 0.3, 1.0);
 }
 
-float bandWidth() { return ubuf.cellSize * 3.0; }
+float bandWidth() { return ubuf.cellSize * 2.6; }
 
 float bandPlate(vec2 px, vec2 cs, float shift, float lead) {
     vec2 cell = gridOf(px / ubuf.cellSize, cs, shift);
     vec2 centre = floor(cell) + 0.5;
-    float depth = -outlineDist(pixelOf(centre, cs, shift));
+    float depth = -outlineDist(pixelOf(centre, cs, shift)) - 1.0;
     float w = bandWidth();
     float amount = 1.0 - smoothstep(0.0, w, depth + lead);
-    float r = 0.40 * pow(amount, 1.1);
+    float r = 0.44 * pow(amount, 1.0);
     float aa = fwidth(cell.x) + fwidth(cell.y);
     float edge = 0.06 + 0.22 * ubuf.softness + aa;
     return (1.0 - smoothstep(r - edge, r + edge, length(cell - centre))) * step(0.02, r);
