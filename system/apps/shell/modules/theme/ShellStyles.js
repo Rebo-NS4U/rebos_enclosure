@@ -12,7 +12,8 @@ var styles = [
     {id: "terminal-hardware", label: "Terminal Hardware", font: "DejaVu Sans Mono", description: "Flat machined panels, inset bezels and sparse cooling vents."},
     {id: "frosted", font: "DejaVu Sans Mono", label: "Frosted Glass", description: "Softly tinted glass with a fine accent rim and a blurred backdrop."},
     {id: "colorful", font: "DejaVu Sans", label: "Tinted", description: "Smooth accent-tinted glass with a fine border and softly raised panels."},
-    {id: "clear-glass", label: "Clear Glass", font: "Noto Sans", description: "Clear glazing with a fine perimeter line and a narrow lower lip."}
+    {id: "clear-glass", label: "Clear Glass", font: "Noto Sans", description: "Clear glazing with a fine perimeter line and a narrow lower lip."},
+    {id: "cmyk-halftone", label: "Halftone Press", font: "DejaVu Sans", description: "Rotated cyan, magenta, yellow and black dot screens printed over the palette like ink on paper."}
 ];
 
 // Custom and unknown styles preserve the user's selected typeface.
@@ -172,6 +173,13 @@ function surface(style, variant, p, ditherStrength, buttonSurface, inputSurface)
         item = p.foreground;
         opacity = focused ? 0.93 : raised ? 0.85 : inset ? 0.76 : 0.83;
         border = [focused ? p.primary : mix(fill, p.foreground, raised ? 0.21 : 0.13), 1];
+    }
+    var halftone = style === "cmyk-halftone";
+    if (halftone && neutral) {
+        fill = mix(p.background, p.foreground, inset ? 0.02 : focused ? 0.10 : 0.05);
+        item = p.foreground;
+        opacity = 1;
+        border = [focused ? p.primary : mix(fill, p.foreground, 0.30), outer || focused ? 2 : 1];
     }
     var clearGlass = style === "clear-glass";
     if (clearGlass && neutral) {

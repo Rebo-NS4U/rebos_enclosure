@@ -31,7 +31,7 @@ ShellRoot {
   for (const role of ["overSurface","background","overPrimary","primary","surfaceContainerLow","outline","red","lightRed","green","lightGreen","yellow","lightYellow","lightBlue","magenta","lightMagenta","cyan","lightCyan","overSurfaceVariant","outlineVariant","error","surface","secondary","overSecondary","tertiary","overTertiary"]) p[role] = "#112233";
   p.background = "#262724"; p.outlineVariant = "#40e3e3dc"; p.opacity = 0.68;
   console.log("KITTY_CONFIG:" + JSON.stringify(generator.render(p)));
-  for (const style of ["monolith", "blueprint", "terminal-hardware", "frosted", "colorful", "glass-vault", "radar-station", "guilloche", "clear-glass", "canopy", "orbital", "metropolis"]) {
+  for (const style of ["monolith", "blueprint", "terminal-hardware", "frosted", "colorful", "glass-vault", "radar-station", "guilloche", "clear-glass", "canopy", "orbital", "metropolis", "cmyk-halftone"]) {
    p.style = style;
    console.log("STYLE_CONFIG:" + JSON.stringify({style:style, config:generator.render(p)}));
   }
@@ -61,6 +61,7 @@ ShellRoot {
                 'terminal-hardware': ('14 18', '2pt', 'block', 'powerline'),
                 'frosted': ('12 14', '0.5pt', 'beam', 'fade'),
                 'colorful': ('10 14', '1pt', 'beam', 'slant'),
+                'cmyk-halftone': ('12 16', '2pt', 'block', 'slant'),
             }
             styles = [json.loads(line.split('STYLE_CONFIG:',1)[1]) for line in (result.stdout+result.stderr).splitlines() if 'STYLE_CONFIG:' in line]
             self.assertEqual({value['style'] for value in styles}, set(expected))

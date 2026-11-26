@@ -109,6 +109,23 @@ Singleton {
                 if (root.themeReady) font = ShellStyles.fontForStyle(shellStyle, font);
             }
             property string shellStyle: "frosted"
+            property string cmykSampling: "center"
+            property bool cmykOverlap: true
+            property real cmykGooeyness: 0.25
+            property real cmykDotSize: 9
+            property real cmykGridNoise: 0
+            property real cmykSoftness: 0.15
+            property real cmykContrast: 1.1
+            property real cmykStrength: 0.55
+            property string cmykInks: "press"
+            property real cmykGainC: 0
+            property real cmykGainM: 0
+            property real cmykGainY: 0
+            property real cmykGainK: 0
+            property real cmykFloodC: 0
+            property real cmykFloodM: 0
+            property real cmykFloodY: 0
+            property real cmykFloodK: 0
             property string buttonFinish: "default"
             property string backgroundFinish: "default"
             property int shellTransparency: -1

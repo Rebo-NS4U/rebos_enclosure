@@ -24,11 +24,13 @@ for (const style of ['frosted-ceramic', 'suspended-film', 'circuit-glass', 'pris
         for app in ('shell', 'assistant', 'media/ui'):
             with self.subTest(app=app):
                 source = (ROOT / f'system/apps/{app}/modules/theme/ShellStyles.js').read_text().replace('.pragma library', '')
-                script = source + '''
+                script = f"const APP = '{app}';\n" + source + '''
 const assert = require('node:assert/strict');
 const ids = ['monolith','blueprint','terminal-hardware'];
 assert.deepEqual(styles.slice(0,3).map(s=>s.id), ['canopy','orbital','metropolis']);
-assert.deepEqual(styles.map(s => s.id).sort(), [...ids, 'frosted', 'colorful', 'glass-vault', 'radar-station', 'guilloche', 'canopy', 'orbital', 'metropolis', 'clear-glass'].sort());
+const expectedIds = [...ids, 'frosted', 'colorful', 'glass-vault', 'radar-station', 'guilloche', 'canopy', 'orbital', 'metropolis', 'clear-glass'];
+if (APP === 'shell') expectedIds.push('cmyk-halftone');
+assert.deepEqual(styles.map(s => s.id).sort(), expectedIds.sort());
 assert.ok(!styles.some(s => ['botanical-archive','condensation','optical-instrument'].includes(s.id)));
 for (const id of ids) {
  assert.ok(styles.some(s => s.id === id));
@@ -81,7 +83,7 @@ assert.equal(surface('terminal-hardware', 'internalbg', p).gradient[0][0], p.bac
 for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++)
  assert.notDeepEqual(surface(ids[i], 'bg', p), surface(ids[j], 'bg', p));
 const materials = ['glass-vault','radar-station','guilloche','clear-glass','canopy','orbital','metropolis'];
-assert.equal(styles[styles.length - 1].id, 'clear-glass');
+assert.equal(styles[styles.length - 1].id, APP === 'shell' ? 'cmyk-halftone' : 'clear-glass');
 for (const id of materials) {
  assert.equal(themePalette(id), null);
  for (const palette of palettes) {

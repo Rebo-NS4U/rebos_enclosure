@@ -188,6 +188,13 @@ Item {
                         Layout.fillWidth: true
                     }
 
+                    HalftoneSettings {
+                        visible: (!root.tabbedNavigation || root.navigationTab === "style") && Styling.shellStyle === "cmyk-halftone"
+                        property string settingsAnchor: "halftone"
+                        Layout.fillWidth: true
+                        objectName: "theme-group-halftone"
+                    }
+
 
                     GridLayout {
                         id: advancedGrid

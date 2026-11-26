@@ -39,7 +39,7 @@ function validate(current, defaults, keyName) {
     if (keyName === "shellStyle" && current === "liquid-glass") return "radar-station";
     if (keyName === "shellStyle" && current === "condensation") return "radar-station";
     if (keyName === "shellStyle" && current === "dithered") return "quiet";
-    if (keyName === "shellStyle" && ["glass", "quiet", "colorful", "custom", "instrument", "frosted", "monolith", "blueprint", "terminal-hardware", "glass-vault", "radar-station", "guilloche", "canopy", "orbital", "metropolis", "clear-glass"].indexOf(current) === -1) {
+    if (keyName === "shellStyle" && ["glass", "quiet", "colorful", "custom", "instrument", "frosted", "monolith", "blueprint", "terminal-hardware", "glass-vault", "radar-station", "guilloche", "canopy", "orbital", "metropolis", "clear-glass", "cmyk-halftone"].indexOf(current) === -1) {
         return defaults;
     }
     if (keyName === "desktopBlur" && ["medium", "light", "shell", "off"].indexOf(current) === -1) return defaults;
@@ -52,6 +52,21 @@ function validate(current, defaults, keyName) {
     }
     if (keyName === "liquidGlassEdgeLighting" || keyName === "liquidGlassFringing") {
         return Number.isFinite(current) ? Math.round(Math.max(0, Math.min(1, current)) * 100) / 100 : defaults;
+    }
+    if (keyName === "cmykSampling" && ["center", "pixel"].indexOf(current) === -1) return defaults;
+    if (keyName === "cmykInks" && ["press", "digital"].indexOf(current) === -1) return defaults;
+    if (keyName === "cmykOverlap") return typeof current === "boolean" ? current : defaults;
+    if (keyName === "cmykDotSize") {
+        return Number.isFinite(current) ? Math.round(Math.max(4, Math.min(32, current)) * 2) / 2 : defaults;
+    }
+    if (["cmykGooeyness", "cmykGridNoise", "cmykSoftness", "cmykStrength", "cmykGainC", "cmykGainM", "cmykGainY", "cmykGainK"].includes(keyName)) {
+        return Number.isFinite(current) ? Math.round(Math.max(0, Math.min(1, current)) * 100) / 100 : defaults;
+    }
+    if (keyName === "cmykContrast") {
+        return Number.isFinite(current) ? Math.round(Math.max(0.5, Math.min(2, current)) * 100) / 100 : defaults;
+    }
+    if (["cmykFloodC", "cmykFloodM", "cmykFloodY", "cmykFloodK"].includes(keyName)) {
+        return Number.isFinite(current) ? Math.round(Math.max(0, Math.min(0.5, current)) * 100) / 100 : defaults;
     }
     if (keyName === "ditherPalette" && ["original", "teal-orange", "tint"].indexOf(current) === -1) return defaults;
     if (keyName === "ditherTintColor") return /^#[0-9a-f]{6}$/i.test(current) ? current.toLowerCase() : defaults;

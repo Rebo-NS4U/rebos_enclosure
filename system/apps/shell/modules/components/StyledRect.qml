@@ -916,6 +916,25 @@ ClippingRectangle {
         }
     }
 
+    // CMYK halftone dot screen: printed ink plates over the palette.
+    Loader {
+        anchors.fill: parent
+        readonly property string finish: root.styleOverride || Styling.shellStyle
+        active: !root.hasFillColor && root.rectOpacity > 0
+            && finish === "cmyk-halftone"
+            && !root.buttonSurface && !root.inputSurface
+            && (root.barSurface || root.materialPreview
+                || ["bg", "popup", "bar", "pane", "surface", "surfaceContainer"].includes(root.variant))
+        sourceComponent: CmykHalftoneSurface {
+            anchors.fill: parent
+            opacity: root.rectOpacity
+            radius: root.effectiveCornerRadius
+            baseColor: root.variantConfig.gradient
+                ? Config.resolveColor(root.variantConfig.gradient[0][0])
+                : Colors.surface
+        }
+    }
+
     // Flat keycaps: concentric rims and short edge notches, clear of labels.
     Loader {
         anchors.fill: parent

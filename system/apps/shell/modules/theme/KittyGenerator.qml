@@ -10,6 +10,7 @@ QtObject {
     // Keep the dedicated monospace font so terminal cell alignment is preserved.
     function appearance(style) {
         const profiles = {
+            "cmyk-halftone": {padding: "12 16", border: "2pt", margin: 0, cursor: "block", tabs: "slant", separator: " ", blink: 0.5, trail: 0},
             "canopy": {padding: "16 18", border: "0.5pt", margin: 0, cursor: "beam", tabs: "fade", separator: "  ", blink: 0.55, trail: 0},
             "orbital": {padding: "14 18", border: "1pt", margin: 1, cursor: "underline", tabs: "separator", separator: "  ·  ", blink: 0, trail: 0},
             "metropolis": {padding: "12 16", border: "1.5pt", margin: 1, cursor: "block", tabs: "slant", separator: "  │  ", blink: 0, trail: 0},
