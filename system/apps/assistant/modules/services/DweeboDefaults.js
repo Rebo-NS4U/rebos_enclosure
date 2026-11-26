@@ -77,5 +77,10 @@ var data = {
     "sh",
     "-lc",
     "exec npx -y @agentclientprotocol/claude-agent-acp@0.106.0"
+  ],
+  "claudeOpenCodeCommand": [
+    "sh",
+    "-lc",
+    "ANTHROPIC_MODEL=\"${DWEEBO_CLAUDE_OPENCODE_MODEL:-sonnet}\" exec npx -y @agentclientprotocol/claude-agent-acp@0.106.0"
   ]
 };

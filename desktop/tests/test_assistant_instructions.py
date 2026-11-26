@@ -154,7 +154,7 @@ ShellRoot {
             check(!configuration.systemPrompt.content.some(item => item.text.includes("opencode run")), "plain Claude Code has no OpenCode workflow");
             session.currentAgentId = "claude-opencode";
             let pair = session.findAgent("claude-opencode");
-            check(pair && pair.command === claude.command && session.isClaude && session.isClaudeOpenCode, "Claude + OpenCode reuses the Claude Code backend");
+            check(pair && pair.command.join(" ").includes("claude-agent-acp") && pair.command.join(" ").includes("ANTHROPIC_MODEL") && session.isClaude && session.isClaudeOpenCode, "Claude + OpenCode reuses the Claude Code backend");
             session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
             session.performSessionAction();
             let pairPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
