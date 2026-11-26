@@ -32,8 +32,8 @@
         "halftoneDotColor": "surface",
         "halftoneBackgroundColor": "background",
         "border": [
-            "surfaceBright",
-            0
+            "outlineVariant",
+            2
         ],
         "itemColor": "overBackground",
         "opacity": 1
@@ -57,7 +57,7 @@
         "halftoneDotColor": "surface",
         "halftoneBackgroundColor": "background",
         "border": [
-            "surfaceBright",
+            "outlineVariant",
             2
         ],
         "itemColor": "overBackground",
@@ -132,8 +132,8 @@
         "halftoneDotColor": "surfaceBright",
         "halftoneBackgroundColor": "surface",
         "border": [
-            "surfaceBright",
-            0
+            "outlineVariant",
+            2
         ],
         "itemColor": "overBackground",
         "opacity": 1

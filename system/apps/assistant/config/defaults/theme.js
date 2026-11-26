@@ -37,7 +37,7 @@ var data = {
         "halftoneEnd": 1.0,
         "halftoneDotColor": "surface",
         "halftoneBackgroundColor": "background",
-        "border": ["surfaceBright", 0],
+        "border": ["outlineVariant", 2],
         "itemColor": "overBackground",
         "opacity": 1.0
     },
@@ -54,7 +54,7 @@ var data = {
         "halftoneEnd": 1.0,
         "halftoneDotColor": "surface",
         "halftoneBackgroundColor": "background",
-        "border": ["surfaceBright", 2],
+        "border": ["outlineVariant", 2],
         "itemColor": "overBackground",
         "opacity": 1.0
     },
@@ -105,7 +105,7 @@ var data = {
         "halftoneEnd": 1.0,
         "halftoneDotColor": "surfaceBright",
         "halftoneBackgroundColor": "surface",
-        "border": ["surfaceBright", 0],
+        "border": ["outlineVariant", 2],
         "itemColor": "overBackground",
         "opacity": 1.0
     },
