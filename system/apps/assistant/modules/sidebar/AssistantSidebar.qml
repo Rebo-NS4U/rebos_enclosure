@@ -1125,6 +1125,7 @@ Item {
                                 color: "transparent"
                                 border.width: 1
                                 border.color: Colors.primary
+                                radius: Config.roundness
                                 enabled: false
                                 z: 1
                             }
