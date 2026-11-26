@@ -885,7 +885,7 @@
   "system/bin/config-browser": "cd35e2d3bfdfc702c1d960a72e7488198d8d514f08e1dddd9f52ab6afa939894",
   "system/bin/emoji-dmenu": "9be3f246de733fc3b2a70a5ef7bff8a5edd9053517bef1e7271e64cfe8f3b6d1",
   "system/bin/enclosure-dev": "8f51aba23fb08f4955008cc3237c9ef5dc7ae6aee79afff55522e56922237eb7",
-  "system/bin/greeter-sync": "6856bc80482a4632288173549fca3d262000302dbbf76e8729c1d7c443d62bd4",
+  "system/bin/greeter-sync": "bf73378527e0a0df12261b8690de126ad03357c767dce210093dc01f1c362bba",
   "system/bin/nmtui": "2215b1ad24cf685e3cd8cecb2c5310430f72029ea697b89571742e7a9ae599bd",
   "system/bin/project-picker": "c12ddd1adee862ce343b3da7c60f8f8b9d188ea331d234503700f68bb70d5ccf",
   "system/bin/rebos-assistant": "7a5a741e3d93c6a4048580ae906887f0133a30d5915f0bef7e337d8b5f2e30b6",

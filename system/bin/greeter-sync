@@ -1,11 +1,14 @@
 #!/usr/bin/python3
 """Publish the current desktop wallpaper and effective palette for the Quickshell greeter."""
+import configparser
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import tempfile
 
@@ -15,6 +18,18 @@ HOME = Path.home()
 CACHE = HOME / '.cache/rebos_shell'
 TARGET = Path('/var/lib/rebos-greeter/theme')
 ORBIT_SCENE = Path('/usr/local/lib/rebos-greeter/orbit/Orbit.qml')
+ORBIT_APPEARANCE = HOME / '.config/enclosure/orbit-wallpaper/appearance.ini'
+ORBIT_TEXT = {'renderMode': ('dither', 'cmyk'),
+              'halftoneSampling': ('center', 'pixel'),
+              'halftoneStock': ('vivid', 'light', 'dark'),
+              'halftoneInks': ('press', 'digital')}
+ORBIT_NUMBERS = {'halftoneDotSize': (1, 64), 'orbitSpeed': (0, 10), 'starCount': (0, 6000),
+                 'halftoneGooeyness': (0, 10), 'halftoneSmoothing': (0, 10),
+                 'halftoneSoftness': (0, 10), 'halftoneGridNoise': (0, 10),
+                 'halftoneContrast': (0, 10), 'halftoneGrain': (0, 10),
+                 'halftoneGrainOverlay': (0, 10)}
+ORBIT_BOOLS = ('halftoneOverlap',)
+ORBIT_COLORS = ('paper', 'ink', 'accent')
 VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mkv', '.mov', '.avi', '.m4v'}
 
 
@@ -44,6 +59,80 @@ def publish_video(wallpaper, target):
         print(f'Could not export greeter video, using still frame: {error}', flush=True)
     finally:
         Path(temporary).unlink(missing_ok=True)
+
+
+def unescape_variant_bytes(escaped):
+    """Undo the byte escaping QSettings applies inside @Variant(...)."""
+    blob = bytearray()
+    index = 0
+    while index < len(escaped):
+        char = escaped[index]
+        index += 1
+        if char != '\\':
+            blob.append(ord(char) & 0xff)
+            continue
+        if index >= len(escaped):
+            break
+        char = escaped[index]
+        index += 1
+        if char == 'x':
+            digits = ''
+            while index < len(escaped) and len(digits) < 2 \
+                    and escaped[index] in '0123456789abcdefABCDEF':
+                digits += escaped[index]
+                index += 1
+            if digits:
+                blob.append(int(digits, 16))
+        elif char == '0':
+            blob.append(0)
+        else:
+            blob.append(ord(char) & 0xff)
+    return bytes(blob)
+
+
+def decode_orbit_color(value):
+    """Decode a QSettings @Variant blob holding an Rgb QColor into #rrggbb."""
+    if not (isinstance(value, str) and value.startswith('@Variant(') and value.endswith(')')):
+        return None
+    blob = unescape_variant_bytes(value[len('@Variant('):-1])
+    # QVariant type 0x43 (QColor), Rgb spec, then big-endian A16 R16 G16 B16.
+    if len(blob) < 13 or blob[:4] != b'\x00\x00\x00\x43' or blob[4] != 1:
+        return None
+    _, red, green, blue = struct.unpack('>4H', blob[5:13])
+    return '#%02x%02x%02x' % tuple(round(channel / 257) for channel in (red, green, blue))
+
+
+def read_orbit_appearance():
+    """Read the live Orbit wallpaper's appearance settings as validated data."""
+    try:
+        settings = configparser.ConfigParser(interpolation=None, strict=False)
+        settings.optionxform = str
+        with ORBIT_APPEARANCE.open() as stream:
+            settings.read_file(stream)
+        raw = dict(settings['General'])
+    except (OSError, ValueError, configparser.Error, KeyError):
+        return {}
+    orbit = {}
+    for key, allowed in ORBIT_TEXT.items():
+        if raw.get(key) in allowed:
+            orbit[key] = raw[key]
+    for key, (low, high) in ORBIT_NUMBERS.items():
+        try:
+            value = float(raw[key])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not math.isfinite(value):
+            continue
+        value = max(low, min(high, value))
+        orbit[key] = int(value) if key == 'starCount' else value
+    for key in ORBIT_BOOLS:
+        if raw.get(key) in ('true', 'false'):
+            orbit[key] = raw[key] == 'true'
+    for key in ORBIT_COLORS:
+        color = decode_orbit_color(raw.get(key))
+        if color:
+            orbit[key] = color
+    return orbit
 
 
 def main():
@@ -140,6 +229,9 @@ def main():
     exported['material'] = material
     if wallpaper == HOME / '.local/share/wallpapers/Orbit.png' and ORBIT_SCENE.is_file():
         exported['display']['orbitWallpaper'] = True
+        orbit = read_orbit_appearance()
+        if orbit:
+            exported['display']['orbit'] = orbit
     stamp = CACHE / 'greeter-sync.json'
     previous = json.loads(stamp.read_text()) if stamp.exists() else {}
     is_video = wallpaper.suffix.lower() in VIDEO_EXTENSIONS
