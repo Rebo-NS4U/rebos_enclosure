@@ -463,6 +463,7 @@ ShellRoot {
       tester.tryVerify(() => orbit.saved?.halftoneSampling === "pixel" && pixel.checked, 3000, "Per-pixel sampling is saved");
       const vividStock = fixture.find(orbit, "orbit-halftoneStock-vivid");
       fixture.check(vividStock.checked, "Vivid stock is the default");
+      fixture.check(Math.abs(fixture.find(orbit, "orbit-halftoneSmoothing").value - 1) < 0.01, "Tone smoothing starts at full");
       const darkStock = fixture.find(orbit, "orbit-halftoneStock-dark");
       categoryScroller.contentY = Math.max(0, darkStock.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
       tester.wait(50);
@@ -666,7 +667,8 @@ class SettingsClickTests(unittest.TestCase):
                 '    renderMode="dither", halftoneDotSize=12, halftoneSampling="center",\n'
                 '    halftoneOverlap=True, halftoneGooeyness=0, halftoneInks="digital",\n'
                 '    halftoneStock="vivid", halftoneSoftness=0.5, halftoneGridNoise=0,\n'
-                '    halftoneContrast=1, halftoneGrain=0, halftoneGrainOverlay=0)\n'
+                '    halftoneContrast=1, halftoneGrain=0, halftoneGrainOverlay=0,\n'
+                '    halftoneSmoothing=1)\n'
                 'assert sys.argv[1:3] == ["ipc", "-p"]\n'
                 'assert sys.argv[4:7] == ["call", "settings", "appearance"]\n'
                 'values.update(json.loads(sys.argv[7]))\n'
