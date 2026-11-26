@@ -958,7 +958,7 @@ Item {
                     Item {
                         Layout.alignment: Qt.AlignVCenter
                         implicitHeight: root.islandHeight
-                        implicitWidth: dateTimeRow.implicitWidth + Styling.fontSize(1)
+                        implicitWidth: dateTimeRow.implicitWidth + Styling.spacing(14)
                         scale: dateMouse.pressed ? 0.96 : 1.0
 
                         Behavior on scale {
@@ -973,11 +973,15 @@ Item {
                             anchors.topMargin: (root.islandHeight - Styling.fontSize(0) * 1.9) / 2
                             anchors.bottomMargin: anchors.topMargin
                             radius: Styling.radius(2)
-                            color: dateMouse.containsMouse ? Qt.alpha(Colors.primary, 0.12) : "transparent"
+                            // Carry the bar's accent into the frame instead of
+                            // floating a neutral gray outline over the theme.
+                            color: dateMouse.containsMouse
+                                ? Qt.alpha(Colors.primary, 0.18)
+                                : Qt.alpha(Colors.primary, 0.06)
                             border.width: 1
                             border.color: dateMouse.containsMouse
-                                ? Qt.alpha(Colors.primary, 0.55)
-                                : Qt.alpha(Colors.overSurfaceVariant, 0.32)
+                                ? Colors.primary
+                                : Qt.alpha(Colors.primary, 0.75)
                             Behavior on color {
                                 enabled: Config.animDuration > 0
                                 ColorAnimation { duration: Math.min(Config.animDuration, 150) }
