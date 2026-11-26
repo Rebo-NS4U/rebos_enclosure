@@ -2882,7 +2882,7 @@ Item {
                 property string agentId: "codex"
                 property string subtitle: "Your OpenAI account"
                 property bool free: false
-                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                readonly property bool selected: !Ai.activeSession.promptWriter && Ai.activeSession.currentAgentId === agentId
                 text: "Codex"
                 implicitHeight: 66
                 padding: 12
@@ -2928,7 +2928,7 @@ Item {
                     }
                 }
                 onTriggered: {
-                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                    if (Ai.activeSession.promptWriter || Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
                 }
             }
             MenuItem {
@@ -2936,7 +2936,7 @@ Item {
                 property string agentId: "claude"
                 property string subtitle: "Your Claude login · modes, skills and /commands"
                 property bool free: false
-                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                readonly property bool selected: !Ai.activeSession.promptWriter && Ai.activeSession.currentAgentId === agentId
                 text: "Claude Code"
                 implicitHeight: 66
                 padding: 12
@@ -2982,7 +2982,7 @@ Item {
                     }
                 }
                 onTriggered: {
-                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                    if (Ai.activeSession.promptWriter || Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
                 }
             }
             MenuItem {
@@ -3040,19 +3040,19 @@ Item {
                 }
             }
             MenuItem {
-                id: choice_claude_prompts
-                property string agentId: "claude-prompts"
-                property string subtitle: "Claude drafts high-level prompts for other agents"
+                id: choice_prompt_writer
+                property string engine: StateService.get("lastPromptWriterEngine", "claude")
+                property string subtitle: "Drafts high-level prompts for other agents"
                 property bool free: false
-                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                readonly property bool selected: Ai.activeSession.promptWriter
                 text: "Prompt Writer"
-                implicitHeight: 66
+                implicitHeight: 88
                 padding: 12
                 Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
                 background: StyledRect {
-                    variant: choice_claude_prompts.selected ? "focus" : choice_claude_prompts.highlighted ? "common" : "transparent"
+                    variant: choice_prompt_writer.selected ? "focus" : choice_prompt_writer.highlighted ? "common" : "transparent"
                     radius: Math.max(0, Config.roundness)
-                    border.width: choice_claude_prompts.selected ? Config.controlBorderWidth : 0
+                    border.width: choice_prompt_writer.selected ? Config.controlBorderWidth : 0
                     border.color: Qt.alpha(Colors.primary, 0.3)
                 }
                 contentItem: ColumnLayout {
@@ -3061,21 +3061,21 @@ Item {
                         spacing: 8
                         StyledText {
                             Layout.fillWidth: true
-                            text: choice_claude_prompts.text
+                            text: choice_prompt_writer.text
                             color: Colors.overSurface
                             font.pixelSize: Styling.fontSize(-1)
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
                         StyledText {
-                            visible: choice_claude_prompts.free
+                            visible: choice_prompt_writer.free
                             text: "FREE"
                             color: Colors.primary
                             font.pixelSize: Styling.fontSize(-4)
                             font.weight: Font.DemiBold
                         }
                         StyledText {
-                            visible: choice_claude_prompts.selected
+                            visible: choice_prompt_writer.selected
                             text: "✓"
                             color: Colors.primary
                             font.pixelSize: Styling.fontSize(0)
@@ -3083,14 +3083,44 @@ Item {
                     }
                     StyledText {
                         Layout.fillWidth: true
-                        text: choice_claude_prompts.subtitle
+                        text: choice_prompt_writer.subtitle
                         color: Colors.outline
                         font.pixelSize: Styling.fontSize(-3)
                         elide: Text.ElideRight
                     }
+                    RowLayout {
+                        spacing: 6
+                        Repeater {
+                            model: [{id: "claude", label: "Claude"}, {id: "deepseek", label: "DeepSeek"}, {id: "codex", label: "OpenAI"}]
+                            delegate: StyledRect {
+                                required property var modelData
+                                implicitWidth: chipLabel.implicitWidth + 16
+                                implicitHeight: chipLabel.implicitHeight + 6
+                                radius: Math.max(0, Config.roundness)
+                                variant: (choice_prompt_writer.selected ? Ai.activeSession.currentAgentId === modelData.id : choice_prompt_writer.engine === modelData.id) ? "focus" : "common"
+                                Accessible.name: "Prompt Writer on " + modelData.label
+                                StyledText {
+                                    id: chipLabel
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: Colors.overSurface
+                                    font.pixelSize: Styling.fontSize(-4)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        choice_prompt_writer.engine = modelData.id;
+                                        choice_prompt_writer.triggered();
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 onTriggered: {
-                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                    StateService.set("lastPromptWriterEngine", engine);
+                    if (!Ai.activeSession.promptWriter || Ai.activeSession.currentAgentId !== engine) Ai.newSession(engine, true);
                 }
             }
             MenuItem {
@@ -3206,7 +3236,7 @@ Item {
                 property string agentId: "deepseek"
                 property string subtitle: "DeepSeek V4 Flash / Pro · DeepSeek API key"
                 property bool free: false
-                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                readonly property bool selected: !Ai.activeSession.promptWriter && Ai.activeSession.currentAgentId === agentId
                 text: "DeepSeek"
                 implicitHeight: 66
                 padding: 12
@@ -3252,7 +3282,7 @@ Item {
                     }
                 }
                 onTriggered: {
-                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google" || agentId === "deepseek") Ai.newSession(agentId);
+                    if (Ai.activeSession.promptWriter || Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google" || agentId === "deepseek") Ai.newSession(agentId);
                 }
             }
             MenuItem {
