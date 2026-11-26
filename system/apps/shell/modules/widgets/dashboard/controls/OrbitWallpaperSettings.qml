@@ -176,17 +176,17 @@ SettingsGroup {
             checked: root.setting("halftoneOverlap", true)
             onToggled: checked => root.apply({halftoneOverlap: checked})
         }
-        Amount { label: "Gooeyness"; key: "halftoneGooeyness"; minimum: 0; maximum: 1; fallback: 1 }
-        Amount { label: "Dot size"; key: "halftoneDotSize"; minimum: 4; maximum: 32; fallback: 8; decimals: 1 }
-        Amount { label: "Softness"; key: "halftoneSoftness"; minimum: 0; maximum: 1; fallback: 1 }
-        Amount { label: "Grid noise"; key: "halftoneGridNoise"; minimum: 0; maximum: 1; fallback: 0.2 }
+        Amount { label: "Gooeyness"; key: "halftoneGooeyness"; minimum: 0; maximum: 1; fallback: 0 }
+        Amount { label: "Dot size"; key: "halftoneDotSize"; minimum: 4; maximum: 32; fallback: 12; decimals: 1 }
+        Amount { label: "Softness"; key: "halftoneSoftness"; minimum: 0; maximum: 1; fallback: 0.5 }
+        Amount { label: "Grid noise"; key: "halftoneGridNoise"; minimum: 0; maximum: 1; fallback: 0 }
         Amount { label: "Contrast"; key: "halftoneContrast"; minimum: 0; maximum: 2; fallback: 1 }
         Amount { label: "Grain"; key: "halftoneGrain"; minimum: 0; maximum: 1; fallback: 0 }
         Amount { label: "Grain overlay"; key: "halftoneGrainOverlay"; minimum: 0; maximum: 1; fallback: 0 }
         Choice {
             label: "Paper"
             key: "halftoneStock"
-            options: [{value: "light", label: "Light print"}, {value: "dark", label: "Dark print"}]
+            options: [{value: "vivid", label: "Vivid"}, {value: "light", label: "Light print"}, {value: "dark", label: "Dark print"}]
         }
         Choice {
             label: "Inks"
