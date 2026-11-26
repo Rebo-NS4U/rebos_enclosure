@@ -1061,14 +1061,14 @@ Item {
 
                     ReleaseUpdateButton {}
 
-                    AudioNetworkIndicator {
+                    AudioBatteryIndicator {
                         Layout.alignment: Qt.AlignVCenter
                         onActivated: root.expand("devices")
                     }
 
-                    BatteryBar {
+                    ConnectivityButtons {
                         Layout.alignment: Qt.AlignVCenter
-                        onActivated: root.expand("battery")
+                        onOpenPanel: mode => root.expand(mode)
                     }
 
                     // Separator before alerts

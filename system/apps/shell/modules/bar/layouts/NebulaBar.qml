@@ -133,13 +133,13 @@ Item {
         Row {
             id: actions
             anchors.centerIn: parent
-            AudioNetworkIndicator {
+            AudioBatteryIndicator {
                 height: root.cell
                 onActivated: root.openPanel("devices")
             }
-            BatteryBar {
-                height: root.cell
-                onActivated: root.openPanel("battery")
+            ConnectivityButtons {
+                buttonHeight: root.cell
+                onOpenPanel: mode => root.openPanel(mode)
             }
             Button { label: "Settings"; glyph: Icons.gear; onActivated: GlobalShortcuts.run("settings") }
             Button { label: "Power menu"; glyph: Icons.power; onActivated: Visibilities.togglePowerMenuForActive(root.outputName) }

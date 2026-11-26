@@ -26,12 +26,8 @@ Item {
     readonly property real micLevel: micMuted ? 1
         : peakMonitor.enabled && peakMonitor.peak > 0.05 ? Math.min(1, peakMonitor.peak) : 0
     readonly property color micColor: micMuted ? BarAppearance.activeColor : BarAppearance.foregroundColor
-    readonly property string wifiGlyph: NetworkService.wifiConnected
-        ? NetworkService.wifiIconForStrength(Math.max(1, NetworkService.networkStrength))
-        : Icons.wifiOff
-
     Accessible.role: Accessible.Button
-    Accessible.name: NetworkService.wifiConnected ? "Audio controls, Wi-Fi connected" : "Audio controls, Wi-Fi disconnected"
+    Accessible.name: "Audio controls"
     Accessible.onPressAction: root.activated()
 
     PwNodeLinkTracker {
@@ -97,11 +93,21 @@ Item {
         }
     }
 
-    BarSymbol {
+    Rectangle {
+        objectName: "bar-battery"
         anchors.centerIn: parent
-        size: Styling.spacing(17)
-        symbol: root.wifiGlyph
-        color: BarAppearance.foregroundColor
+        visible: Battery.available
+        width: Styling.spacing(14)
+        height: Styling.spacing(5)
+        radius: height / 2
+        color: Qt.alpha(BarAppearance.foregroundColor, 0.18)
+
+        Rectangle {
+            height: parent.height
+            width: parent.width * Math.max(0, Math.min(1, Battery.percentage / 100))
+            radius: Math.min(width, height) / 2
+            color: BarAppearance.foregroundColor
+        }
     }
 
     ScrollStepHandler {

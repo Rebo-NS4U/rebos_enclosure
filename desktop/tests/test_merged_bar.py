@@ -39,6 +39,9 @@ ShellRoot {
       const control = tester.findChild(bar, "bar-controls");
       if (!control || control.width <= 0 || control.height <= 0)
        throw Error(name + " missing the combined bar control");
+      const batteryIndicator = tester.findChild(control, "bar-battery");
+      if (!batteryIndicator || Math.abs(batteryIndicator.x + batteryIndicator.width / 2 - control.width / 2) > 1)
+       throw Error("The battery indicator must be centered between the audio arcs");
       const pos = control.mapToItem(bar, 0, 0);
       if (pos.x < body.x || pos.x + control.width > body.x + body.width)
        throw Error("Controls button outside bar");
@@ -107,6 +110,15 @@ ShellRoot {
        bar.collapse(); tester.wait(50);
        if (lazy && (lazy.active || lazy.item)) throw Error(mode + " retained controls after close");
        if (bar.islandActive || (bar.targetWidth <= 0 || bar.targetWidth >= size - 32)) throw Error("Failed to collapse: " + bar.currentMode + " width=" + bar.targetWidth);
+      }
+      for (const mode of ["wifi", "bluetooth"]) {
+       const button = tester.findChild(bar, "bar-" + mode);
+       if (!button?.visible || button.width <= 0)
+        throw Error("Missing bar button for " + mode);
+       tester.mouseClick(button); tester.wait(50);
+       if (bar.currentMode !== mode || !tester.findChild(bar, "island-lazy-" + mode)?.item)
+        throw Error("The " + mode + " button must open its panel");
+       bar.collapse(); tester.wait(50);
       }
       tester.mouseClick(control); tester.wait(50);
       if (bar.currentMode !== "devices" || !tester.findChild(bar, "controls-battery"))
@@ -296,9 +308,13 @@ ShellRoot {
      tester.tryVerify(() => dock.apps.includes("example.desktop"));
      Config.bar.nebulaPins = [];
      tester.tryVerify(() => !dock.apps.includes("example.desktop"));
-     dock.openPanel("devices"); tester.wait(100);
-     if (bar.currentMode !== "devices" || bar.rightHitbox) throw Error("Controls failed to open");
-     bar.collapse(); tester.tryVerify(() => bar.rightHitbox);
+     for (const [name, mode] of [["controls", "devices"], ["wifi", "wifi"], ["bluetooth", "bluetooth"]]) {
+      const button = tester.findChild(bar.rightHitbox, "bar-" + name);
+      if (!button?.visible) throw Error("Missing Nebula button for " + mode);
+      tester.mouseClick(button);
+      tester.tryVerify(() => bar.currentMode === mode && !bar.rightHitbox);
+      bar.collapse(); tester.tryVerify(() => bar.rightHitbox);
+     }
      Config.bar.nebulaLayout = false;
      tester.tryVerify(() => !bar.rightHitbox && bar.barHitbox.width > 0);
 """ + HARNESS[end:])
