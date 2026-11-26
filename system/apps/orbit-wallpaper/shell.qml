@@ -90,11 +90,11 @@ ShellRoot {
                 orbitPreferences.halftoneGrain = Math.round(values.halftoneGrain * 100) / 100;
             if (Number.isFinite(values.halftoneGrainOverlay) && values.halftoneGrainOverlay >= 0 && values.halftoneGrainOverlay <= 1)
                 orbitPreferences.halftoneGrainOverlay = Math.round(values.halftoneGrainOverlay * 100) / 100;
-            return JSON.stringify(Object.assign(JSON.parse(root.appearance), {snapshot: root.snapshot}));
+            return JSON.stringify(Object.assign(JSON.parse(root.appearance), {starfield: root.starfield}));
         }
     }
 
-    property string snapshot: ""
+    property string starfield: ""
     readonly property string appearance: JSON.stringify({
                 paper: String(orbitPreferences.paper), ink: String(orbitPreferences.ink),
                 accent: String(orbitPreferences.accent), orbitSpeed: orbitPreferences.orbitSpeed,
@@ -258,31 +258,43 @@ ShellRoot {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             color: orbitPreferences.paper
 
-            // Publish a clean frame after the shaders and workspace layout settle.
+            // Render the panel texture outside the visible wallpaper with the same shaders.
             readonly property bool textureOutput: Quickshell.screens.find(output =>
                 (state.perScreenWallpapers[output.name] || state.currentWall) === root.orbitPath)?.name === modelData.name
-            readonly property string captureKey: visible && textureOutput ? root.appearance + JSON.stringify(
-                (sceneLoader.item?.planets || []).map(body => [body.windowId, body.slot, body.planetSeed])) : ""
-            onCaptureKeyChanged: captureTimer.restart()
+            readonly property string captureKey: visible && textureOutput ? root.appearance : ""
+            onCaptureKeyChanged: {
+                if (captureKey)
+                    captureTimer.restart();
+                else
+                    captureTimer.stop();
+            }
             Timer {
                 id: captureTimer
                 interval: 700
                 onTriggered: {
-                    if (!panel.captureKey || !sceneLoader.item)
-                        return;
                     const key = panel.captureKey;
-                    panel.capturing = true;
-                    sceneLoader.item.grabToImage(result => {
-                        panel.capturing = false;
+                    if (!textureLoader.item)
+                        return;
+                    textureLoader.item.grabToImage(result => {
                         if (!panel.visible || key !== panel.captureKey)
                             return;
-                        const path = root.home + "/.cache/rebos_shell/orbit-panel-" + panel.modelData.name + ".png";
+                        const prefix = root.home + "/.cache/rebos_shell/orbit-stars-" + panel.modelData.name;
+                        // Keep the published image readable while writing the next frame.
+                        const slot = root.starfield.startsWith("file://" + prefix + "-0.png?") ? 1 : 0;
+                        const path = prefix + "-" + slot + ".png";
                         if (result.saveToFile(path))
-                            root.snapshot = "file://" + path + "?revision=" + Date.now();
+                            root.starfield = "file://" + path + "?revision=" + Date.now();
                     }, Qt.size(1280, 720));
                 }
             }
-            property bool capturing: false
+            Loader {
+                id: textureLoader
+                active: !!panel.captureKey
+                x: -width
+                width: 1280
+                height: 720
+                sourceComponent: sceneComponent
+            }
 
             Loader {
                 id: sceneLoader
@@ -290,17 +302,23 @@ ShellRoot {
                 anchors.centerIn: parent
                 width: panel.sceneWidth
                 height: width * 9 / 16
-                sourceComponent: Orbit {
+                sourceComponent: sceneComponent
+            }
+
+            Component {
+                id: sceneComponent
+                Orbit {
                     id: scene
                     visible: panel.visible
-                    paused: root.outputCovered(panel.modelData.name, panel.width, panel.height)
-                    planets: root.planetsForOutput(panel.modelData.name)
+                    starsOnly: parent === textureLoader
+                    paused: starsOnly || root.outputCovered(panel.modelData.name, panel.width, panel.height)
+                    planets: starsOnly ? [] : root.planetsForOutput(panel.modelData.name)
                     paper: orbitPreferences.paper
                     ink: orbitPreferences.ink
                     accent: orbitPreferences.accent
                     orbitSpeed: orbitPreferences.orbitSpeed
                     starCount: orbitPreferences.starCount
-                    showLabels: orbitPreferences.showLabels && !panel.capturing
+                    showLabels: orbitPreferences.showLabels && !starsOnly
                     renderMode: orbitPreferences.renderMode
                     halftoneDotSize: orbitPreferences.halftoneDotSize
                     halftoneSampling: orbitPreferences.halftoneSampling

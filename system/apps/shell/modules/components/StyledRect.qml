@@ -474,7 +474,7 @@ ClippingRectangle {
         active: !root.styleOverride && !!Styling.orbit && !root.hasFillColor
             && ["bar", "bg", "popup"].includes(root.variant)
         sourceComponent: Image {
-            source: Styling.orbit?.snapshot || Qt.resolvedUrl("orbit-reference.png")
+            source: Styling.orbit?.starfield || ""
             fillMode: Image.PreserveAspectCrop
             opacity: 0.23
             cache: false

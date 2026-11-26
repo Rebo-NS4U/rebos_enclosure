@@ -31,6 +31,7 @@ Item {
     property real halftoneGrainOverlay: 0
     property string halftoneInks: "digital"       // "press" | "digital"
     property bool paused: false
+    property bool starsOnly: false
     readonly property int frameInterval: 20
     readonly property real labelSize: Math.max(10, 7 * dot)
     required property var planets
@@ -853,7 +854,7 @@ Item {
         }
 
         Repeater {
-            model: sheet.visible ? 0 : orbit.drawnRings.length
+            model: orbit.starsOnly || sheet.visible ? 0 : orbit.drawnRings.length
 
             ShaderEffect {
                 required property int index
@@ -873,7 +874,7 @@ Item {
         Canvas {
             id: well
             objectName: "gravity-well"
-            visible: !sheet.visible
+            visible: !orbit.starsOnly && !sheet.visible
             x: orbit.centerX - 58
             y: orbit.centerY - 27
             width: 116
@@ -1325,6 +1326,8 @@ Item {
                 ctx.reset();
                 ctx.clearRect(0, 0, width, height);
                 sheet.drawStars(ctx);
+                if (orbit.starsOnly)
+                    return;
                 for (const meteor of orbit.meteors)
                     sheet.drawMeteor(ctx, meteor);
                 for (const shock of orbit.shocks)
@@ -1342,7 +1345,7 @@ Item {
         }
 
         Repeater {
-            model: orbit.placed.length
+            model: orbit.starsOnly ? 0 : orbit.placed.length
 
             Item {
                 id: planet
@@ -1440,7 +1443,7 @@ Item {
             id: debris
             anchors.fill: parent
             z: 2
-            visible: orbit.deaths.length > 0
+            visible: !orbit.starsOnly && orbit.deaths.length > 0
             readonly property real frame: visible ? orbit.pulse : 0
             onFrameChanged: if (visible) requestPaint()
             onVisibleChanged: if (visible) requestPaint()
@@ -1566,7 +1569,7 @@ Item {
 
     Repeater {
         id: labels
-        model: orbit.placed.length
+        model: orbit.starsOnly ? 0 : orbit.placed.length
         Rectangle {
             id: tag
             required property int index
