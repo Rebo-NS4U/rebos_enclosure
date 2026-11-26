@@ -55,6 +55,25 @@ ShellRoot {
             check(session.planUsageDetails.indexOf("OpenCode today: 5 steps in 2 sessions") !== -1, "stats line");
             check(session.planUsageDetails.indexOf("This session: 12.5k / 131.1k context tokens (10%)") !== -1,
                 "session context line");
+            // Mode routes and the current mode come with the plain backend too.
+            session.applyPlanUsage({kind: "opencode", checkedAt: 1700000000,
+                opencode: {windows: [{label: "5-hour", usedPercent: 29, limited: false, resetsAt: "2026-11-25T18:00:00Z"}]},
+                today: {sessions: 1, steps: 2, input: 10, output: 5, reasoning: 0, cacheRead: 0,
+                        toolCalls: 0, toolFailures: 0, models: []},
+                modes: {executor: {model: "opencode-go/glm-5.3", name: "GLM-5.3"},
+                        quick: {model: "opencode-go/qwen3.8-flash", name: "Qwen 3.8 Flash"},
+                        "design-step": {model: "opencode-go/kimi-k3.1-pro", name: "Kimi K3.1 Pro"}},
+                errors: {}});
+            check(session.planUsageDetails.indexOf("Modes\n  Code → GLM-5.3") !== -1
+                && session.planUsageDetails.indexOf("(design) steps → Kimi K3.1 Pro") !== -1
+                && session.planUsageDetails.indexOf("Current mode: Code · GLM-5.3 · Idle") !== -1, "mode routes and the current mode are listed");
+            session.trackOpenCodeRun({toolCallId: "t9", status: "pending",
+                rawInput: {command: "opencode run --standalone --agent quick \"Execute .plans/a.md\""}});
+            check(session.openCodeActiveMode === "quick" && session.openCodeModeText === "Quick · Qwen 3.8 Flash"
+                && session.openCodeModeState.indexOf("Running") === 0, "delegated runs update the mode chip");
+            check(session.findAgent("opencode").description.indexOf("plan and review") !== -1
+                && session.findAgent("opencode").installHint.indexOf("research agents") !== -1,
+                "agent entry describes the planner workflow");
             // A failed helper reports the source without inventing numbers.
             session.applyPlanUsage({kind: "opencode", checkedAt: 1700000000, errors: {opencode: "not installed"}});
             check(session.planUsageSummary === "Usage unavailable", "unavailable summary");
@@ -88,19 +107,25 @@ class OpenCodeUsageHelperTest(unittest.TestCase):
                 return self.STATS
             raise AssertionError("unexpected command " + " ".join(command))
 
-        original = usage.run
+        def fake_modes():
+            return {"executor": {"model": "opencode-go/glm-5.3", "name": "GLM-5.3"},
+                    "design-step": {"model": "opencode-go/kimi-k3.1-pro", "name": "Kimi K3.1 Pro"}}
+
+        original = (usage.run, usage.opencode_modes)
         usage.run = fake_run
+        usage.opencode_modes = fake_modes
         try:
             return usage.collect(opencode_only), calls
         finally:
-            usage.run = original
+            usage.run, usage.opencode_modes = original
 
-    def test_opencode_mode_skips_claude_and_modes(self):
+    def test_opencode_mode_skips_claude_and_reads_modes(self):
         result, calls = self.collect_with_fake_opencode(True)
         self.assertEqual(result["kind"], "opencode")
         self.assertEqual(result["errors"], {})
         self.assertNotIn("claude", result)
-        self.assertNotIn("modes", result)
+        self.assertEqual(result["modes"]["executor"]["name"], "GLM-5.3")
+        self.assertEqual(result["modes"]["design-step"]["name"], "Kimi K3.1 Pro")
         windows = result["opencode"]["windows"]
         self.assertEqual(windows[0]["usedPercent"], 29)
         self.assertEqual(windows[0]["label"], "5-hour")

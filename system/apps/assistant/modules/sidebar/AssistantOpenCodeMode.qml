@@ -6,7 +6,8 @@ import qs.modules.components
 import qs.modules.services
 import qs.modules.theme
 
-// Claude + OpenCode: shows which OpenCode mode and model are doing the work.
+// Claude + OpenCode and OpenCode: shows which OpenCode mode and model are
+// doing the work while the session model plans and reviews.
 Button {
     id: root
     objectName: "assistantOpenCodeMode"
@@ -68,6 +69,7 @@ Button {
         show: root.hovered
         tooltipText: "OpenCode mode: " + root.session.openCodeModeText
         description: (root.session.openCodeRoutesText || "Mode models load with the usage check.")
-            + "\nClaude picks the mode for each task. Click for detailed usage."
+            + "\n" + (root.session.isClaudeOpenCode ? "Claude" : "The session model")
+            + " picks the mode for each task. Click for detailed usage."
     }
 }

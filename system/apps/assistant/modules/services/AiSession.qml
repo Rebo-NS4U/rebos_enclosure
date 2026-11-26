@@ -19,6 +19,9 @@ Scope {
     readonly property bool isCodex: currentAgentId === "codex"
     // Claude + OpenCode reuses the Claude Code backend with a planner/executor workflow.
     readonly property bool isClaudeOpenCode: currentAgentId === "claude-opencode"
+    readonly property bool isOpenCode: currentAgentId === "opencode"
+    // Both OpenCode backends share the planner/executor workflow and mode tracking.
+    readonly property bool usesOpenCodeModes: isClaudeOpenCode || isOpenCode
     readonly property bool isClaude: currentAgentId === "claude" || isClaudeOpenCode
     // Start with Do; named per-chat choices still survive restoration.
     readonly property var codexPresets: Defaults.data.profiles.map(function(profile) {
@@ -153,6 +156,11 @@ Scope {
 
     readonly property string claudeOpenCodeWorkflow: "Claude + OpenCode workflow: You are the planner, reviewer and debugger. OpenCode, running cheaper open models on the user's OpenCode Go plan, does the bulk work. Conserve Claude usage: investigate with grep and targeted line ranges, keep replies short. Answer questions, explain, debug-analyse and make trivial edits (a few lines) yourself. Choose the OpenCode mode yourself, without asking: executor for general code; ui for frontend work (components, layout, styling, QML/HTML/CSS); quick for mechanical work (renames, docs, config, boilerplate); research for web research needing more than two lookups. In plans, tag steps (hard) for difficult logic and (design) for visually demanding UI; OpenCode routes those steps to stronger models. For a larger code change in a git repository: 1) Write .plans/<short-task-name>.md in the repo root following ~/.claude/commands/handoff.md, including its Mode line (add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent <mode> \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: review the executor's commits as a diff, run the plan's Done-when checks, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the same mode, at most two rounds. Then report what shipped, the mode used and the verification. For research: run opencode run --standalone --agent research \"<question>. Write the report to /tmp/research-<topic>.md\", read the report, spot-check the claims your answer depends on, and answer with its sources. If OpenCode is missing, signed out or out of allowance, say so and ask before doing the work yourself."
 
+    // The native OpenCode ACP server takes no system-prompt append, so this
+    // workflow rides with every turn's prompt instead. The session's own open
+    // model (chosen in the model picker) takes the Claude planner role.
+    readonly property string openCodeWorkflow: "OpenCode workflow: You are the planner, reviewer and debugger; do not implement plans yourself. OpenCode modes, running the applicable open models on the user's OpenCode Go plan, do the bulk work. Conserve context and Go-plan allowance: investigate with grep and targeted line ranges, keep replies short. Answer questions, explain, debug-analyse and make trivial edits (a few lines) yourself. Choose the OpenCode mode yourself, without asking: executor for general code; ui for frontend work (components, layout, styling, QML/HTML/CSS); quick for mechanical work (renames, docs, config, boilerplate); research for web research needing more than two lookups. In plans, tag steps (hard) for difficult logic and (design) for visually demanding UI; OpenCode routes those steps to stronger models. For a larger code change in a git repository: 1) Write .plans/<short-task-name>.md in the repo root following ~/.claude/commands/handoff.md, including its Mode line (add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent <mode> \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: review the executor's commits as a diff, run the plan's Done-when checks, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the same mode, at most two rounds. Then report what shipped, the mode used and the verification. For research: run opencode run --standalone --agent research \"<question>. Write the report to /tmp/research-<topic>.md\", read the report, spot-check the claims your answer depends on, and answer with its sources. If an OpenCode mode run fails because OpenCode is missing, signed out or out of allowance, say so and ask before spending many of your own steps on the work."
+
     readonly property var builtInAgents: [
         {
             id: "codex",
@@ -186,11 +194,11 @@ Scope {
         },
         {
             id: "opencode", name: "OpenCode",
-            description: "OpenCode models and agents through OpenCode's native ACP server",
+            description: "OpenCode Go open models plan and review; OpenCode modes write the code",
             icon: Qt.resolvedUrl("../../assets/aiproviders/opencode.svg"),
             command: ["sh", "-lc", "exec opencode acp"],
             authMethod: "",
-            installHint: "Install OpenCode, run `opencode auth login` in a terminal and choose this backend again. The native ACP server reuses that login.",
+            installHint: "Install OpenCode, run `opencode auth login` in a terminal, and define executor, ui, quick and research agents in ~/.config/opencode/opencode.json. The native ACP server reuses that login.",
             provider: "acp", api_format: "ACP", model: "opencode"
         },
         {
@@ -607,7 +615,7 @@ Scope {
     }
 
     // ============================================
-    // CLAUDE + OPENCODE USAGE AND MODE
+    // OPENCODE USAGE AND MODE (both OpenCode backends)
     // ============================================
 
     // Detailed usage comes from a helper that only asks local CLIs (no
@@ -739,6 +747,8 @@ Scope {
         if (contextSize > 0)
             lines.push("  This session: " + formatTokens(contextUsed) + " / " + formatTokens(contextSize) + " context tokens ("
                 + Math.round(contextUsed * 100 / contextSize) + "%)");
+        if (openCodeRoutesText) lines.push("Modes\n  " + openCodeRoutesText.split("\n").join("\n  "));
+        lines.push("Current mode: " + openCodeModeText + " · " + openCodeModeState);
         lines.push("Checked " + new Date((data.checkedAt || 0) * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + " · click to refresh");
         planUsageDetails = lines.join("\n");
         if (usageRequestedInChat) {
@@ -747,10 +757,10 @@ Scope {
         }
     }
 
-    // Follow Claude's `opencode run --agent <mode>` calls: tool calls give the
-    // mode immediately; process polling keeps it accurate for background runs.
+    // Follow the planner's `opencode run --agent <mode>` calls: tool calls give
+    // the mode immediately; process polling keeps it accurate for background runs.
     function trackOpenCodeRun(update) {
-        if (!isClaudeOpenCode || !update) return;
+        if (!usesOpenCodeModes || !update) return;
         const id = update.toolCallId || "";
         const input = update.rawInput || {};
         const command = typeof input.command === "string" ? input.command : "";
@@ -778,7 +788,7 @@ Scope {
     Timer {
         interval: 2000
         repeat: true
-        running: root.isClaudeOpenCode && (root.isBusy || root.openCodeActiveMode !== "")
+        running: root.usesOpenCodeModes && (root.isBusy || root.openCodeActiveMode !== "")
         onTriggered: if (!openCodeProcesses.running) openCodeProcesses.running = true
     }
     Process {
@@ -2743,6 +2753,10 @@ Scope {
                 + preferences
                 + "\nEnd of standing preferences. Apply only when relevant to the request below."}];
         }
+        // The native OpenCode ACP server has no system-prompt append, so the
+        // planner workflow rides with every turn instead of once per session.
+        if (isOpenCode)
+            prompt.push({type: "text", text: openCodeWorkflow});
         // Keep the actual task after any standing context.
         if (queued.text)
             prompt.push({

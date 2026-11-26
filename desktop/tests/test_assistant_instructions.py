@@ -176,6 +176,21 @@ ShellRoot {
             session.openCodeActiveSince = 0;
             session.applyOpenCodeProcesses("");
             check(session.openCodeActiveMode === "" && session.openCodeLastMode === "ui" && session.openCodeModeState === "Last run", "finished runs keep the last mode");
+            session.currentAgentId = "opencode";
+            session.currentSessionId = "opencode-session";
+            const openWork = send("Fix the layout bug");
+            check(openWork.length === 3 && openWork[0].text.startsWith("Standing preferences (context only"), "OpenCode backend receives standing context first");
+            check(openWork[1].text.indexOf("OpenCode workflow: You are the planner, reviewer and debugger") === 0
+                && openWork[1].text.includes("opencode run --standalone --agent <mode>")
+                && openWork[1].text.includes(".plans/") && openWork[1].text.includes("executor")
+                && openWork[1].text.includes("ui") && openWork[1].text.includes("quick") && openWork[1].text.includes("research")
+                && openWork[1].text.includes("(hard)") && openWork[1].text.includes("(design)")
+                && !openWork[1].text.includes("Claude") && !openWork[1].text.includes("Conserve Claude usage"), "OpenCode backend gets the open-model planner workflow without Claude");
+            check(openWork[2].text === "Fix the layout bug", "the task stays after the workflow");
+            const openFollow = send("Next step");
+            check(openFollow.length === 2 && openFollow[0].text.indexOf("OpenCode workflow:") === 0 && openFollow[1].text === "Next step", "the OpenCode workflow rides with every turn");
+            session.trackOpenCodeRun({toolCallId: "t2", status: "pending", rawInput: {command: "opencode run --standalone --agent ui \"Execute .plans/b.md\""}});
+            check(session.openCodeActiveMode === "ui" && session.isOpenCode && session.usesOpenCodeModes, "OpenCode backend mode tracking follows delegated runs");
             session.currentAgentId = "claude";
             session.sessionReady = true;
             session.sessionConfigOptions = [

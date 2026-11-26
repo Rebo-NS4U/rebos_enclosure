@@ -884,7 +884,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignTop
-                        visible: Ai.activeSession.isClaudeOpenCode
+                        visible: Ai.activeSession.usesOpenCodeModes
                     }
                 }
 
@@ -3042,7 +3042,7 @@ Item {
             MenuItem {
                 id: choice_opencode
                 property string agentId: "opencode"
-                property string subtitle: "OpenCode Go models and agents · OpenCode sign-in"
+                property string subtitle: "OpenCode Go open models plan and review · OpenCode modes write the code"
                 property bool free: false
                 readonly property bool selected: Ai.activeSession.currentAgentId === agentId
                 text: "OpenCode"

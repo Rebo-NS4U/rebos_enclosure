@@ -10,11 +10,11 @@ Sources (all local CLIs; this helper never reads credential files):
   model for today and the last 7 days.
 - ~/.config/opencode/opencode.json: which model each OpenCode mode uses.
 
-Pass --opencode for the plain OpenCode backend: only the OpenCode Go
-allowance and OpenCode session stats are collected; Claude Code and the
-workflow modes are not queried. Prints one JSON object. Results are cached
-briefly so the sidebar's periodic refresh does not start Claude Code every
-minute; pass --fresh to bypass.
+Pass --opencode for the plain OpenCode backend: the OpenCode Go allowance,
+OpenCode session stats and the configured mode models are collected; Claude
+Code is not queried. Prints one JSON object. Results are cached briefly so
+the sidebar's periodic refresh does not start Claude Code every minute; pass
+--fresh to bypass.
 """
 
 import concurrent.futures
@@ -151,7 +151,8 @@ def collect(opencode_only=False):
     if not opencode_only:
         # The pure OpenCode backend never queries Claude Code.
         jobs["claude"] = (claude_usage,)
-        jobs["modes"] = (opencode_modes,)
+    # Both OpenCode backends show mode models in the mode chip and usage details.
+    jobs["modes"] = (opencode_modes,)
     result = {"kind": "opencode" if opencode_only else "claude-opencode",
               "checkedAt": int(time.time()), "errors": {}}
     with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
