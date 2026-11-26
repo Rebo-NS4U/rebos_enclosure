@@ -74,8 +74,27 @@ FocusScope {
         Component.onCompleted: {
             const count = 3 + Math.floor(Math.random() * 3);
             const seed = Math.floor(Math.random() * 0xffffffff);
+            // Mirror the live wallpaper's appearance; absent keys keep Orbit.qml defaults.
+            const orbit = Config.display.orbit || ({});
             setSource("file:///usr/local/lib/rebos-greeter/orbit/Orbit.qml", {
-                accent: Qt.binding(() => Config.palette.primary || "#d71921"),
+                paper: orbit.paper ?? "#000000",
+                ink: orbit.ink ?? "#f2f2f2",
+                accent: Qt.binding(() => orbit.accent || Config.palette.primary || "#d71921"),
+                orbitSpeed: orbit.orbitSpeed ?? 1,
+                starCount: orbit.starCount ?? 560,
+                renderMode: orbit.renderMode ?? "dither",
+                halftoneDotSize: orbit.halftoneDotSize ?? 12,
+                halftoneSampling: orbit.halftoneSampling ?? "center",
+                halftoneOverlap: orbit.halftoneOverlap ?? true,
+                halftoneGooeyness: orbit.halftoneGooeyness ?? 0,
+                halftoneSmoothing: orbit.halftoneSmoothing ?? 1,
+                halftoneStock: orbit.halftoneStock ?? "vivid",
+                halftoneSoftness: orbit.halftoneSoftness ?? 0.5,
+                halftoneGridNoise: orbit.halftoneGridNoise ?? 0,
+                halftoneContrast: orbit.halftoneContrast ?? 1,
+                halftoneGrain: orbit.halftoneGrain ?? 0,
+                halftoneGrainOverlay: orbit.halftoneGrainOverlay ?? 0,
+                halftoneInks: orbit.halftoneInks ?? "digital",
                 showLabels: false,
                 planets: Array.from({length: count}, (_, slot) => ({
                     desk: slot + 1,
