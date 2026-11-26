@@ -158,5 +158,30 @@ class InstallFlowTests(unittest.TestCase):
             self.assertFalse((home / '.config/systemd/user/rebos-panel.service').exists())
 
 
+class GreeterOrbitSceneTests(unittest.TestCase):
+    ORBIT_FILES = ('Orbit.qml', 'OrbitColors.js', 'OrbitStars.js', 'PlanetFamilies.js',
+                   'PlanetMesh.js', 'Stars.frag.qsb', 'Ring.frag.qsb', 'Planet.frag.qsb',
+                   'Dither.frag.qsb', 'Decode.frag.qsb', 'Halftone.frag.qsb',
+                   'DepartureMono-Regular.otf', 'DepartureMono-LICENSE.txt')
+
+    def test_installer_refreshes_scene_from_live_wallpaper(self):
+        script = (ROOT / 'desktop/scripts/install-quickshell-greeter.sh').read_text()
+        self.assertIn('/usr/local/lib/rebos-greeter/orbit', script)
+        self.assertIn('.config/enclosure/orbit-wallpaper', script)
+        self.assertIn('install -m 0644 -o root -g root', script)
+        for name in self.ORBIT_FILES:
+            self.assertIn(name, script, 'the installer must copy the live scene file')
+        self.assertIn('if [[ -d $orbit_source ]]', script,
+                      'the refresh must skip silently when the live wallpaper is absent')
+
+    def test_readme_documents_the_scene_refresh(self):
+        readme = (ROOT / 'desktop/README.md').read_text()
+        self.assertIn('refreshes the greeter', readme)
+        self.assertIn('~/.config/enclosure/orbit-wallpaper/', readme)
+        self.assertIn('/usr/local/lib/rebos-greeter/orbit', readme)
+        self.assertIn("follows the wallpaper's appearance settings", readme)
+        self.assertIn('administrator-owned and readable by the greeter', readme)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -324,10 +324,14 @@ update may request administrator approval to grant the desktop user ownership of
 The appearance exporter and sync units are managed code refreshed by updates; wallpaper
 and color preferences remain preserved. Video wallpapers loop silently at login,
 with a still frame available if video playback fails.
-When the optional Orbit scene is installed under `/usr/local/lib/rebos-greeter/orbit`,
-selecting Orbit generates three to five planets with fresh terrain and starting
-positions each time the login screen opens. Keep the scene and its assets
-administrator-owned and readable by the greeter.
+The privileged installer refreshes the greeter's Orbit scene under
+`/usr/local/lib/rebos-greeter/orbit` from the live wallpaper in
+`~/.config/enclosure/orbit-wallpaper/`, copying only the scene file, its color,
+star, planet and mesh scripts, the compiled shaders and the Departure Mono font,
+and skipping silently when no live wallpaper exists. Selecting Orbit generates
+three to five planets with fresh terrain and starting positions each time the
+login screen opens, and the greeter follows the wallpaper's appearance settings.
+Keep the scene and its assets administrator-owned and readable by the greeter.
 Setup disables the legacy `rebos-greeter-sync.path` watcher and stops its service
 before enabling the replacement, so both exporters cannot compete.
 
