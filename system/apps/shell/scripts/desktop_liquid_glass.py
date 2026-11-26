@@ -63,7 +63,7 @@ def render(enabled, mode='liquid', liquidity=0.8, refraction=4.0, edge_lighting=
             '        liquid-glass {\n'
             '            mode "kwin-glass"\n'
             '            refraction-strength 3.5\n'
-            '            edge-lighting 0.5\n'
+            '            edge-lighting 0.9\n'
             '            fringing 0\n'
             '            glow-weight 0\n'
             '            saturation 1\n'
