@@ -66,8 +66,8 @@ layout {
         inactive-color "#505050"
     }
     border {
-        on
-        width 3
+        // Off in the generated include as well; outlines come from WindowRings.
+        off
     }
     shadow {
         off

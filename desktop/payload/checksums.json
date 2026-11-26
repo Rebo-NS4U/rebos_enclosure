@@ -904,7 +904,7 @@
   "system/cache-defaults/rebos_shell/fish.fish": "de0f60d31bc707a7468aacdc6d867482ff2e68c66144cbb805d4580df465fbc5",
   "system/cache-defaults/rebos_shell/fzf.conf": "e29a95ef4c68be747c6688fc6733c86b2ebd35c5bd7ab165d348d9d5a9a79426",
   "system/cache-defaults/rebos_shell/kitty.conf": "de05723b68299328b1f42fd8175db6c47db0bf3269aa36451e345e3b9a1d0f7e",
-  "system/cache-defaults/rebos_shell/niri-colors.kdl": "0b7d5ec01e310d03a7c00c8de8b3235dda888544c171ffac5232705dcd099c21",
+  "system/cache-defaults/rebos_shell/niri-colors.kdl": "7a4508a474b7d79cfea058fd603497c27a521795efb4b924a1e64586edf09dd0",
   "system/cache-defaults/rebos_shell/wallpapers.json": "3e918166de2fca26fa4361535c2f6fd097e6382ce8baf1e71b26e90e08b620af",
   "system/environment/90-rebos-desktop.conf": "b28cab0d07c501286b5bf9880607f9c75e1caadf3fcac7ee8c8154391fcfa119",
   "system/etc/greetd/config.toml": "76e2d0c9fed806607c889a3fa93a1af3dca09f0e5d71b76c1db9e8516af8de24",
