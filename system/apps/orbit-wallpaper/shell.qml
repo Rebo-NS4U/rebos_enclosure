@@ -305,6 +305,16 @@ ShellRoot {
                 sourceComponent: sceneComponent
             }
 
+            // Fade in from the paper colour so the greeter's fade-out hands off smoothly.
+            Rectangle {
+                anchors.fill: parent
+                color: orbitPreferences.paper
+                visible: opacity > 0
+                opacity: 1
+                Component.onCompleted: opacity = 0
+                Behavior on opacity { NumberAnimation { duration: 900; easing.type: Easing.InOutQuad } }
+            }
+
             Component {
                 id: sceneComponent
                 Orbit {
