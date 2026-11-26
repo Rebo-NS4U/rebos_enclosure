@@ -84,9 +84,23 @@ Item {
     property alias resizeHitbox: resizeHandle
     readonly property bool hasActiveFocus: currentPage?.input.activeFocus ?? false
     property Item currentPage: null
+
+    property var splitSessions: []
+    readonly property var visibleSessions: Ai.sessions.filter(s => s === Ai.activeSession || root.splitSessions.includes(s))
+
+    function toggleSplit(session) {
+        if (session === Ai.activeSession) return;
+        const index = root.splitSessions.indexOf(session);
+        let next = root.splitSessions.slice();
+        if (index >= 0) next.splice(index, 1);
+        else next.push(session);
+        root.splitSessions = next;
+    }
+
     Connections {
         target: Ai
         function onSessionsReadyChanged() { if (root.active) Ai.ensureSession(); }
+        function onSessionsChanged() { root.splitSessions = root.splitSessions.filter(s => Ai.sessions.includes(s)); }
     }
 
     readonly property int sidebarMargin: 4
@@ -168,6 +182,19 @@ Item {
         context: Qt.WindowShortcut
         enabled: root.active && root.windowFocused && Ai.sessions.length > 1
         onActivated: root.switchSessionTab(1)
+    }
+
+    Shortcut {
+        sequence: "Ctrl+\\"
+        context: Qt.WindowShortcut
+        autoRepeat: false
+        enabled: root.active && root.windowFocused && Ai.sessions.length > 1
+        onActivated: {
+            const sessions = Ai.sessions;
+            const index = sessions.indexOf(Ai.activeSession);
+            const next = (index + 1) % sessions.length;
+            root.toggleSplit(sessions[next]);
+        }
     }
 
     Shortcut {
@@ -744,6 +771,7 @@ Item {
                                 sessionRepeater.count - Math.floor(index / sessionStrip.columns) * sessionStrip.columns)
                             readonly property AiSession modelData: sessionObject
                             readonly property bool selected: Ai.activeSession === modelData
+                            readonly property bool split: !selected && root.splitSessions.includes(modelData)
                             readonly property bool needsAnswer: modelData.questionRequests.length > 0
                                 || Object.keys(modelData.pendingPermissions).length > 0
                             readonly property string activityStatus: modelData.activityStatus
@@ -772,12 +800,34 @@ Item {
                             leftPadding: 12
                             rightPadding: closable ? 30 : 12
                             onClicked: Ai.selectSession(modelData)
+                            // Button.clicked has no modifier data; route pointer clicks through MouseArea.
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton
+                                onPressed: sessionTab.forceActiveFocus()
+                                onClicked: mouse => {
+                                    if (mouse.modifiers & Qt.ShiftModifier)
+                                        root.toggleSplit(sessionTab.modelData);
+                                    else
+                                        Ai.selectSession(sessionTab.modelData);
+                                }
+                            }
                             background: StyledRect {
-                                variant: sessionTab.needsAnswer ? "primary" : sessionTab.selected || sessionTab.hovered ? "focus" : "internalbg"
+                                variant: sessionTab.needsAnswer ? "primary" : sessionTab.selected || sessionTab.hovered || sessionTab.split ? "focus" : "internalbg"
                                 // Leave room for the outline where the corner arcs meet.
                                 radius: Math.min(Styling.radius(0), sessionTab.height / 2 - 1)
                                 fillColor: sessionTab.needsAnswer ? Colors.primary : "transparent"
                                 backgroundOpacity: sessionTab.needsAnswer ? 1 : -1
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: sessionTab.split
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Qt.alpha(Colors.primary, 0.65)
+                                radius: Math.min(Styling.radius(0), sessionTab.height / 2 - 1)
+                                enabled: false
+                                z: 2
                             }
                             contentItem: RowLayout {
                                 spacing: 7
@@ -812,7 +862,7 @@ Item {
                             StyledToolTip {
                                 show: sessionTab.hovered && !closeTab.hovered
                                 tooltipText: sessionTab.modelData.sessionTitle
-                                description: sessionTab.statusDescription
+                                description: sessionTab.statusDescription + " · Shift+click to show side by side"
                             }
                             Button {
                                 id: closeTab
@@ -1031,9 +1081,12 @@ Item {
                     }
                 }
 
-                Item {
+                GridLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    columns: root.visibleSessions.length > 1 && width >= 700 ? root.visibleSessions.length : 1
+                    rowSpacing: 4
+                    columnSpacing: 4
 
                     Repeater {
                         id: chatPages
@@ -1043,9 +1096,12 @@ Item {
                             required property AiSession sessionObject
                             readonly property AiSession modelData: sessionObject
                             readonly property bool selected: Ai.activeSession === modelData
-                            anchors.fill: parent
-                            active: selected && root.active
-                            visible: selected
+                            readonly property bool shown: root.visibleSessions.includes(modelData)
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            active: shown && root.active
+                            visible: shown
+                            opacity: selected ? 1 : 0.88
                             onSelectedChanged: {
                                 if (selected) {
                                     if (item) root.currentPage = item;
@@ -1053,6 +1109,24 @@ Item {
                             }
                             onLoaded: {
                                 if (selected) root.currentPage = item;
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: root.visibleSessions.length > 1 && !pageLoader.selected
+                                propagateComposedEvents: true
+                                onClicked: {
+                                    Ai.selectSession(pageLoader.modelData);
+                                    Qt.callLater(root.focusSearchInput);
+                                }
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: root.visibleSessions.length > 1 && pageLoader.selected
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Colors.primary
+                                enabled: false
+                                z: 1
                             }
                     sourceComponent: Item {
                         id: mainChatArea

@@ -188,7 +188,7 @@
   "system/apps/assistant/modules/sidebar/AssistantPresetPicker.qml": "6c838ea7889a747a86c307ec46ba4f8a26a96c3814b2561fa6fb8fc7a9f3ca08",
   "system/apps/assistant/modules/sidebar/AssistantQuestions.qml": "866fefe55724a4d05a19224d2c86a80a53fed27899c02b2dcd8354ce02a257cd",
   "system/apps/assistant/modules/sidebar/AssistantSessionOptions.qml": "4504af2f3b1c6d3daf231cc97c3ae6f7618d7a4a8564f91419f12eec947d4c08",
-  "system/apps/assistant/modules/sidebar/AssistantSidebar.qml": "ff8afdd219d717ba69539eedac877a9cb7a14963d0fe6811e7484d3c2d4907ec",
+  "system/apps/assistant/modules/sidebar/AssistantSidebar.qml": "984fd29541238b5f2a78967d1ddbfc66d38b9d350e56aa9b90416b370359475c",
   "system/apps/assistant/modules/sidebar/AssistantWindow.qml": "dbc19b212caa1cf170074976a323246914df7d2e4b5a4c2214bd9186e1835596",
   "system/apps/assistant/modules/sidebar/CodeBlock.qml": "947b288a5f07dd13e4ec9607b89cb0603e5da5b14f5252481258853c732a20ac",
   "system/apps/assistant/modules/sidebar/DeepSeekBalanceButton.qml": "8afc5fed9f1a0a1ad024aaa10645650c18964b5cf00c51dd26800200400fd3d4",
