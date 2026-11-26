@@ -260,5 +260,14 @@ FocusScope {
     Component.onCompleted: Qt.callLater(function() { root.entered = true; password.focusInput(); })
     QtObject { id: clock; property date now: new Date() }
     Timer { interval: 1000; running: true; repeat: true; onTriggered: clock.now = new Date() }
+    // Fade to the wallpaper's paper colour on login; the session wallpaper fades in from it.
+    Rectangle {
+        anchors.fill: parent
+        color: (Config.display.orbit || ({})).paper ?? "#000000"
+        opacity: 0
+        enabled: false
+        Connections { target: Auth; function onLaunching() { parent.opacity = 1; } }
+        Behavior on opacity { NumberAnimation { duration: 400; easing.type: Easing.InOutQuad } }
+    }
     Connections { target: Auth; function onPromptRequested(message, echo) { password.clear(); password.focusInput(); } function onFailed(message) { password.clear(); password.focusInput(); } }
 }
