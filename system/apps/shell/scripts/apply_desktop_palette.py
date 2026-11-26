@@ -92,26 +92,35 @@ def theme_radius(home):
         return 16
 
 
+def mix_hex(base, top, amount):
+    """Blend two #rrggbb colours; amount is the share of `top`."""
+    def parts(value):
+        value = value.lstrip('#')[:6]
+        return [int(value[i:i + 2], 16) for i in (0, 2, 4)]
+    mixed = (round(b + (t - b) * amount) for b, t in zip(parts(base), parts(top)))
+    return '#' + ''.join(f'{c:02x}' for c in mixed)
+
+
 def apply_niri_theme(p, home):
     accent = p['primary']
     # Niri watches this final shared rule for palette and corner changes.
     radius = theme_radius(home)
     opacity = max(0, min(1, float(p.get('opacity', 1))))
-    orbit = p.get('style') == 'orbit-wallpaper'
-    # Orbit draws one solid accent line around the window; it follows the
-    # configured accent and fades to a muted tone when the window is inactive.
-    border = '        width 2\n' if orbit else ''
-    ring = '        on\n        width 2\n' if orbit else ''
+    # One thin, soft outline everywhere: the accent is blended into the muted
+    # outline tone so it matches the hairline borders on Quickshell panels.
+    # The focus ring stays off so the border is never drawn twice.
+    active = mix_hex(p['outlineVariant'], accent, 0.45)
+    inactive = p['outlineVariant']
     write(home / '.cache/rebos_shell/niri-colors.kdl',
           '// Generated from the effective QuickShell palette and theme geometry.\n'
           'layout {\n'
           '    border {\n'
-          f'        active-color "{accent}"\n'
-          f'        inactive-color "{p["outlineVariant"]}"\n{border}'
+          f'        active-color "{active}"\n'
+          f'        inactive-color "{inactive}"\n'
+          '        width 1\n'
           '    }\n'
           '    focus-ring {\n'
-          f'        active-color "{accent}"\n'
-          f'        inactive-color "{p["outlineVariant"]}"\n{ring}'
+          '        off\n'
           '    }\n'
           '}\n'
           'window-rule {\n'

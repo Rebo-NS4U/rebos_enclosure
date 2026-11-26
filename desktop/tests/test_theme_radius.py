@@ -33,7 +33,7 @@ class ThemeRadiusTests(unittest.TestCase):
                 css = (home / '.cache/rebos_shell/niri-colors.kdl').read_text()
                 self.assertEqual(css.count(f'geometry-corner-radius {expected}\n'), 2)
                 self.assertIn('clip-to-geometry true', css)
-                self.assertIn('active-color "#112233"', css)
+                self.assertIn('active-color "#243546"', css)
             theme.unlink()
             apply_niri_theme(palette, home)
             self.assertIn('geometry-corner-radius 16', (home / '.cache/rebos_shell/niri-colors.kdl').read_text())
