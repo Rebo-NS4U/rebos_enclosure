@@ -11,6 +11,7 @@ import qs.config
 import qs.modules.globals
 import "SettingsCrawler.js" as SettingsCrawler
 import "SettingsSearch.js" as SettingsSearch
+import "SettingsIndexCache.js" as SettingsIndexCache
 
 Item {
     id: root
@@ -146,12 +147,17 @@ Item {
                 // Done
                 if (isIndexing) {
                     isIndexing = false;
+                    SettingsIndexCache.items = aggregatedItems;
                     searchIndex.addDynamicItems(aggregatedItems);
                 }
             }
         }
 
         Component.onCompleted: {
+            if (SettingsIndexCache.items) {
+                searchIndex.addDynamicItems(SettingsIndexCache.items);
+                return;
+            }
             // Start indexing after a short delay to allow UI to settle
             indexingTimer.start();
         }
