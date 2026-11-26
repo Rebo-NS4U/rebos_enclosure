@@ -2563,6 +2563,9 @@ Item {
                                             cursorVisible: activeFocus && root.wantsFocus && root.windowFocused
                                             onActiveFocusChanged: {
                                                 if (activeFocus) {
+                                                    // Typing in a pane makes its chat the active tab.
+                                                    if (Ai.activeSession !== mainChatArea.session)
+                                                        Ai.selectSession(mainChatArea.session);
                                                     root.requestKeyboardFocus();
                                                     if (!text)
                                                         root.chooseRandomDweeboPrompt();
