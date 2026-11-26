@@ -65,6 +65,17 @@ ShellRoot {
 
             }
 
+            // Orbit-style accent rings drawn around windows instead of the
+            // disabled solid niri border. One overlay per screen.
+            WindowRings {
+                screen: screenShellContainer.modelData
+
+                barEnabled: unifiedPanel.barEnabled
+                barSize: unifiedPanel.barTargetHeight
+                barOuterMargin: unifiedPanel.barOuterMargin
+                barPosition: Config.bar?.position ?? "top"
+            }
+
             // Volume / mic / brightness OSD for keyboard media keys (standard bar only; island bar embeds its own OSD)
             LockKeyOSD {
                 targetScreen: screenShellContainer.modelData
