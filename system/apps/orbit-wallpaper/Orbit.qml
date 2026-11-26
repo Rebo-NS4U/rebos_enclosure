@@ -102,7 +102,7 @@ Item {
         activeStars.push(star);
         starEffectsActive = true;
     }
-    readonly property real spawnDuration: 0.64
+    readonly property real spawnDuration: 1.05
     readonly property real deathDuration: 0.88
     readonly property real driftDuration: 0.82
     property var drifts: ({})
@@ -1352,14 +1352,17 @@ Item {
                 required property int index
                 readonly property var body: orbit.placed[index]
                 readonly property real progress: body?.appearance ?? 0
-                readonly property real growth: 1 - Math.pow(1 - progress, 3)
+                // Ease-out-back: the planet condenses, overshoots slightly, settles.
+                readonly property real settle: progress >= 1 ? 1
+                    : 1 + 2.2 * Math.pow(Math.min(1, progress * 1.15) - 1, 3) + 1.2 * Math.pow(Math.min(1, progress * 1.15) - 1, 2)
+                readonly property real growth: progress >= 1 ? 1 : Math.max(0, settle)
                 readonly property real hoverLevel: orbit.hoverLevels[body?.windowId] ?? 0
                 readonly property real focusLevel: hoverLevel * hoverLevel * (3 - 2 * hoverLevel)
                 x: body?.x ?? 0
                 y: body?.y ?? 0
                 z: 1 + Math.atan(y) / Math.PI
-                opacity: growth
-                scale: (0.15 + 0.85 * growth) * (1 + 0.22 * focusLevel)
+                opacity: Math.min(1, progress * 4)
+                scale: (0.1 + 0.9 * growth) * (1 + 0.22 * focusLevel)
 
                 readonly property int seed: (body?.planetSeed ?? 0) | 0
                 readonly property int family: Families.familyFor(seed)
@@ -1425,16 +1428,63 @@ Item {
                     border.width: 2
                 }
 
-                Rectangle {
+                Canvas {
+                    objectName: "spawn-burst"
+                    width: 120
+                    height: 120
                     anchors.centerIn: parent
-                    width: 36 + 36 * planet.progress / planet.scale
-                    height: width
-                    radius: width / 2
+                    // Cancel the parent's growth scale so the burst keeps true size.
+                    scale: 1 / Math.max(0.05, planet.scale)
+                    z: 2
                     visible: planet.progress > 0 && planet.progress < 1
-                    opacity: 1 - planet.progress
-                    color: "transparent"
-                    border.color: "white"
-                    border.width: 1
+                    readonly property real frame: visible ? planet.progress : 0
+                    onFrameChanged: if (visible) requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.translate(width / 2, height / 2);
+                        const p = planet.progress;
+                        ctx.fillStyle = "#ffffff";
+                        ctx.strokeStyle = "#ffffff";
+                        // Motes spiral in and accrete into the forming planet.
+                        const gather = Math.min(1, p / 0.5);
+                        if (gather < 1) {
+                            for (let i = 0; i < 22; i++) {
+                                const start = 44 + (i % 5) * 4;
+                                const swirl = i * 2.399 + gather * 1.6;
+                                const r = start * Math.pow(1 - gather, 1.6) + 4;
+                                ctx.globalAlpha = Math.sin(Math.PI * gather) * 0.9;
+                                ctx.beginPath();
+                                ctx.arc(r * Math.cos(swirl), r * Math.sin(swirl), 1.1 + (i % 3) * 0.4, 0, 2 * Math.PI);
+                                ctx.fill();
+                            }
+                        }
+                        // Ignition flash as the mass collapses.
+                        const flash = (p - 0.4) / 0.35;
+                        if (flash > 0 && flash < 1) {
+                            const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 12 + 22 * flash);
+                            ctx.globalAlpha = Math.sin(Math.PI * flash);
+                            glow.addColorStop(0, "rgba(255,255,255,0.95)");
+                            glow.addColorStop(1, "rgba(255,255,255,0)");
+                            ctx.fillStyle = glow;
+                            ctx.beginPath();
+                            ctx.arc(0, 0, 12 + 22 * flash, 0, 2 * Math.PI);
+                            ctx.fill();
+                        }
+                        // Two staggered shockwaves roll outward after ignition.
+                        for (let ring = 0; ring < 2; ring++) {
+                            const q = (p - 0.45 - ring * 0.14) / 0.5;
+                            if (q <= 0 || q >= 1)
+                                continue;
+                            const e = 1 - Math.pow(1 - q, 3);
+                            ctx.globalAlpha = Math.pow(1 - q, 2) * (ring ? 0.45 : 0.85);
+                            ctx.lineWidth = ring ? 1 : 1.6;
+                            ctx.beginPath();
+                            ctx.arc(0, 0, 16 + (ring ? 30 : 38) * e, 0, 2 * Math.PI);
+                            ctx.stroke();
+                        }
+                    }
                 }
             }
         }
