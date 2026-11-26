@@ -1,8 +1,13 @@
 #version 440
-// Four-plate CMYK print halftone. Each ink has its own rotated dot grid.
-// Dots are sized from the CMYK separation of a soft procedural palette image,
-// sampled either at each dot centre or at every pixel, and composited
-// subtractively over the paper colour.
+// Halftone Press shell surface: a four-plate CMYK print of a soft panel image.
+//
+// The dot screen matches the Orbit wallpaper's halftone pass, which is
+// adapted from Paper Shaders' halftone-cmyk.ts
+// (https://github.com/paper-design/shaders, Apache License 2.0,
+// Copyright Paper Design): grids in output pixels, a hash replaces the noise
+// texture, and "gooeyness" blends the separate "dots" mask into the joined
+// "ink" mask. The printed image is the panel fill with one accent glow and a
+// thin orbit rail in the bottom-right corner, so text areas stay clean paper.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 
@@ -12,12 +17,15 @@ layout(std140, binding = 0) uniform buf {
     vec2 size;          // item size in logical pixels
     float cellSize;     // grid pitch in pixels
     float sampling;     // 0 = dot centre, 1 = per pixel
-    float overlap;      // 0 = dots clipped to their cell, 1 = dots may span neighbours
-    float gooeyness;    // 0 = separate dots, 1 = strongly merged ink
+    float overlap;      // 0 = each pixel sees only its own cell's dot
+    float gooeyness;    // 0 = separate dots, 1 = joined ink
     float gridNoise;    // random dot-centre jitter, in cells
-    float softness;     // dot edge softness, 0 = hard pop-art edge
+    float softness;     // dot edge softness
     float contrast;     // source contrast before separation
     float strength;     // blend of the print over the plain fill
+    float grainMixer;   // grain that erodes the dots
+    float grainOverlay; // grain laid over the print
+    float stock;        // 0 = dark print, 1 = light print, 2 = vivid
     vec4 gains;         // per-ink radius gain (C, M, Y, K)
     vec4 floods;        // per-ink flat radius addition (C, M, Y, K)
     vec4 inkC;
@@ -25,102 +33,183 @@ layout(std140, binding = 0) uniform buf {
     vec4 inkY;
     vec4 inkK;
     vec4 paper;
-    vec4 fill;          // panel fill, the base of the source image
+    vec4 fill;          // panel fill, the ground of the printed image
+    vec4 ink;           // panel text colour, used for the orbit rail
     vec4 accentA;
     vec4 accentB;
-    vec4 accentC;
     float radius;       // corner radius of the host rectangle
 } ubuf;
 
-float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+const float shiftC = -.5;
+const float shiftM = -.25;
+const float shiftY = .2;
+const float shiftK = 0.;
+const vec2 csC = vec2(0.9659258, 0.2588190);   // 15 degrees
+const vec2 csM = vec2(0.2588190, 0.9659258);   // 75 degrees
+const vec2 csY = vec2(1.0, 0.0);               //  0 degrees
+const vec2 csK = vec2(0.7071068, 0.7071068);   // 45 degrees
+
+vec3 hash23(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.3183099, 0.3678794, 0.3141592)) + 0.1;
+    p3 += dot(p3, p3.yzx + 19.19);
+    return fract(vec3(p3.x * p3.y, p3.y * p3.z, p3.z * p3.x));
 }
 
-vec3 source(vec2 px) {
-    vec2 uv = px / max(ubuf.size, vec2(1.0));
-    float aspect = ubuf.size.x / max(ubuf.size.y, 1.0);
-    vec2 q = vec2(uv.x * aspect, uv.y);
-    vec3 col = ubuf.fill.rgb;
-    // Three soft palette blooms give the separation real tonal range.
-    float a = 1.0 - smoothstep(0.0, 0.85, length(q - vec2(0.12 * aspect, 0.15)));
-    float b = 1.0 - smoothstep(0.0, 0.75, length(q - vec2(0.88 * aspect, 0.35)));
-    float c = 1.0 - smoothstep(0.0, 0.70, length(q - vec2(0.45 * aspect, 1.05)));
-    col = mix(col, ubuf.accentA.rgb, a * 0.85);
-    col = mix(col, ubuf.accentB.rgb, b * 0.70);
-    col = mix(col, ubuf.accentC.rgb, c * 0.60);
-    col = (col - 0.5) * ubuf.contrast + 0.5;
-    return clamp(col, 0.0, 1.0);
+vec3 valueNoise3(vec2 st) {
+    vec2 i = floor(st);
+    vec2 f = fract(st);
+    vec3 a = hash23(i);
+    vec3 b = hash23(i + vec2(1.0, 0.0));
+    vec3 c = hash23(i + vec2(0.0, 1.0));
+    vec3 d = hash23(i + vec2(1.0, 1.0));
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+// Glow and rail geometry, shared by the image and its print mask.
+float reachOf(vec2 s) { return clamp(max(s.x, s.y) * 0.5, 110.0, 420.0); }
+
+float glowAt(vec2 px, out float d) {
+    vec2 s = max(ubuf.size, vec2(1.0));
+    d = length(px - s);
+    return pow(1.0 - smoothstep(0.0, reachOf(s), d), 1.8);
+}
+
+float railAt(vec2 px, float d) {
+    vec2 s = max(ubuf.size, vec2(1.0));
+    float reach = reachOf(s);
+    // An ellipse centred past the corner, about one dot cell wide.
+    vec2 q = (px - s - vec2(reach * 0.10, reach * 0.18)) / vec2(reach * 1.05, reach * 0.62);
+    float e = (length(q) - 1.0) * reach * 0.62;
+    float line = 1.0 - smoothstep(0.0, ubuf.cellSize * 0.55, abs(e));
+    return line * (1.0 - smoothstep(reach * 0.5, reach * 1.25, d));
+}
+
+// The panel image to print: plain fill, an accent glow rising from the
+// bottom-right corner, and an orbit rail arcing through it.
+vec3 scene(vec2 px) {
+    float d;
+    float glow = glowAt(px, d);
+    float reach = reachOf(max(ubuf.size, vec2(1.0)));
+
+    vec3 a = ubuf.accentA.rgb;
+    vec3 b = ubuf.accentB.rgb;
+    vec3 tone = mix(a, b, smoothstep(0.15, 0.9, d / reach));
+    vec3 rail = mix(ubuf.ink.rgb, a, 0.35);
+    // Stocks follow the wallpaper: vivid is a deep saturated field with a
+    // complementary rail; light is pale paper with dark ink.
+    float lo = min(min(a.r, a.g), a.b), hi = max(max(a.r, a.g), a.b);
+    vec3 vivid = hi - lo > 1e-3 ? (a - lo) / (hi - lo) : vec3(0.0, 0.3, 1.0);
+    if (ubuf.stock > 1.5) {
+        tone = vivid * 0.6;
+        rail = mix(vec3(1.0) - vivid, vec3(1.0), 0.35);
+    } else if (ubuf.stock > 0.5) {
+        tone = mix(tone, vec3(1.0), 0.7);
+        rail = vec3(0.08);
+    }
+    vec3 col = mix(ubuf.fill.rgb, tone, glow * 0.45);
+    return mix(col, rail, railAt(px, d) * 0.8);
+}
+
+// C, M, Y relative to the brightest channel; K = 1 - max (Paper's extractors).
 vec4 separate(vec3 rgb) {
-    float k = 1.0 - max(rgb.r, max(rgb.g, rgb.b));
-    float inv = 1.0 / max(1.0 - k, 1e-4);
-    return vec4((1.0 - rgb.r - k) * inv, (1.0 - rgb.g - k) * inv, (1.0 - rgb.b - k) * inv, k);
+    vec3 c = clamp((rgb - 0.5) * ubuf.contrast + 0.5, 0.0, 1.0);
+    float m = max(max(c.r, c.g), c.b);
+    vec3 cmy = m > 1e-5 ? (vec3(m) - c) / m : vec3(0.0);
+    return vec4(cmy, 1.0 - m);
 }
 
 float pick(vec4 v, int i) {
     return i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w;
 }
 
-// Polynomial smooth minimum: merges neighbouring dot fields into ink blobs.
-float smin(float a, float b, float k) {
-    if (k <= 0.0) return min(a, b);
-    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-    return mix(b, a, h) - k * h * (1.0 - h);
+vec2 gridOf(vec2 g, vec2 cs, float shift) {
+    return mat2(cs.x, cs.y, -cs.y, cs.x) * g + shift;
 }
 
-float plate(vec2 px, int ch, float angle, vec4 pixelInk) {
-    float s = sin(angle), c = cos(angle);
-    mat2 rot = mat2(c, -s, s, c);      // screen -> grid
-    mat2 back = mat2(c, s, -s, c);     // grid -> screen
-    vec2 p = rot * px / ubuf.cellSize;
-    vec2 cell = floor(p);
-    int reach = ubuf.overlap > 0.5 ? 1 : 0;
-    float field = 1e5;
-    float seed = float(ch) * 17.0;
-    for (int j = -1; j <= 1; ++j) {
-        for (int i = -1; i <= 1; ++i) {
-            if (abs(i) > reach || abs(j) > reach) continue;
-            vec2 id = cell + vec2(float(i), float(j));
-            vec2 jitter = (vec2(hash(id + seed), hash(id + seed + 7.1)) - 0.5) * ubuf.gridNoise;
-            vec2 centre = id + 0.5 + jitter;
-            float v = ubuf.sampling > 0.5
-                ? pick(pixelInk, ch)
-                : pick(separate(source(back * centre * ubuf.cellSize)), ch);
-            v = v * (1.0 + pick(ubuf.gains, ch)) + pick(ubuf.floods, ch);
-            // Area-true radius: full tone covers the whole cell (r = 1/sqrt 2).
-            float r = sqrt(clamp(v, 0.0, 2.0)) * 0.7071;
-            float d = length(p - centre) - r;
-            if (reach == 0) d = max(d, max(abs(p.x - id.x - 0.5), abs(p.y - id.y - 0.5)) - 0.5);
-            field = smin(field, d, ubuf.gooeyness * 0.45);
-        }
-    }
-    float aa = 0.75 / ubuf.cellSize;
-    float soft = ubuf.softness * 0.5;
-    return 1.0 - smoothstep(-aa - soft, aa, field);
+vec2 pixelOf(vec2 cell, vec2 cs, float shift) {
+    return mat2(cs.x, -cs.y, cs.y, cs.x) * (cell - shift) * ubuf.cellSize;
 }
 
 void main() {
     vec2 px = qt_TexCoord0 * ubuf.size;
-    vec4 pixelInk = separate(source(px));
-    // Traditional screen angles: C 15, M 75, Y 0, K 45 degrees.
-    float cC = plate(px, 0, radians(15.0), pixelInk);
-    float cM = plate(px, 1, radians(75.0), pixelInk);
-    float cY = plate(px, 2, radians(0.0), pixelInk);
-    float cK = plate(px, 3, radians(45.0), pixelInk);
-    vec3 col = ubuf.paper.rgb;
-    col *= mix(vec3(1.0), ubuf.inkY.rgb, cY * ubuf.inkY.a);
-    col *= mix(vec3(1.0), ubuf.inkM.rgb, cM * ubuf.inkM.a);
-    col *= mix(vec3(1.0), ubuf.inkC.rgb, cC * ubuf.inkC.a);
-    col *= mix(vec3(1.0), ubuf.inkK.rgb, cK * ubuf.inkK.a);
-    col = mix(ubuf.fill.rgb, col, ubuf.strength);
+    // Grids start at the item origin, so a panel's screen never swims.
+    vec2 g = px / ubuf.cellSize;
+    bool sharp = ubuf.sampling > 0.5;
+    float joined = sharp ? 1.0 : clamp(ubuf.gooeyness, 0.0, 1.0);
+    float generalComp = .1 * ubuf.softness + .1 * ubuf.gridNoise
+        + .1 * (1.0 - joined) * (1.5 - ubuf.softness);
+
+    vec3 noise = vec3(0.0);
+    if (ubuf.grainMixer > 0.0 || ubuf.grainOverlay > 0.0)
+        noise = valueNoise3(px * 0.6);
+    float grain = smoothstep(.55, 1., noise.r) * ubuf.grainMixer;
+
+    vec4 pixelInk = separate(scene(px));
+    vec4 separateMask = vec4(0.0);
+    vec4 joinedMask = vec4(0.0);
+    int reach = ubuf.overlap > 0.5 ? 1 : 0;
+
+    for (int ch = 0; ch < 4; ++ch) {
+        vec2 cs = ch == 0 ? csC : ch == 1 ? csM : ch == 2 ? csY : csK;
+        float shift = ch == 0 ? shiftC : ch == 1 ? shiftM : ch == 2 ? shiftY : shiftK;
+        vec2 p = gridOf(g, cs, shift);
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (abs(dx) > reach || abs(dy) > reach) continue;
+                vec2 centre = floor(p) + .5 + vec2(float(dx), float(dy));
+                centre += (hash23(centre + float(ch) * 50.).xy - .5) * ubuf.gridNoise;
+                float amount = sharp ? pick(pixelInk, ch)
+                                     : pick(separate(scene(pixelOf(centre, cs, shift))), ch);
+                float radius = amount * (1. + generalComp);
+                radius += .15 + pick(ubuf.gains, ch) * radius;
+                radius = max(0., radius);
+                radius += pick(ubuf.floods, ch);
+                radius *= 1. - grain;
+                float dist = length(p - centre);
+                float mask = 1. - smoothstep(0., radius, dist);
+                float edge = mix(1., mix(.5, 1., 1.5 * radius), ubuf.softness);
+                float dots = smoothstep(.5 - .5 * ubuf.softness, .51 + .49 * ubuf.softness, mask);
+                float ink = pow(mask, 1.2) * edge;
+                if (ch == 0) { separateMask.x += dots * edge; joinedMask.x += ink; }
+                else if (ch == 1) { separateMask.y += dots * edge; joinedMask.y += ink; }
+                else if (ch == 2) { separateMask.z += dots * edge; joinedMask.z += ink; }
+                else { separateMask.w += dots * edge; joinedMask.w += ink; }
+            }
+        }
+    }
+
+    float th = .5;
+    float sLeft = th * ubuf.softness;
+    float sRight = (1. - th) * ubuf.softness + .01;
+    vec4 aa = fwidth(joinedMask);
+    vec4 inkMask = smoothstep(vec4(th - sLeft) - aa, vec4(th + sRight), joinedMask);
+    vec4 cov = clamp(mix(separateMask, inkMask, joined), 0.0, 1.0);
+    cov *= vec4(ubuf.inkC.a, ubuf.inkM.a, ubuf.inkY.a, ubuf.inkK.a);
+
+    vec3 inks = vec3(1.0);
+    inks *= mix(vec3(1.0), ubuf.inkK.rgb, cov.w);
+    inks *= mix(vec3(1.0), ubuf.inkC.rgb, cov.x);
+    inks *= mix(vec3(1.0), ubuf.inkM.rgb, cov.y);
+    inks *= mix(vec3(1.0), ubuf.inkY.rgb, cov.z);
+    float shape = clamp(max(max(cov.x, cov.y), max(cov.z, cov.w)), 0., 1.);
+    vec3 col = mix(ubuf.paper.rgb, inks, shape);
+
+    float overlay = pow(mix(noise.g, noise.b, .5), 1.3) * 2. - 1.;
+    float overlayStrength = pow(ubuf.grainOverlay * abs(overlay), .8);
+    col = mix(col, vec3(step(0., overlay)), .5 * overlayStrength);
+    // Only the glow and rail are printed; the rest stays the plain fill, so
+    // the dark ground has no paper showing between full-tone dots.
+    float d;
+    float glow = glowAt(px, d);
+    float printed = smoothstep(0.01, 0.2, max(glow, railAt(px, d) * 0.6));
+    col = mix(ubuf.fill.rgb, col, ubuf.strength * printed);
+
     // Clip to the host's rounded corners.
     vec2 half_ = ubuf.size * 0.5;
     float r = min(ubuf.radius, min(half_.x, half_.y));
-    vec2 q = abs(px - half_) - (half_ - r);
-    float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-    float mask = 1.0 - smoothstep(-0.5, 0.5, edge);
-    fragColor = vec4(col, 1.0) * (mask * ubuf.qt_Opacity);
+    vec2 qd = abs(px - half_) - (half_ - r);
+    float edgeDist = length(max(qd, 0.0)) + min(max(qd.x, qd.y), 0.0) - r;
+    float clip = 1.0 - smoothstep(-0.5, 0.5, edgeDist);
+    fragColor = vec4(col, 1.0) * (clip * ubuf.qt_Opacity);
 }

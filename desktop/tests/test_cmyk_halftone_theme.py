@@ -41,21 +41,42 @@ ShellRoot {
  FloatingWindow { visible:true; implicitWidth:640; implicitHeight:480
   StyledRect { id: popup; width:300; height:160; variant:"popup"; styleOverride:"cmyk-halftone" }
   StyledRect { id: button; y:180; width:140; height:36; variant:"common"; buttonSurface:true; styleOverride:"cmyk-halftone" }
+  StyledRect { id: pane; y:300; width:200; height:60; variant:"pane"; styleOverride:"cmyk-halftone" }
   HalftoneSettings { id: settings; y:230; width:460 }
  }
  TestCase { id: test; when: false }
- Timer { interval: 400; running: true; onTriggered: { try {
+ Timer { interval: 800; running: true; onTriggered: { try {
   const surface = test.findChild(popup, "cmyk-halftone-surface");
   if (!surface) throw Error("Popup must contain CMYK halftone surface");
   if (test.findChild(button, "cmyk-halftone-surface"))
    throw Error("Button surface must not use halftone effect");
-  if (surface.cellSize !== Config.theme.cmykDotSize)
-   throw Error("surface.cellSize " + surface.cellSize + " != Config.theme.cmykDotSize " + Config.theme.cmykDotSize);
+  HalftonePrint.wallpaper = HalftonePrint.parse("[General]\\nhalftoneDotSize=5\\nhalftoneStock=dark\\nhalftoneInks=press\\naccent=@Variant(x)\\n");
+  if (HalftonePrint.following !== true)
+   throw Error("HalftonePrint.following must be true with wallpaper settings loaded");
+  if (surface.cellSize !== 5)
+   throw Error("surface.cellSize " + surface.cellSize + " must follow wallpaper dotSize 5");
+  if (surface.stock !== 0)
+   throw Error("surface.stock " + surface.stock + " must be 0 for dark stock");
+  if (surface.pressInks !== true)
+   throw Error("surface.pressInks must be true for press inks");
+  if (HalftonePrint.wallpaper.accent !== undefined)
+   throw Error("QSettings @Variant values must be ignored");
+  Config.theme.cmykFollowWallpaper = false;
+  Config.theme.cmykDotSize = 7;
+  Config.theme.cmykStock = "vivid";
   Config.theme.cmykSampling = "pixel";
+  if (surface.cellSize !== 7)
+   throw Error("surface.cellSize " + surface.cellSize + " must be theme dotSize 7 after opting out");
+  if (surface.stock !== 2)
+   throw Error("surface.stock " + surface.stock + " must be 2 for vivid stock");
   if (surface.sampling !== 1)
-   throw Error("surface.sampling should be 1 after setting pixel sampling");
-  const pixelBtn = test.findChild(settings, "cmyk-sampling-pixel");
-  if (!pixelBtn) throw Error("Settings must contain pixel sampling button");
+   throw Error("surface.sampling must be 1 after setting pixel sampling");
+  if (!test.findChild(settings, "cmyk-follow-wallpaper"))
+   throw Error("Settings must contain the follow-wallpaper toggle");
+  if (!test.findChild(settings, "cmyk-stock-vivid"))
+   throw Error("Settings must contain the vivid paper button");
+  if (test.findChild(pane, "cmyk-halftone-surface"))
+   throw Error("Nested panes must stay flat");
   console.log("CMYK_HALFTONE_THEME_PASSED");
   Qt.quit();
  } catch (e) { console.error(e); Qt.exit(1); } } }

@@ -111,13 +111,17 @@ Singleton {
             property string shellStyle: "frosted"
             property string cmykSampling: "center"
             property bool cmykOverlap: true
-            property real cmykGooeyness: 0.25
-            property real cmykDotSize: 9
+            property real cmykGooeyness: 0
+            property real cmykDotSize: 6
             property real cmykGridNoise: 0
-            property real cmykSoftness: 0.15
-            property real cmykContrast: 1.1
-            property real cmykStrength: 0.55
-            property string cmykInks: "press"
+            property real cmykSoftness: 0.35
+            property real cmykContrast: 1
+            property real cmykStrength: 1
+            property string cmykInks: "digital"
+            property bool cmykFollowWallpaper: true
+            property string cmykStock: "dark"
+            property real cmykGrain: 0
+            property real cmykGrainOverlay: 0
             property real cmykGainC: 0
             property real cmykGainM: 0
             property real cmykGainY: 0

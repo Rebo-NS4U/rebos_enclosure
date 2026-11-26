@@ -86,7 +86,29 @@ SettingsGroup {
         }
     }
 
+    SettingsToggleRow {
+        Layout.fillWidth: true
+        objectName: "cmyk-follow-wallpaper"
+        label: "Match Orbit wallpaper"
+        description: "Print with the live wallpaper's halftone settings"
+        checked: Config.theme.cmykFollowWallpaper
+        onToggled: checked => {
+            Config.theme.cmykFollowWallpaper = checked;
+        }
+    }
+
+    StyledText {
+        objectName: "cmyk-follow-note"
+        visible: Config.theme.cmykFollowWallpaper
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        color: Colors.overSurfaceVariant
+        font.pixelSize: Styling.fontSize(-1)
+        text: HalftonePrint.wallpaperLoaded ? "Using the Orbit wallpaper's dot size, softness, inks and paper. Change them under Wallpaper." : "Orbit wallpaper settings not found; using the values below."
+    }
+
     ChoicePicker {
+        visible: !HalftonePrint.following
         label: "Dot sampling"
         setting: "cmykSampling"
         objectNamePrefix: "cmyk-sampling"
@@ -95,6 +117,7 @@ SettingsGroup {
 
     SettingsToggleRow {
         Layout.fillWidth: true
+        visible: !HalftonePrint.following
         label: "Overlapping dots"
         description: "Dots may grow into neighbouring cells"
         checked: Config.theme.cmykOverlap
@@ -104,6 +127,7 @@ SettingsGroup {
     }
 
     ParamSlider {
+        visible: !HalftonePrint.following
         label: "Gooeyness"
         minimum: 0
         maximum: 1
@@ -111,6 +135,7 @@ SettingsGroup {
         onChanged: value => { Config.theme.cmykGooeyness = value; }
     }
     ParamSlider {
+        visible: !HalftonePrint.following
         label: "Dot size"
         minimum: 4
         maximum: 32
@@ -118,6 +143,7 @@ SettingsGroup {
         onChanged: value => { Config.theme.cmykDotSize = value; }
     }
     ParamSlider {
+        visible: !HalftonePrint.following
         label: "Grid noise"
         minimum: 0
         maximum: 1
@@ -125,6 +151,7 @@ SettingsGroup {
         onChanged: value => { Config.theme.cmykGridNoise = value; }
     }
     ParamSlider {
+        visible: !HalftonePrint.following
         label: "Softness"
         minimum: 0
         maximum: 1
@@ -132,6 +159,7 @@ SettingsGroup {
         onChanged: value => { Config.theme.cmykSoftness = value; }
     }
     ParamSlider {
+        visible: !HalftonePrint.following
         label: "Contrast"
         minimum: 0.5
         maximum: 2
@@ -147,10 +175,36 @@ SettingsGroup {
     }
 
     ChoicePicker {
+        visible: !HalftonePrint.following
         label: "Inks"
         setting: "cmykInks"
         objectNamePrefix: "cmyk-inks"
         options: [{value: "press", label: "Press"}, {value: "digital", label: "Digital"}]
+    }
+
+    ChoicePicker {
+        visible: !HalftonePrint.following
+        label: "Paper"
+        setting: "cmykStock"
+        objectNamePrefix: "cmyk-stock"
+        options: [{value: "dark", label: "Dark print"}, {value: "light", label: "Light print"}, {value: "vivid", label: "Vivid"}]
+    }
+
+    ParamSlider {
+        visible: !HalftonePrint.following
+        label: "Grain"
+        minimum: 0
+        maximum: 1
+        configValue: Config.theme.cmykGrain
+        onChanged: value => { Config.theme.cmykGrain = value; }
+    }
+    ParamSlider {
+        visible: !HalftonePrint.following
+        label: "Grain overlay"
+        minimum: 0
+        maximum: 1
+        configValue: Config.theme.cmykGrainOverlay
+        onChanged: value => { Config.theme.cmykGrainOverlay = value; }
     }
 
     StyledText {

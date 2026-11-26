@@ -55,11 +55,12 @@ function validate(current, defaults, keyName) {
     }
     if (keyName === "cmykSampling" && ["center", "pixel"].indexOf(current) === -1) return defaults;
     if (keyName === "cmykInks" && ["press", "digital"].indexOf(current) === -1) return defaults;
-    if (keyName === "cmykOverlap") return typeof current === "boolean" ? current : defaults;
+    if (keyName === "cmykStock" && ["dark", "light", "vivid"].indexOf(current) === -1) return defaults;
+    if (keyName === "cmykOverlap" || keyName === "cmykFollowWallpaper") return typeof current === "boolean" ? current : defaults;
     if (keyName === "cmykDotSize") {
         return Number.isFinite(current) ? Math.round(Math.max(4, Math.min(32, current)) * 2) / 2 : defaults;
     }
-    if (["cmykGooeyness", "cmykGridNoise", "cmykSoftness", "cmykStrength", "cmykGainC", "cmykGainM", "cmykGainY", "cmykGainK"].includes(keyName)) {
+    if (["cmykGooeyness", "cmykGridNoise", "cmykSoftness", "cmykStrength", "cmykGrain", "cmykGrainOverlay", "cmykGainC", "cmykGainM", "cmykGainY", "cmykGainK"].includes(keyName)) {
         return Number.isFinite(current) ? Math.round(Math.max(0, Math.min(1, current)) * 100) / 100 : defaults;
     }
     if (keyName === "cmykContrast") {

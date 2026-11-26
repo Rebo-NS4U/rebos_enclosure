@@ -176,10 +176,13 @@ function surface(style, variant, p, ditherStrength, buttonSurface, inputSurface)
     }
     var halftone = style === "cmyk-halftone";
     if (halftone && neutral) {
-        fill = mix(p.background, p.foreground, inset ? 0.02 : focused ? 0.10 : 0.05);
+        // Printed outer sheets sit on the paper colour like the Orbit sky;
+        // nested panes lift slightly and keep quiet hairlines.
+        var sheet = outer || variant === "bar";
+        fill = mix(p.background, p.foreground, inset ? 0.015 : focused ? 0.09 : sheet ? 0.03 : 0.055);
         item = p.foreground;
         opacity = 1;
-        border = [focused ? p.primary : mix(fill, p.foreground, 0.30), outer || focused ? 2 : 1];
+        border = [focused ? p.primary : sheet ? mix(fill, p.primary, 0.55) : mix(fill, p.foreground, 0.12), 1];
     }
     var clearGlass = style === "clear-glass";
     if (clearGlass && neutral) {

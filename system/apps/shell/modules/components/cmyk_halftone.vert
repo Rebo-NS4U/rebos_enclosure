@@ -9,12 +9,15 @@ layout(std140, binding = 0) uniform buf {
     vec2 size;          // item size in logical pixels
     float cellSize;     // grid pitch in pixels
     float sampling;     // 0 = dot centre, 1 = per pixel
-    float overlap;      // 0 = dots clipped to their cell, 1 = dots may span neighbours
-    float gooeyness;    // 0 = separate dots, 1 = strongly merged ink
+    float overlap;      // 0 = each pixel sees only its own cell's dot
+    float gooeyness;    // 0 = separate dots, 1 = joined ink
     float gridNoise;    // random dot-centre jitter, in cells
-    float softness;     // dot edge softness, 0 = hard pop-art edge
+    float softness;     // dot edge softness
     float contrast;     // source contrast before separation
     float strength;     // blend of the print over the plain fill
+    float grainMixer;   // grain that erodes the dots
+    float grainOverlay; // grain laid over the print
+    float stock;        // 0 = dark print, 1 = light print, 2 = vivid
     vec4 gains;         // per-ink radius gain (C, M, Y, K)
     vec4 floods;        // per-ink flat radius addition (C, M, Y, K)
     vec4 inkC;
@@ -22,10 +25,10 @@ layout(std140, binding = 0) uniform buf {
     vec4 inkY;
     vec4 inkK;
     vec4 paper;
-    vec4 fill;          // panel fill, the base of the source image
+    vec4 fill;          // panel fill, the ground of the printed image
+    vec4 ink;           // panel text colour, used for the orbit rail
     vec4 accentA;
     vec4 accentB;
-    vec4 accentC;
     float radius;       // corner radius of the host rectangle
 } ubuf;
 
