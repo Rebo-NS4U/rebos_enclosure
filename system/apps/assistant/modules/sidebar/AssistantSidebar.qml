@@ -3040,6 +3040,60 @@ Item {
                 }
             }
             MenuItem {
+                id: choice_claude_prompts
+                property string agentId: "claude-prompts"
+                property string subtitle: "Claude drafts high-level prompts for other agents"
+                property bool free: false
+                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                text: "Prompt Writer"
+                implicitHeight: 66
+                padding: 12
+                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
+                background: StyledRect {
+                    variant: choice_claude_prompts.selected ? "focus" : choice_claude_prompts.highlighted ? "common" : "transparent"
+                    radius: Math.max(0, Config.roundness)
+                    border.width: choice_claude_prompts.selected ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, 0.3)
+                }
+                contentItem: ColumnLayout {
+                    spacing: 4
+                    RowLayout {
+                        spacing: 8
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: choice_claude_prompts.text
+                            color: Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: choice_claude_prompts.free
+                            text: "FREE"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(-4)
+                            font.weight: Font.DemiBold
+                        }
+                        StyledText {
+                            visible: choice_claude_prompts.selected
+                            text: "✓"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(0)
+                        }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: choice_claude_prompts.subtitle
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-3)
+                        elide: Text.ElideRight
+                    }
+                }
+                onTriggered: {
+                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                }
+            }
+            MenuItem {
                 id: choice_opencode
                 property string agentId: "opencode"
                 property string subtitle: "OpenCode Go open models plan and review · OpenCode modes write the code"

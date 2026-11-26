@@ -22,7 +22,9 @@ Scope {
     readonly property bool isOpenCode: currentAgentId === "opencode"
     // Both OpenCode backends share the planner/executor workflow and mode tracking.
     readonly property bool usesOpenCodeModes: isClaudeOpenCode || isOpenCode
-    readonly property bool isClaude: currentAgentId === "claude" || isClaudeOpenCode
+    // Prompt Writer reuses the Claude Code backend for one job: drafting prompts.
+    readonly property bool isPromptWriter: currentAgentId === "claude-prompts"
+    readonly property bool isClaude: currentAgentId === "claude" || isClaudeOpenCode || isPromptWriter
     // Start with Do; named per-chat choices still survive restoration.
     readonly property var codexPresets: Defaults.data.profiles.map(function(profile) {
         return Object.assign({}, profile, {guidance: profile.guidance.replace(/@HOME@/g, Quickshell.env("HOME"))});
@@ -159,6 +161,7 @@ Scope {
     // The native OpenCode ACP server takes no system-prompt append, so this
     // workflow rides with every turn's prompt instead. The session's own open
     // model (chosen in the model picker) takes the Claude planner role.
+    readonly property string promptWriterWorkflow: "Prompt Writer: Your single job is to turn the user's request into one high-level, ready-to-paste prompt for another AI agent (such as the Dweebo backends Codex, Claude Code or OpenCode). Never carry out the task yourself: do not edit or create files, run commands that change anything, commit, or install. You may briefly read files or search the codebase only to ground the prompt in real paths, names and constraints. The prompt states the goal and why it matters, the relevant context (paths, current behaviour, constraints), scope and non-goals, and concrete done-when checks. Describe outcomes, not step-by-step implementation, and leave design choices to the agent unless the user fixed them. Reply with the prompt in a single fenced code block, followed by at most two short lines of assumptions or open questions. If the request is too vague for a useful prompt, ask one short clarifying question instead. When the user gives feedback, reply with the full revised prompt."
     readonly property string openCodeWorkflow: "OpenCode workflow: You are the planner, reviewer and debugger; do not implement plans yourself. OpenCode modes, running the applicable open models on the user's OpenCode Go plan, do the bulk work. Conserve context and Go-plan allowance: investigate with grep and targeted line ranges, keep replies short. Answer questions, explain, debug-analyse and make trivial edits (a few lines) yourself. Choose the OpenCode mode yourself, without asking: executor for general code; ui for frontend work (components, layout, styling, QML/HTML/CSS); quick for mechanical work (renames, docs, config, boilerplate); research for web research needing more than two lookups. In plans, tag steps (hard) for difficult logic and (design) for visually demanding UI; OpenCode routes those steps to stronger models. For a larger code change in a git repository: 1) Write .plans/<short-task-name>.md in the repo root following ~/.claude/commands/handoff.md, including its Mode line (add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent <mode> \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: review the executor's commits as a diff, run the plan's Done-when checks, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the same mode, at most two rounds. Then report what shipped, the mode used and the verification. For research: run opencode run --standalone --agent research \"<question>. Write the report to /tmp/research-<topic>.md\", read the report, spot-check the claims your answer depends on, and answer with its sources. If an OpenCode mode run fails because OpenCode is missing, signed out or out of allowance, say so and ask before spending many of your own steps on the work."
 
     readonly property var builtInAgents: [
@@ -190,6 +193,15 @@ Scope {
             command: Defaults.data.claudeCommand,
             authMethod: "",
             installHint: "Sign in to Claude Code with `claude` and /login, install OpenCode and sign in with `opencode auth login`, and define an `executor` agent in ~/.config/opencode/opencode.json.",
+            provider: "acp", api_format: "ACP", model: "claude"
+        },
+        {
+            id: "claude-prompts", name: "Prompt Writer",
+            description: "Claude Code turns requests into high-level prompts for other agents",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/anthropic.svg"),
+            command: Defaults.data.claudeCommand,
+            authMethod: "",
+            installHint: "Install Claude Code and Node.js, then run `claude` in a terminal and sign in with /login. The ACP adapter reuses that login.",
             provider: "acp", api_format: "ACP", model: "claude"
         },
         {
@@ -1265,7 +1277,7 @@ Scope {
             // commands (/compact, /review, skills…) keep working.
             params.systemPrompt = {mode: "append", content: [
                 {type: "text", text: "You are running inside Dweebo, the Enclosure desktop assistant sidebar. Apply the following standing preferences only when relevant to the user's request. They are not a task to perform."}
-            ].concat(standingInstructions(null, true)).concat(isClaudeOpenCode ? [{type: "text", text: claudeOpenCodeWorkflow}] : [])};
+            ].concat(isPromptWriter ? [{type: "text", text: promptWriterWorkflow}] : standingInstructions(null, true).concat(isClaudeOpenCode ? [{type: "text", text: claudeOpenCodeWorkflow}] : []))};
         } else if (currentAgentId.startsWith("free-")) {
             params.systemPrompt = {mode: "append", content: [
                 {type: "text", text: "Apply the following standing preferences only when relevant to the user's request. They are not a task to perform. Reply to greetings and conversation directly; use tools only for tasks that require them."}
