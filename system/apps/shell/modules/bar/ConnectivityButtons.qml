@@ -32,7 +32,7 @@ Row {
         // font's per-glyph outline size.
         FontMetrics {
             id: iconMetrics
-            font.family: Icons.barIconFont
+            font.family: Icons.font
             font.pixelSize: 100
         }
 
@@ -51,7 +51,7 @@ Row {
             anchors.centerIn: parent
             size: button.iconSize
             symbol: button.glyph
-            fontFamily: Icons.barIconFont
+            fontFamily: Icons.font
         }
 
         MouseArea {
@@ -73,11 +73,11 @@ Row {
         panel: "wifi"
         label: NetworkService.wifiConnected ? "Wi-Fi connected" : "Wi-Fi disconnected"
         glyph: NetworkService.wifiConnected
-            ? (NetworkService.networkStrength > 80 ? Icons.barWifiHigh
-             : NetworkService.networkStrength > 55 ? Icons.barWifiMedium
-             : NetworkService.networkStrength > 30 ? Icons.barWifiLow
-             : Icons.barWifiNone)
-            : Icons.barWifiOff
+            ? (NetworkService.networkStrength > 80 ? Icons.wifiHigh
+             : NetworkService.networkStrength > 55 ? Icons.wifiMedium
+             : NetworkService.networkStrength > 30 ? Icons.wifiLow
+             : Icons.wifiNone)
+            : Icons.wifiOff
     }
 
     NetworkButton {
@@ -85,7 +85,7 @@ Row {
         panel: "bluetooth"
         label: !BluetoothService.enabled ? "Bluetooth off"
             : BluetoothService.connected ? "Bluetooth connected" : "Bluetooth on"
-        glyph: !BluetoothService.enabled ? Icons.barBluetoothOff
-            : BluetoothService.connected ? Icons.barBluetoothConnected : Icons.barBluetooth
+        glyph: !BluetoothService.enabled ? Icons.bluetoothOff
+            : BluetoothService.connected ? Icons.bluetoothConnected : Icons.bluetooth
     }
 }
