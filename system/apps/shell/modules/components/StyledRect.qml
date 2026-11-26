@@ -4,6 +4,7 @@ import QtQuick.Effects
 import Quickshell.Widgets
 import qs.config
 import qs.modules.theme
+import qs.modules.services
 
 ClippingRectangle {
     id: root
@@ -63,6 +64,8 @@ ClippingRectangle {
     readonly property color itemColor: Config.resolveColor(variantConfig.itemColor)
     property color item: itemColor
 
+    readonly property bool orbitBackdrop: !styleOverride && !!Styling.orbit && !hasFillColor
+        && ["bar", "bg", "popup"].includes(variant)
     readonly property real rectOpacity: backgroundOpacity >= 0 ? backgroundOpacity : variantConfig.opacity
     readonly property bool usesDitherGrid: false
     readonly property real ditherCellSize: Styling.ditherCellSize
@@ -137,6 +140,11 @@ ClippingRectangle {
     // Color priority: single-color gradient > explicit solid color > transparent (for real gradients)
     // Apply rectOpacity via alpha channel to avoid affecting children
     color: {
+        if (orbitBackdrop && DesktopLiquidGlass.orbitActive) {
+            // Neutral scrim keeps the wallpaper behind the glass readable.
+            const ink = itemColor;
+            return Qt.alpha(0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b > 0.5 ? "#000000" : "#ffffff", 0.60);
+        }
         if (hasFillColor) return applyOpacity(fillColor, rectOpacity);
         if (hardwareButton && gradientStops && gradientStops.length) {
             const middle = gradientStops[Math.floor((gradientStops.length - 1) / 2)];
@@ -471,8 +479,7 @@ ClippingRectangle {
 
     Loader {
         anchors.fill: parent
-        active: !root.styleOverride && !!Styling.orbit && !root.hasFillColor
-            && ["bar", "bg", "popup"].includes(root.variant)
+        active: root.orbitBackdrop
         sourceComponent: Image {
             source: Styling.orbit?.starfield || ""
             fillMode: Image.PreserveAspectCrop

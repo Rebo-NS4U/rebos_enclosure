@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Wayland._BackgroundEffect
 import qs.modules.widgets.dashboard.controls
 import qs.modules.components
 import qs.modules.globals
@@ -10,7 +11,12 @@ import qs.config
 FloatingWindow {
     id: settingsWindow
 
-    // Window properties
+    BackgroundEffect.blurRegion: Styling.orbit && DesktopLiquidGlass.orbitActive ? settingsBlur : null
+    BlurRegion {
+        id: settingsBlur
+        target: settingsContentLoader.item
+    }
+
     implicitWidth: 1100
     implicitHeight: 760
     title: "rebos_shell Settings"
@@ -77,6 +83,7 @@ FloatingWindow {
 
     // Construct settings controls only while the window is open.
     Loader {
+        id: settingsContentLoader
         objectName: "settingsContentLoader"
         anchors.fill: parent
         active: settingsWindow.visible

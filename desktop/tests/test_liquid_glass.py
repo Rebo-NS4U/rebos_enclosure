@@ -34,6 +34,15 @@ class LiquidGlassTests(unittest.TestCase):
         self.assertNotIn('window-rule', text)
         self.assertNotIn('layer-rule', text)
 
+    def test_orbit_uses_neutral_glass_with_global_glass_disabled(self):
+        text = glass.render(False, orbit=True)
+        self.assertIn('match namespace=r#"^rebos_shell$"#', text)
+        self.assertIn('title=r#"^rebos_shell Settings$"#', text)
+        self.assertNotIn('app-id="kitty"', text)
+        for setting in ('mode "kwin-glass"', 'saturation 1', 'brightness 1',
+                        'contrast 1', 'fringing 0', 'oklab-saturation 0'):
+            self.assertIn(setting, text)
+
     def test_parameter_bounds(self):
         for value in (2.5, -0.1):
             with self.assertRaises(ValueError): glass.render(True, 'liquid', value, 4.0, 0.5, 0.4)
@@ -66,7 +75,7 @@ class LiquidGlassTests(unittest.TestCase):
                 ('liquid', 2.0, 6.0, 1.0, 1.0),
                 ('kwin-glass', 0.5, 2.0, 0.0, 0.0)):
             with tempfile.NamedTemporaryFile(suffix='.kdl', mode='w') as f:
-                f.write(glass.render(True, mode, liquidity, refraction, edge, fringing))
+                f.write(glass.render(True, mode, liquidity, refraction, edge, fringing, orbit=True))
                 f.flush()
                 result = subprocess.run(['lniri', 'validate', '-c', f.name],
                                         capture_output=True, text=True)

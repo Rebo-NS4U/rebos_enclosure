@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.config
+import qs.modules.theme
 
 Singleton {
     id: root
@@ -19,6 +20,9 @@ Singleton {
     property bool detected: true
     property bool checked: false
     property bool applied: false
+    readonly property bool orbitRequested: !!Styling.orbit
+    property bool orbitActive: false
+    onOrbitRequestedChanged: schedule()
     property string error: ""
 
     function schedule() {
@@ -37,13 +41,16 @@ Singleton {
         id: debounce
         interval: 120
         onTriggered: {
-            if (applyProcess.running) return;
+            if (applyProcess.running) {
+                restart();
+                return;
+            }
             root.error = "";
             applyProcess.command = ["python3", Quickshell.shellDir + "/scripts/desktop_liquid_glass.py",
                 root.enabled ? "true" : "false",
                 Quickshell.env("HOME") + "/.cache/rebos_shell/niri-liquid-glass.kdl",
                 root.mode, String(root.liquidity), String(root.refraction),
-                String(root.edgeLighting), String(root.fringing)];
+                String(root.edgeLighting), String(root.fringing), String(root.orbitRequested)];
             applyProcess.running = true;
         }
     }
@@ -57,6 +64,7 @@ Singleton {
                 if (exitCode === 0 && result.ok) {
                     root.checked = true;
                     root.applied = result.enabled;
+                    root.orbitActive = result.orbitActive;
                     root.detected = result.compositor !== "missing";
                 } else {
                     root.error = result.error || "Could not apply liquid glass settings.";
