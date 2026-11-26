@@ -158,7 +158,7 @@ ShellRoot {
             session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
             session.performSessionAction();
             let pairPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
-            check(compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent <mode>") && pairPrompt.includes(".plans/") && ["executor", "ui", "quick", "research", "(design)"].every(word => pairPrompt.includes(word)), "Claude + OpenCode adds the planner/executor workflow");
+            check(compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent <mode>") && pairPrompt.includes(".plans/") && ["executor", "ui", "quick", "research", "(design)", "Escalate to Opus", "Agent tool"].every(word => pairPrompt.includes(word)), "Claude + OpenCode adds the planner/executor workflow");
             session.currentAgentId = "claude-prompts";
             let writer = session.findAgent("claude-prompts");
             check(writer && writer.command === claude.command && session.isClaude && session.isPromptWriter && !session.isClaudeOpenCode, "Prompt Writer reuses the Claude Code backend");

@@ -175,7 +175,7 @@
   "system/apps/assistant/modules/globals/GlobalStates.qml": "65293ed189717ae4bd31be9b180b7c6bfed8b50660a9504641331a45cbb7b495",
   "system/apps/assistant/modules/services/Ai.qml": "579d643c2047352c503d171b20614ab525771677f161c05928988c9bcab1c47a",
   "system/apps/assistant/modules/services/AiQuestions.js": "a3cc7e2c78e43281cef6f2b54a0863b360714c5b50cd5273060c1f9e70984d8e",
-  "system/apps/assistant/modules/services/AiSession.qml": "f82bf033bb56c3d804427b40fb47cd76c755bdd9ab1f03be10c7e96d07fd3f38",
+  "system/apps/assistant/modules/services/AiSession.qml": "265fabd6f496f8bda361898c8b9c4ced8cfb4df736262892d9eff64e59b83e41",
   "system/apps/assistant/modules/services/DeepSeekBalance.qml": "46962570084d987539860877285a1500c716d608fc0ba1c20c9e5c057aaa6c03",
   "system/apps/assistant/modules/services/DweeboDefaults.js": "2f9ffa09258e0fb3eb988fb15c60f98e066fa32004044bf450aabac9b143b80b",
   "system/apps/assistant/modules/services/NiriService.qml": "e03e5648739de31b220b282017adabb884ecdaf70ef05268320c8def10a8555e",
