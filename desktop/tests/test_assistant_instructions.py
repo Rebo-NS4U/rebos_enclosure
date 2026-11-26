@@ -36,7 +36,7 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "claude-opencode", "claude-prompts", "codex", "deepseek", "google", "ollama", "opencode"]), "registered backend list");
+            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "claude-opencode", "codex", "deepseek", "google", "ollama", "opencode"]), "registered backend list");
             let stock = session.builtInAgents.find(item => item.id === "codex");
             let oldCommand = ["sh", "-lc", "CODEX_PATH=\"$(command -v codex)\" exec npx -y @agentclientprotocol/codex-acp"];
             check(JSON.stringify(session.normalizeAgent({command: oldCommand}, stock).command) === JSON.stringify(stock.command), "older stock launch commands adopt the current network settings");
@@ -159,13 +159,22 @@ ShellRoot {
             session.performSessionAction();
             let pairPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
             check(compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent <mode>") && pairPrompt.includes(".plans/") && ["executor", "ui", "quick", "research", "(design)", "Escalate to Opus", "Agent tool"].every(word => pairPrompt.includes(word)), "Claude + OpenCode adds the planner/executor workflow");
-            session.currentAgentId = "claude-prompts";
-            let writer = session.findAgent("claude-prompts");
-            check(writer && writer.command === claude.command && session.isClaude && session.isPromptWriter && !session.isClaudeOpenCode, "Prompt Writer reuses the Claude Code backend");
+            session.promptWriter = true;
+            session.currentAgentId = "claude";
+            check(session.isPromptWriter && session.isClaude, "Prompt Writer is a role on the Claude Code backend");
             session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
             session.performSessionAction();
             let writerPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
-            check(writerPrompt.includes("Prompt Writer:") && writerPrompt.includes("Never carry out the task yourself") && !writerPrompt.includes("opencode run") && !writerPrompt.includes("SKILL.md"), "Prompt Writer receives only its prompt-drafting instructions");
+            check(writerPrompt.includes("Prompt Writer:") && !writerPrompt.includes("SKILL.md") && !writerPrompt.includes("opencode run"), "Prompt Writer on Claude Code receives only its prompt-drafting instructions");
+            session.currentAgentId = "deepseek";
+            session.sessionReady = true;
+            let writerTurn = send("draft a prompt");
+            let writerJoined = writerTurn.map(item => item.text || "").join("\n");
+            check(writerJoined.includes("Prompt Writer:") && !writerJoined.includes("SKILL.md") && writerTurn[writerTurn.length - 1].text === "draft a prompt", "Prompt Writer on DeepSeek carries the workflow with every turn");
+            session.currentAgentId = "ollama";
+            session.promptWriter = true;
+            check(session.isPromptWriter === false, "Prompt Writer stays off unsupported engines");
+            session.promptWriter = false;
             session.currentAgentId = "claude-opencode";
             session.applyPlanUsage({kind: "claude-opencode", checkedAt: 1795640000, errors: {},
                 claude: {plan: "subscription", windows: [{label: "5-hour session", usedPercent: 59, resets: "6pm"}, {label: "Weekly (all models)", usedPercent: 6, resets: "Thu"}], tips: [], requests24h: 9, sessions24h: 2},
