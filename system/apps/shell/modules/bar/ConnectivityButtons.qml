@@ -18,6 +18,7 @@ Row {
         required property string glyph
         required property string label
         required property string panel
+        property real glyphSize: 17
 
         width: Styling.spacing(24)
         height: root.buttonHeight
@@ -35,7 +36,7 @@ Row {
 
         BarSymbol {
             anchors.centerIn: parent
-            size: Styling.spacing(17)
+            size: Styling.spacing(button.glyphSize)
             symbol: button.glyph
         }
 
@@ -56,6 +57,7 @@ Row {
     NetworkButton {
         objectName: "bar-wifi"
         panel: "wifi"
+        glyphSize: 19
         label: NetworkService.wifiConnected ? "Wi-Fi connected" : "Wi-Fi disconnected"
         glyph: NetworkService.wifiConnected
             ? NetworkService.wifiIconForStrength(Math.max(1, NetworkService.networkStrength))
