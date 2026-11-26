@@ -33,7 +33,7 @@
         "halftoneBackgroundColor": "background",
         "border": [
             "outlineVariant",
-            2
+            3
         ],
         "itemColor": "overBackground",
         "opacity": 1
@@ -58,7 +58,7 @@
         "halftoneBackgroundColor": "background",
         "border": [
             "outlineVariant",
-            2
+            3
         ],
         "itemColor": "overBackground",
         "opacity": 1
@@ -133,7 +133,7 @@
         "halftoneBackgroundColor": "surface",
         "border": [
             "outlineVariant",
-            2
+            3
         ],
         "itemColor": "overBackground",
         "opacity": 1
