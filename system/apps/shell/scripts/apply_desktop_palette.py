@@ -117,7 +117,7 @@ def apply_niri_theme(p, home):
           '    border {\n'
           f'        active-color "{active}"\n'
           f'        inactive-color "{inactive}"\n'
-          '        width 1\n'
+          '        width 2\n'
           '    }\n'
           '    focus-ring {\n'
           '        off\n'
