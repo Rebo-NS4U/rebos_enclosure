@@ -10,6 +10,7 @@ Item {
     property string symbol: ""
     property real size: 18
     property color color: BarAppearance.foregroundColor
+    property string fontFamily: Icons.font
     implicitWidth: size
     implicitHeight: size
 
@@ -22,7 +23,7 @@ Item {
     StyledText {
         id: glyph
         text: root.symbol
-        font.family: Icons.font
+        font.family: root.fontFamily
         font.pixelSize: root.size
         color: root.color
         x: (root.width - root.inkBounds.width) / 2 - root.inkBounds.x
