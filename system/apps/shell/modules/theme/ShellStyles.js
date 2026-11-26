@@ -182,9 +182,12 @@ function surface(style, variant, p, ditherStrength, buttonSurface, inputSurface)
         // Ground colours are generated from the wallpaper palette: a quiet wash
         // of its primary and tertiary hues over the background.
         var wash = mix(p.primary, p.tertiary || p.primary, 0.35);
-        fill = mix(p.background, wash, inset ? 0.05 : focused ? 0.16 : sheet ? 0.10 : 0.12);
+        // Near-black ground with only a trace of the wallpaper wash, left
+        // translucent so the wallpaper's own dots show through the panel.
+        var ground = mix(p.background, "#000000", 0.6);
+        fill = mix(ground, wash, inset ? 0.03 : focused ? 0.10 : sheet ? 0.06 : 0.08);
         item = p.foreground;
-        opacity = 1;
+        opacity = focused ? 0.90 : inset ? 0.70 : sheet ? 0.80 : 0.76;
         border = [focused ? p.primary : sheet ? mix(fill, p.primary, 0.75) : mix(fill, wash, 0.30), 1];
     }
     var clearGlass = style === "clear-glass";

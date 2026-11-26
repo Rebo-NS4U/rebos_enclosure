@@ -21,7 +21,8 @@ const p = {
     secondary: "#d8b0a0", tertiary: "#c8b0e0", error: "#ffb4ab",
     onPrimary: "#101820", onSecondary: "#101820", onTertiary: "#101820", onError: "#101820"
 };
-assert.equal(surface("cmyk-halftone", "bg", p).opacity, 1);
+const o = surface("cmyk-halftone", "bg", p).opacity;
+assert.ok(o > 0.5 && o < 1, "Halftone Press panels must be translucent");
 console.log("NODE_CMYK_HALFTONE_OK");
 '''
         result = subprocess.run(['node', '-e', script], capture_output=True, text=True)
