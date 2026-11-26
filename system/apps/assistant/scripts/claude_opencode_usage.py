@@ -22,6 +22,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -62,7 +63,11 @@ def model_name(model_id):
 
 
 def run(command, timeout):
-    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
+    # The app can launch with a PATH that lacks ~/.local/bin, where claude lives.
+    extra = os.pathsep.join([os.path.expanduser("~/.local/bin"), os.path.expanduser("~/.npm-global/bin"), "/usr/local/bin"])
+    env = dict(os.environ, PATH=os.environ.get("PATH", "") + os.pathsep + extra)
+    command = [shutil.which(command[0], path=env["PATH"]) or command[0]] + command[1:]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env,
                             cwd=os.environ.get("XDG_RUNTIME_DIR") or "/tmp",
                             stdin=subprocess.DEVNULL)
     if result.returncode != 0:
