@@ -115,7 +115,31 @@
     "code/anime-streamer",
     "code/rebos-assistant",
     ".local/share/applications/rebos-shell-mousedash.desktop",
-    ".config/systemd/user/rebos-equalizer.service"
+    ".config/systemd/user/rebos-equalizer.service",
+    ".config/enclosure/orbit-wallpaper/Decode.frag",
+    ".config/enclosure/orbit-wallpaper/Decode.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/DepartureMono-LICENSE.txt",
+    ".config/enclosure/orbit-wallpaper/DepartureMono-Regular.otf",
+    ".config/enclosure/orbit-wallpaper/Dither.frag",
+    ".config/enclosure/orbit-wallpaper/Dither.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/Halftone.frag",
+    ".config/enclosure/orbit-wallpaper/Halftone.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/Orbit.qml",
+    ".config/enclosure/orbit-wallpaper/OrbitColors.js",
+    ".config/enclosure/orbit-wallpaper/OrbitPreferences.qml",
+    ".config/enclosure/orbit-wallpaper/OrbitStars.js",
+    ".config/enclosure/orbit-wallpaper/Planet.frag",
+    ".config/enclosure/orbit-wallpaper/Planet.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/PlanetFamilies.js",
+    ".config/enclosure/orbit-wallpaper/PlanetMesh.js",
+    ".config/enclosure/orbit-wallpaper/Ring.frag",
+    ".config/enclosure/orbit-wallpaper/Ring.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/Stars.frag",
+    ".config/enclosure/orbit-wallpaper/Stars.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/focus-workspace.py",
+    ".config/enclosure/orbit-wallpaper/recolor-fallback.py",
+    ".config/enclosure/orbit-wallpaper/shell.qml",
+    ".local/share/wallpapers/Orbit.png"
   ],
   "layout": 2,
   "sources": {
@@ -565,6 +589,102 @@
     },
     ".local/share/applications/rebos-shell-resource-monitor.desktop": {
       "source": "system/share/applications/rebos-shell-resource-monitor.desktop",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Decode.frag": {
+      "source": "system/apps/orbit-wallpaper/Decode.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Decode.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Decode.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/DepartureMono-LICENSE.txt": {
+      "source": "system/apps/orbit-wallpaper/DepartureMono-LICENSE.txt",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/DepartureMono-Regular.otf": {
+      "source": "system/apps/orbit-wallpaper/DepartureMono-Regular.otf",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Dither.frag": {
+      "source": "system/apps/orbit-wallpaper/Dither.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Dither.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Dither.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Halftone.frag": {
+      "source": "system/apps/orbit-wallpaper/Halftone.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Halftone.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Halftone.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Orbit.qml": {
+      "source": "system/apps/orbit-wallpaper/Orbit.qml",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/OrbitColors.js": {
+      "source": "system/apps/orbit-wallpaper/OrbitColors.js",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/OrbitPreferences.qml": {
+      "source": "system/apps/orbit-wallpaper/OrbitPreferences.qml",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/OrbitStars.js": {
+      "source": "system/apps/orbit-wallpaper/OrbitStars.js",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Planet.frag": {
+      "source": "system/apps/orbit-wallpaper/Planet.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Planet.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Planet.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/PlanetFamilies.js": {
+      "source": "system/apps/orbit-wallpaper/PlanetFamilies.js",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/PlanetMesh.js": {
+      "source": "system/apps/orbit-wallpaper/PlanetMesh.js",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Ring.frag": {
+      "source": "system/apps/orbit-wallpaper/Ring.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Ring.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Ring.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Stars.frag": {
+      "source": "system/apps/orbit-wallpaper/Stars.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Stars.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Stars.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/focus-workspace.py": {
+      "source": "system/apps/orbit-wallpaper/focus-workspace.py",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/recolor-fallback.py": {
+      "source": "system/apps/orbit-wallpaper/recolor-fallback.py",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/shell.qml": {
+      "source": "system/apps/orbit-wallpaper/shell.qml",
+      "kind": "managed"
+    },
+    ".local/share/wallpapers/Orbit.png": {
+      "source": "system/share/wallpapers/Orbit.png",
       "kind": "managed"
     }
   }

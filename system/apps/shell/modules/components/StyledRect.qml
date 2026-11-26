@@ -469,6 +469,18 @@ ClippingRectangle {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        active: !root.styleOverride && !!Styling.orbit && !root.hasFillColor
+            && ["bar", "bg", "popup"].includes(root.variant)
+        sourceComponent: Image {
+            source: Styling.orbit?.snapshot || Qt.resolvedUrl("orbit-reference.png")
+            fillMode: Image.PreserveAspectCrop
+            opacity: 0.23
+            cache: false
+        }
+    }
+
     // Orbit wirework: a faint dithered starfield and thin concentric ring
     // outlines echo the live wallpaper's gravity-well linework. Only the outer
     // menu shells (bg/popup) carry the marks; reading surfaces stay flat.

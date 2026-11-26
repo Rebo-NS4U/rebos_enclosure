@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import qs.modules.globals
 import qs.modules.services
+import qs.modules.theme
 import qs.config
 import Quickshell.Io
 import "../theme/ShellStyles.js" as ShellStyles
@@ -286,7 +287,7 @@ Singleton {
         }
 
         function themeStyle(style: string): bool {
-            if (!ShellStyles.styles.some(entry => entry.id === style)) return false;
+            if (Styling.orbit || !ShellStyles.styles.some(entry => entry.id === style)) return false;
             Config.theme.shellStyle = style;
             return true;
         }
@@ -305,7 +306,8 @@ Singleton {
 
         function themeStatus(): string {
             const manager = GlobalStates.wallpaperManager;
-            return JSON.stringify({style: Config.theme.shellStyle,
+            return JSON.stringify({style: Styling.shellStyle, selectedStyle: Config.theme.shellStyle,
+                orbit: Styling.orbit,
                 ditherPalette: Config.theme.ditherPalette,
                 border: Config.theme.ditherBorder,
                 wallpaperStrength: Config.theme.wallpaperDitherStrength,

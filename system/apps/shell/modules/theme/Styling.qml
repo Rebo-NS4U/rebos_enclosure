@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import qs.modules.globals
 import qs.config
 import qs.modules.theme
 import "ShellStyles.js" as ShellStyles
@@ -10,7 +11,7 @@ Singleton {
     readonly property FontLoader dotTypeface: FontLoader {
         source: root.shellStyle === "glyph" ? Qt.resolvedUrl("fonts/Doto.ttf") : ""
     }
-    readonly property string displayFont: shellStyle === "orbital" ? "Departure Mono"
+    readonly property string displayFont: (shellStyle === "orbital" || orbit) ? "Departure Mono"
         : dotTypeface.status === FontLoader.Ready ? dotTypeface.name : Config.theme.font
     readonly property string titleFont: Config.theme.titleFont || displayFont
     readonly property string defaultFont: Config.defaultFont
@@ -25,7 +26,8 @@ Singleton {
         return Qt.rgba(value.r, value.g, value.b, opacity);
     }
 
-    readonly property string shellStyle: Config.theme?.shellStyle === "dithered" ? "quiet" : (Config.theme?.shellStyle ?? "glass")
+    readonly property var orbit: GlobalStates.wallpaperManager?.orbitSelected ? GlobalStates.wallpaperManager.orbitAppearance : null
+    readonly property string shellStyle: orbit ? "orbit-wallpaper" : Config.theme?.shellStyle === "dithered" ? "quiet" : (Config.theme?.shellStyle ?? "glass")
     readonly property bool unifiedStyle: shellStyle !== "custom"
     readonly property real ditherCellSize: ShellStyles.ditherCellSize(Config.theme.ditherStrength)
     readonly property real ditherEdgeWidth: Math.max(1, Math.round(ditherCellSize * 0.75))
@@ -61,7 +63,9 @@ Singleton {
             tertiary: Colors.tertiary.toString(), onTertiary: Colors.overTertiary.toString(),
             error: Colors.error.toString(), onError: Colors.overError.toString()
         }, Config.theme.ditherStrength, buttonSurface, inputSurface);
-        if ((variant === "bg" || variant === "popup") && Config.theme.shellTransparency >= 0)
+        if (style === "orbit-wallpaper" && ["bar", "bg", "popup"].includes(variant))
+            result.opacity = 1;
+        else if ((variant === "bg" || variant === "popup") && Config.theme.shellTransparency >= 0)
             result.opacity = 1 - Config.theme.shellTransparency / 100;
         return result;
     }

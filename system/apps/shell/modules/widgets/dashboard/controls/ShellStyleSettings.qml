@@ -11,7 +11,7 @@ import "../../../theme/ShellStyles.js" as ShellStyles
 SettingsGroup {
     id: root
     title: "Theme style"
-    description: ""
+    description: Styling.orbit ? "Orbit controls the theme while its wallpaper is active. Turn Orbit off to return to your selected style." : ""
     property string settingsSection: "style"
 
     component FinishPicker: ColumnLayout {
@@ -53,6 +53,7 @@ SettingsGroup {
 
     GridLayout {
         objectName: "theme-preview-grid"
+        enabled: !Styling.orbit
         uniformCellWidths: true
         columns: width >= 1440 ? 6 : width >= 640 ? 3 : width >= 380 ? 2 : 1
         Layout.fillWidth: true

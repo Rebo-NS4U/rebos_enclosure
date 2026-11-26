@@ -205,7 +205,7 @@ function surface(style, variant, p, ditherStrength, buttonSurface, inputSurface)
         opacity = focused ? 0.86 : inset ? 0.50 : outer ? 0.74 : 0.62;
         border = [focused ? p.primary : mix(fill, p.primary, 0.38), framed || focused ? 1 : 0];
     }
-    var canopy=style === "canopy", orbital=style === "orbital", metro=style === "metropolis";
+    var canopy=style === "canopy", orbital=style === "orbital" || style === "orbit-wallpaper", metro=style === "metropolis";
     var glyphInks = style === "glyph" && p.background === "#000000" && p.foreground === "#f2f2f2" && p.primary === "#d71921";
     if (style === "glyph" && neutral) {
         fill = mix(p.background, p.foreground, focused ? 0.14 : inset ? 0.035 : outer ? 0 : 0.07);
