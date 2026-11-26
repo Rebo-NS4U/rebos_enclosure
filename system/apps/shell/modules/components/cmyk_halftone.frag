@@ -66,8 +66,46 @@ vec3 valueNoise3(vec2 st) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+vec2 gridOf(vec2 g, vec2 cs, float shift) {
+    return mat2(cs.x, cs.y, -cs.y, cs.x) * g + shift;
+}
+
+vec2 pixelOf(vec2 cell, vec2 cs, float shift) {
+    return mat2(cs.x, -cs.y, cs.y, cs.x) * (cell - shift) * ubuf.cellSize;
+}
+
 // Glow and rail geometry, shared by the image and its print mask.
-float reachOf(vec2 s) { return clamp(max(s.x, s.y) * 0.5, 110.0, 420.0); }
+float reachOf(vec2 s) { return clamp(max(s.x, s.y) * 0.3, 80.0, 220.0); }
+
+// Signed distance to the host's rounded outline; negative inside.
+float outlineDist(vec2 px) {
+    vec2 half_ = ubuf.size * 0.5;
+    float r = min(ubuf.radius, min(half_.x, half_.y));
+    vec2 qd = abs(px - half_) - (half_ - r);
+    return length(max(qd, 0.0)) + min(max(qd.x, qd.y), 0.0) - r;
+}
+
+// Border band: one soft round dot per screen cell, sized by how close the
+// cell centre sits to the outline. Measured from the rounded outline, so the
+// dots run unbroken round the corners, on the same screen as the print.
+vec3 vivid(vec3 a) {
+    float lo = min(min(a.r, a.g), a.b), hi = max(max(a.r, a.g), a.b);
+    return hi - lo > 1e-3 ? (a - lo) / (hi - lo) : vec3(0.0, 0.3, 1.0);
+}
+
+float bandWidth() { return ubuf.cellSize * 3.0; }
+
+float bandPlate(vec2 px, vec2 cs, float shift, float lead) {
+    vec2 cell = gridOf(px / ubuf.cellSize, cs, shift);
+    vec2 centre = floor(cell) + 0.5;
+    float depth = -outlineDist(pixelOf(centre, cs, shift));
+    float w = bandWidth();
+    float amount = 1.0 - smoothstep(0.0, w, depth + lead);
+    float r = 0.40 * pow(amount, 1.1);
+    float aa = fwidth(cell.x) + fwidth(cell.y);
+    float edge = 0.06 + 0.22 * ubuf.softness + aa;
+    return (1.0 - smoothstep(r - edge, r + edge, length(cell - centre))) * step(0.02, r);
+}
 
 float glowAt(vec2 px, out float d) {
     vec2 s = max(ubuf.size, vec2(1.0));
@@ -121,14 +159,6 @@ vec4 separate(vec3 rgb) {
 
 float pick(vec4 v, int i) {
     return i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w;
-}
-
-vec2 gridOf(vec2 g, vec2 cs, float shift) {
-    return mat2(cs.x, cs.y, -cs.y, cs.x) * g + shift;
-}
-
-vec2 pixelOf(vec2 cell, vec2 cs, float shift) {
-    return mat2(cs.x, -cs.y, cs.y, cs.x) * (cell - shift) * ubuf.cellSize;
 }
 
 void main() {
@@ -203,13 +233,22 @@ void main() {
     float d;
     float glow = glowAt(px, d);
     float printed = smoothstep(0.01, 0.2, max(glow, railAt(px, d) * 0.6));
-    col = mix(ubuf.fill.rgb, col, ubuf.strength * printed);
+    // Corner texture stays faint and local; the border band carries the dots.
+    col = mix(ubuf.fill.rgb, col, ubuf.strength * printed * 0.45);
 
-    // Clip to the host's rounded corners.
-    vec2 half_ = ubuf.size * 0.5;
-    float r = min(ubuf.radius, min(half_.x, half_.y));
-    vec2 qd = abs(px - half_) - (half_ - r);
-    float edgeDist = length(max(qd, 0.0)) + min(max(qd.x, qd.y), 0.0) - r;
+    // Border dots: accent screen at 15 degrees, second accent at 75, laid
+    // over the fill so the ground stays dark between them.
+    vec3 tint = ubuf.stock > 1.5 ? max(vivid(ubuf.accentA.rgb), vec3(0.25))
+              : ubuf.stock > 0.5 ? mix(ubuf.accentA.rgb, vec3(0.0), 0.35)
+              : ubuf.accentA.rgb;
+    vec3 tintB = ubuf.stock > 0.5 && ubuf.stock < 1.5 ? mix(ubuf.accentB.rgb, vec3(0.0), 0.35) : ubuf.accentB.rgb;
+    float bandA = bandPlate(px, csC, shiftC, 0.0);
+    float bandB = bandPlate(px, csM, shiftM, ubuf.cellSize * 0.9);
+    col = mix(col, tintB, bandB * 0.55 * ubuf.strength);
+    col = mix(col, tint, bandA * 0.9 * ubuf.strength);
+
+    // The print is kept faint; the border band carries the visible dots.
+    float edgeDist = outlineDist(px);
     float clip = 1.0 - smoothstep(-0.5, 0.5, edgeDist);
     fragColor = vec4(col, 1.0) * (clip * ubuf.qt_Opacity);
 }
