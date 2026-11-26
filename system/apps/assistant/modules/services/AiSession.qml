@@ -22,9 +22,11 @@ Scope {
     readonly property bool isOpenCode: currentAgentId === "opencode"
     // Both OpenCode backends share the planner/executor workflow and mode tracking.
     readonly property bool usesOpenCodeModes: isClaudeOpenCode || isOpenCode
-    // Prompt Writer reuses the Claude Code backend for one job: drafting prompts.
-    readonly property bool isPromptWriter: currentAgentId === "claude-prompts"
-    readonly property bool isClaude: currentAgentId === "claude" || isClaudeOpenCode || isPromptWriter
+    // Prompt Writer is a per-chat role on Claude Code, Codex or DeepSeek.
+    property bool promptWriter: false
+    readonly property var promptWriterEngines: ["claude", "codex", "deepseek"]
+    readonly property bool isPromptWriter: promptWriter && promptWriterEngines.indexOf(currentAgentId) >= 0
+    readonly property bool isClaude: currentAgentId === "claude" || isClaudeOpenCode
     // Start with Do; named per-chat choices still survive restoration.
     readonly property var codexPresets: Defaults.data.profiles.map(function(profile) {
         return Object.assign({}, profile, {guidance: profile.guidance.replace(/@HOME@/g, Quickshell.env("HOME"))});
@@ -198,15 +200,6 @@ Scope {
             provider: "acp", api_format: "ACP", model: "claude"
         },
         {
-            id: "claude-prompts", name: "Prompt Writer",
-            description: "Claude Code turns requests into high-level prompts for other agents",
-            icon: Qt.resolvedUrl("../../assets/aiproviders/anthropic.svg"),
-            command: Defaults.data.claudeCommand,
-            authMethod: "",
-            installHint: "Install Claude Code and Node.js, then run `claude` in a terminal and sign in with /login. The ACP adapter reuses that login.",
-            provider: "acp", api_format: "ACP", model: "claude"
-        },
-        {
             id: "opencode", name: "OpenCode",
             description: "OpenCode Go open models plan and review; OpenCode modes write the code",
             icon: Qt.resolvedUrl("../../assets/aiproviders/opencode.svg"),
@@ -322,6 +315,7 @@ Scope {
         currentModel = agent;
         currentAgentId = agent.id;
         StateService.set("lastAiAgent", agent.id);
+        promptWriter = false;
         createNewChat();
     }
 
@@ -2760,7 +2754,7 @@ Scope {
         let mode = codexPresets.find(item => item.id === codexPreset);
         // Small local models flail under the full standing-instructions block;
         // acp-bridge supplies a short system prompt for these backends instead.
-        prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama" || isClaude) ? [] : standingInstructions(mode, false);
+        prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama" || isClaude || isPromptWriter) ? [] : standingInstructions(mode, false);
         if (prompt.length > 0) {
             let preferences = prompt.map(item => item.text || "").join("\n\n");
             prompt = [{type: "text", text: "Standing preferences (context only, not the current task):\n"
@@ -2771,6 +2765,9 @@ Scope {
         // planner workflow rides with every turn instead of once per session.
         if (isOpenCode)
             prompt.push({type: "text", text: openCodeWorkflow});
+        // Codex and DeepSeek have no system-prompt append, so the role rides with every turn.
+        if (isPromptWriter && !isClaude)
+            prompt.push({type: "text", text: promptWriterWorkflow});
         // Keep the actual task after any standing context.
         if (queued.text)
             prompt.push({
@@ -2966,6 +2963,7 @@ Scope {
             deliveredSharedInstructionVersion: deliveredSharedInstructionVersion,
             instructionModeGuidance: instructionModeGuidance,
             codexPreset: codexPreset,
+            promptWriter: promptWriter,
             cwd: currentChatCwd || workingDirectory(),
             taskPlan: taskPlan,
             taskPlanMarkdown: taskPlanMarkdown,
@@ -3092,11 +3090,14 @@ for path in files:
                 let payload = JSON.parse(loadChatStdout.text);
                 let isLegacy = Array.isArray(payload);
                 let agentId = isLegacy ? root.currentAgentId : (payload.agentId || root.currentAgentId);
+                let legacyWriter = agentId === "claude-prompts";
+                if (legacyWriter) agentId = "claude";
                 let agent = root.findAgent(agentId) || root.currentModel;
                 root.currentModel = agent;
                 root.currentAgentId = agent.id;
                 root.currentChatAgentId = agent.id;
                 root.codexPreset = root.restoredCodexPreset(agent.id, payload.codexPreset);
+                root.promptWriter = !isLegacy && (legacyWriter || payload.promptWriter === true);
                 root.currentChat = isLegacy ? payload : (payload.messages || []);
                 root.currentChatId = targetId;
                 root.currentSessionId = isLegacy ? "" : (payload.sessionId || "");
