@@ -38,6 +38,8 @@ Singleton {
         Math.abs(highlightColor.g - surfaceColor.g), Math.abs(highlightColor.b - surfaceColor.b)))
 
     function panelOpacity(expanded: bool): real {
+        // Orbital keeps the collapsed bar solid so nothing shows through it.
+        if (!expanded && Styling.shellStyle === "orbital") return 1;
         return expanded ? Styling.getStyledRectConfig("popup").opacity : opacity;
     }
     function panelTint(expanded: bool): color {

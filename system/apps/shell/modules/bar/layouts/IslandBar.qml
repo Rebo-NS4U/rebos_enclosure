@@ -561,8 +561,10 @@ Item {
     readonly property bool dashboardInputActive: islandActive && currentMode === "dashboard"
 
     BlurRegion { id: islandBodyBlur; target: islandBody }
+    // Orbital's collapsed bar is solid, so it requests no backdrop blur.
+    readonly property bool solidBar: Styling.shellStyle === "orbital" && !isExpanded
     readonly property Region backgroundBlur: Region {
-        regions: [islandBodyBlur, lyricsStrip.backgroundBlur]
+        regions: root.solidBar ? [lyricsStrip.backgroundBlur] : [islandBodyBlur, lyricsStrip.backgroundBlur]
     }
 
     readonly property bool nebulaCollapsed: Config.bar.nebulaLayout && currentMode === "collapsed" && !retractingToHidden
