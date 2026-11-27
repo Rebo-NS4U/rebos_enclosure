@@ -1,0 +1,2 @@
+module qs.modules.widgets.office
+OfficeWindow 1.0 OfficeWindow.qml
