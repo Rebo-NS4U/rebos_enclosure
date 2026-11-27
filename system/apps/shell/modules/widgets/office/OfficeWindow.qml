@@ -96,7 +96,13 @@ FloatingWindow {
                     Layout.fillHeight: true
                     onStatusChanged: text => root.statusText = text
                 }
-                Item { objectName: "sheets-placeholder" }
+                SheetsEditor {
+                    id: sheetsEditor
+                    objectName: "sheets-editor"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    onStatusChanged: text => root.statusText = text
+                }
                 Item { objectName: "slides-placeholder" }
             }
 
