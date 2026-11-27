@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Office
+Comment=Writer, Sheets and Slides
+Exec=qs ipc call office open writer ""
+Icon=accessories-text-editor
+Terminal=false
+Categories=Office;Utility;
+Keywords=office;writer;sheets;slides;document;spreadsheet;presentation;

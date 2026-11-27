@@ -92,6 +92,8 @@
     ".local/share/applications/rebos-shell-network.desktop",
     ".local/share/applications/rebos-shell-notes.desktop",
     ".local/share/applications/rebos-shell-notifications.desktop",
+    ".local/share/applications/rebos-shell-office.desktop",
+    ".local/share/applications/rebos-shell-office.desktop",
     ".local/share/applications/rebos-shell-power.desktop",
     ".local/share/applications/rebos-shell-projects.desktop",
     ".local/share/applications/rebos-shell-settings.desktop",
@@ -489,6 +491,10 @@
     },
     ".local/share/applications/rebos-shell-notes.desktop": {
       "source": "system/share/applications/rebos-shell-notes.desktop",
+      "kind": "managed"
+    },
+    ".local/share/applications/rebos-shell-office.desktop": {
+      "source": "system/share/applications/rebos-shell-office.desktop",
       "kind": "managed"
     },
     ".local/share/applications/rebos-shell-notifications.desktop": {

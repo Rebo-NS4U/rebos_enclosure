@@ -37,6 +37,7 @@ Published source and the complete Arch desktop are maintained in the
 - Wallpaper picker and secure `WlSessionLock` session lock
 - Isolated `rebos_shell` config, state, cache, data, and IPC paths
 - [Persistent assistant](scripts/ai_bridge.md) that keeps working across shell reloads
+- Built-in Office suite (Writer, Sheets, Slides) opened via `rebos_shell run office` or IPC
 
 ## Direct commands
 

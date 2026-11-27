@@ -34,6 +34,122 @@ FloatingWindow {
 
     BackgroundEffect.blurRegion: BlurRegion { target: surface }
 
+    function resolvePath(path) {
+        if (!path) return "";
+        if (path.startsWith("~/"))
+            return Quickshell.env("HOME") + path.slice(1);
+        return path;
+    }
+
+    function setStatus(text) {
+        root.statusText = text;
+    }
+
+    onNewRequested: {
+        if (root.currentApp === 0) writerEditor.newDocument();
+        else if (root.currentApp === 1) sheetsEditor.newDocument();
+        else slidesEditor.newDocument();
+        root.currentPath = "";
+    }
+
+    onOpenRequested: {
+        const path = resolvePath(root.currentPath);
+        if (!path) { setStatus("No path set"); return; }
+        if (root.currentApp === 0) {
+            if (/\.(txt|md)$/i.test(path)) {
+                fileReader.load(path, "text");
+            } else {
+                fileReader.load(path, "html");
+            }
+        } else if (root.currentApp === 1) {
+            fileReader.load(path, "text");
+        } else {
+            fileReader.load(path, "text");
+        }
+    }
+
+    onSaveRequested: root.saveTo(root.currentPath)
+    onSaveAsRequested: root.saveTo(root.currentPath)
+
+    function saveTo(path) {
+        const resolved = resolvePath(path);
+        if (!resolved) { setStatus("No path set"); return; }
+        if (root.currentApp === 0) {
+            if (/\.(txt|md)$/i.test(resolved)) {
+                fileWriter.save(resolved, writerEditor.plainContent());
+            } else {
+                fileWriter.save(resolved, writerEditor.htmlContent());
+            }
+        } else if (root.currentApp === 1) {
+            fileWriter.save(resolved, sheetsEditor.csvContent());
+        } else {
+            fileWriter.save(resolved, slidesEditor.jsonContent());
+        }
+    }
+
+    onExportRequested: {
+        const path = resolvePath(root.currentPath);
+        if (!path) { setStatus("No path set"); return; }
+        let tempPath = "";
+        let outPath = "";
+        let mode = "";
+        if (root.currentApp === 0) {
+            if (/\.docx$/i.test(path)) { mode = "docx"; outPath = path; }
+            else if (/\.odt$/i.test(path)) { mode = "odt"; outPath = path; }
+            else { setStatus("Export: use .docx or .odt extension"); return; }
+            tempPath = Quickshell.cachePath("office_export.html");
+            fileWriter.save(tempPath, writerEditor.htmlContent());
+        } else if (root.currentApp === 1) {
+            if (/\.xlsx$/i.test(path)) { mode = "xlsx"; outPath = path; }
+            else { setStatus("Export: use .xlsx extension"); return; }
+            tempPath = Quickshell.cachePath("office_export.csv");
+            fileWriter.save(tempPath, sheetsEditor.csvContent());
+        } else {
+            if (/\.pptx$/i.test(path)) { mode = "pptx"; outPath = path; }
+            else { setStatus("Export: use .pptx extension"); return; }
+            tempPath = Quickshell.cachePath("office_export.json");
+            fileWriter.save(tempPath, slidesEditor.jsonContent());
+        }
+        exportProcess.command = ["python3", Qt.resolvedUrl("scripts/office_convert.py").toString().replace(/^file:\/\//, ""), mode, tempPath, outPath];
+        exportProcess.running = true;
+    }
+
+    FileView {
+        id: fileReader
+        property string mode: "text"
+        function load(path, modeName) {
+            mode = modeName;
+            fileReader.path = path;
+            fileReader.reload();
+        }
+        onLoaded: {
+            if (mode === "html") writerEditor.loadHtml(text());
+            else if (root.currentApp === 1) sheetsEditor.loadCsv(text());
+            else slidesEditor.loadJson(text());
+            setStatus("Opened " + path);
+        }
+        onLoadFailed: setStatus("Could not open " + path)
+    }
+
+    FileView {
+        id: fileWriter
+        function save(path, content) {
+            fileWriter.path = path;
+            fileWriter.setText(content);
+        }
+        onSaved: setStatus("Saved " + path)
+        onSaveFailed: setStatus("Could not save " + path)
+    }
+
+    Process {
+        id: exportProcess
+        stdinEnabled: false
+        onExited: code => {
+            if (code === 0) setStatus("Exported " + command[command.length - 1]);
+            else setStatus("Export failed");
+        }
+    }
+
     StyledRect {
         id: surface
         anchors.fill: parent
