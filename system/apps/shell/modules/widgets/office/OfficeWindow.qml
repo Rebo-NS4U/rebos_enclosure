@@ -89,7 +89,13 @@ FloatingWindow {
                 Layout.fillHeight: true
                 currentIndex: root.currentApp
 
-                Item { objectName: "writer-placeholder" }
+                WriterEditor {
+                    id: writerEditor
+                    objectName: "writer-editor"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    onStatusChanged: text => root.statusText = text
+                }
                 Item { objectName: "sheets-placeholder" }
                 Item { objectName: "slides-placeholder" }
             }

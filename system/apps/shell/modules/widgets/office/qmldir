@@ -1,2 +1,4 @@
 module qs.modules.widgets.office
 OfficeWindow 1.0 OfficeWindow.qml
+WriterEditor 1.0 WriterEditor.qml
+FormatBar 1.0 FormatBar.qml

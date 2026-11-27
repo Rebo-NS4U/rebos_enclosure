@@ -48,12 +48,13 @@ ShellRoot {
    try {
     Config.animDuration = 0;
     tester.verify(office !== null, "OfficeWindow loaded");
-    const writer = helpers.findByName(office, "writer-placeholder");
+    const writer = helpers.findByName(office, "writer-editor");
     const sheets = helpers.findByName(office, "sheets-placeholder");
     const slides = helpers.findByName(office, "slides-placeholder");
-    tester.verify(writer !== null, "Writer editor placeholder exists");
+    tester.verify(writer !== null, "Writer editor exists");
     tester.verify(sheets !== null, "Sheets editor placeholder exists");
     tester.verify(slides !== null, "Slides editor placeholder exists");
+    tester.verify(writer.statusText !== undefined, "Writer exposes status text");
     office.currentApp = 1; tester.wait(30);
     tester.compare(office.currentApp, 1);
     office.currentApp = 2; tester.wait(30);
