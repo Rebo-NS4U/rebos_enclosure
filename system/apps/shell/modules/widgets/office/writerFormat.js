@@ -1,101 +1,186 @@
 .pragma library
 
-// Simple HTML formatting helpers for the Writer editor.
-// These operate on the raw HTML string returned by TextEdit.text when
-// textFormat is TextEdit.RichText.
-
-function escapeHtml(text) {
-    return text.replace(/&/g, "&amp;")
-               .replace(/</g, "&lt;")
-               .replace(/>/g, "&gt;");
+// TextEdit.getFormattedText() wraps a selection in a complete HTML document.
+// Return only its marked fragment so inserting it does not duplicate the body.
+function escapeHtml(value) {
+    return String(value || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
 }
 
-function stripTags(html, tag) {
-    const open = new RegExp("<" + tag + "[^>]*>", "gi");
-    const close = new RegExp("</" + tag + ">", "gi");
-    return html.replace(open, "").replace(close, "");
+function isMultiline(plainText) {
+    return /[\r\n\u2028\u2029]/.test(String(plainText || ""));
 }
 
-function toggleInline(html, selectedText, tag) {
-    if (!selectedText) return html;
-    const escaped = escapeHtml(selectedText);
-    const pattern = new RegExp("(^|>)(" + escaped.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(<|$)", "g");
-    let toggled = false;
-    let result = html.replace(pattern, function(match, before, text, after) {
-        toggled = true;
-        return before + "<" + tag + ">" + text + "</" + tag + ">" + after;
+function lines(plainText) {
+    return String(plainText || "").split(/[\r\n\u2028\u2029]+/);
+}
+
+function selectedFragment(html, plainText) {
+    const source = String(html || "");
+    const startMarker = "<!--StartFragment-->";
+    const endMarker = "<!--EndFragment-->";
+    const start = source.indexOf(startMarker);
+    const end = source.lastIndexOf(endMarker);
+    if (start >= 0 && end > start) {
+        const fragment = source.slice(start + startMarker.length, end);
+        if (!isMultiline(plainText) && fragment.length > 0)
+            return fragment;
+    }
+    return escapeHtml(plainText);
+}
+
+function stripStyles(fragment, format) {
+    return fragment.replace(/\s*style\s*=\s*(["'])(.*?)\1/gi, function(match, quote, style) {
+        const declarations = [];
+        const parts = style.split(";");
+        for (let i = 0; i < parts.length; ++i) {
+            const part = parts[i].trim();
+            const colon = part.indexOf(":");
+            if (colon < 1)
+                continue;
+            const name = part.slice(0, colon).trim().toLowerCase();
+            const value = part.slice(colon + 1).trim();
+            if (format === "bold" && name === "font-weight")
+                continue;
+            if (format === "italic" && name === "font-style")
+                continue;
+            if ((format === "underline" || format === "strike") && name === "text-decoration") {
+                const unwanted = format === "underline" ? "underline" : "line-through";
+                const kept = value.split(/\s+/).filter(function(entry) {
+                    return entry.toLowerCase() !== unwanted;
+                });
+                if (kept.length > 0)
+                    declarations.push(name + ": " + kept.join(" "));
+                continue;
+            }
+            declarations.push(name + ": " + value);
+        }
+        return declarations.length > 0 ? " style=" + quote + declarations.join("; ") + ";" + quote : "";
     });
-    if (!toggled) {
-        result = html.replace(escaped, "<" + tag + ">" + escaped + "</" + tag + ">");
+}
+
+function stripInline(fragment, format) {
+    let result = fragment;
+    if (format === "bold")
+        result = result.replace(/<\/?(?:b|strong)\b[^>]*>/gi, "");
+    else if (format === "italic")
+        result = result.replace(/<\/?(?:i|em)\b[^>]*>/gi, "");
+    else if (format === "underline")
+        result = result.replace(/<\/?u\b[^>]*>/gi, "");
+    else if (format === "strike")
+        result = result.replace(/<\/?(?:s|strike|del)\b[^>]*>/gi, "");
+    return stripStyles(result, format);
+}
+
+function inlineTag(format) {
+    switch (format) {
+    case "bold": return "b";
+    case "italic": return "i";
+    case "underline": return "u";
+    case "strike": return "s";
+    default: return "";
     }
-    return result;
 }
 
-function applyHeading(html, selectedText, level) {
-    if (!selectedText) return html;
-    const tag = "h" + level;
-    // Find the paragraph containing the selected text and replace its block tag.
-    const idx = html.indexOf(selectedText);
-    if (idx < 0) return html;
-    const before = html.slice(0, idx);
-    const after = html.slice(idx + selectedText.length);
-    const open = before.lastIndexOf("<");
-    const close = after.indexOf(">");
-    if (open < 0 || close < 0) return html;
-    const blockStart = before.slice(open);
-    const blockEnd = after.slice(0, close + 1);
-    const match = blockStart.match(/<(p|h[1-6])(\s+[^>]*)?$/i);
-    if (!match) {
-        // No existing block tag; wrap selection.
-        return before + "<" + tag + ">" + selectedText + "</" + tag + ">" + after;
+function toggleInline(html, plainText, format, enabled) {
+    const tag = inlineTag(format);
+    if (tag === "")
+        return escapeHtml(plainText);
+
+    if (isMultiline(plainText)) {
+        const paragraphs = [];
+        const selectedLines = lines(plainText);
+        for (let i = 0; i < selectedLines.length; ++i) {
+            let content = escapeHtml(selectedLines[i]);
+            if (enabled)
+                content = "<" + tag + ">" + content + "</" + tag + ">";
+            paragraphs.push("<p>" + (content || "<br/>") + "</p>");
+        }
+        return paragraphs.join("");
     }
-    const newStart = "<" + tag + (match[2] || "") + ">";
-    const newEnd = "</" + tag + ">";
-    return before.slice(0, open) + newStart + selectedText + newEnd + after.slice(close + 1);
+
+    const fragment = stripInline(selectedFragment(html, plainText), format);
+    if (enabled)
+        return "<" + tag + ">" + fragment + "</" + tag + ">";
+    // Normal inline styles override the weight or slant of an enclosing heading.
+    if (format === "bold")
+        return "<span style=\"font-weight:400;\">" + fragment + "</span>";
+    if (format === "italic")
+        return "<span style=\"font-style:normal;\">" + fragment + "</span>";
+    return fragment;
 }
 
-function applyBody(html, selectedText) {
-    return applyHeading(html, selectedText, 0); // 0 means <p>
+function inline(html, plainText, format, enabled) {
+    return toggleInline(html, plainText, format, enabled);
 }
 
-function applyAlignment(html, selectedText, align) {
-    if (!selectedText) return html;
-    const idx = html.indexOf(selectedText);
-    if (idx < 0) return html;
-    const before = html.slice(0, idx);
-    const after = html.slice(idx + selectedText.length);
-    const open = before.lastIndexOf("<");
-    const close = after.indexOf(">");
-    if (open < 0 || close < 0) return html;
-    const blockStart = before.slice(open);
-    const match = blockStart.match(/<(p|h[1-6])(\s+[^>]*)?$/i);
-    if (!match) return html;
-    let attrs = match[2] || "";
-    attrs = attrs.replace(/\s*align="[^"]*"/gi, "").replace(/\s*style="[^"]*"/gi, "");
-    const style = "text-align:" + align + ";";
-    const newStart = "<" + match[1] + attrs + " style=\"" + style + "\">";
-    return before.slice(0, open) + newStart + selectedText + "</" + match[1] + ">" + after.slice(close + 1);
+function block(html, plainText, style) {
+    const tag = style === "h1" || style === "h2" ? style : "p";
+    if (isMultiline(plainText)) {
+        const blocks = [];
+        const selectedLines = lines(plainText);
+        for (let i = 0; i < selectedLines.length; ++i)
+            blocks.push("<" + tag + ">" + (escapeHtml(selectedLines[i]) || "<br/>") + "</" + tag + ">");
+        return blocks.join("");
+    }
+    return "<" + tag + ">" + selectedFragment(html, plainText) + "</" + tag + ">";
 }
 
-function applyBullet(html, selectedText) {
-    if (!selectedText) return html;
-    const wrapped = "<ul><li>" + selectedText + "</li></ul>";
-    return html.replace(selectedText, wrapped);
+function bulletList(html, plainText) {
+    if (isMultiline(plainText)) {
+        const items = [];
+        const selectedLines = lines(plainText);
+        for (let i = 0; i < selectedLines.length; ++i)
+            items.push("<li>" + (escapeHtml(selectedLines[i]) || "<br/>") + "</li>");
+        return "<ul>" + items.join("") + "</ul>";
+    }
+    return "<ul><li>" + selectedFragment(html, plainText) + "</li></ul>";
 }
 
-function changeFontSize(html, selectedText, delta) {
-    if (!selectedText) return html;
-    const sizeMatch = html.match(/font-size:(\d+)px/);
-    let size = sizeMatch ? parseInt(sizeMatch[1], 10) : 16;
-    size = Math.max(8, size + delta);
-    const wrapped = "<span style=\"font-size:" + size + "px;\">" + selectedText + "</span>";
-    return html.replace(selectedText, wrapped);
+function align(html, plainText, alignment) {
+    const value = alignment === "center" || alignment === "right" ? alignment : "left";
+    if (isMultiline(plainText)) {
+        const blocks = [];
+        const selectedLines = lines(plainText);
+        for (let i = 0; i < selectedLines.length; ++i) {
+            const content = escapeHtml(selectedLines[i]) || "<br/>";
+            blocks.push("<p align=\"" + value + "\">" + content + "</p>");
+        }
+        return blocks.join("");
+    }
+    return "<p align=\"" + value + "\">" + selectedFragment(html, plainText) + "</p>";
+}
+
+function align(html, plainText, alignment) {
+    return align(html, plainText, alignment);
+}
+
+function fontSize(html, plainText, size) {
+    const safeSize = Math.max(8, Math.round(size));
+    if (isMultiline(plainText)) {
+        const blocks = [];
+        const selectedLines = lines(plainText);
+        for (let i = 0; i < selectedLines.length; ++i) {
+            const content = escapeHtml(selectedLines[i]) || "<br/>";
+            blocks.push("<p><span style=\"font-size:" + safeSize + "px;\">" + content + "</span></p>");
+        }
+        return blocks.join("");
+    }
+    return "<span style=\"font-size:" + safeSize + "px;\">" + selectedFragment(html, plainText) + "</span>";
 }
 
 function wordCount(text) {
-    return text.trim().split(/\s+/).filter(function(w) { return w.length > 0; }).length;
+    const trimmed = String(text || "").trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function characterCount(text) {
+    return String(text || "").length;
 }
 
 function charCount(text) {
-    return text.length;
+    return characterCount(text);
 }

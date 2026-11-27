@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 APP = Path(__file__).resolve().parents[2] / 'system/apps/shell'
-HARNESS = '''
+HARNESS = r'''
 import QtQuick
 import QtTest
 import Quickshell
@@ -50,19 +50,49 @@ ShellRoot {
     tester.verify(office !== null, "OfficeWindow loaded");
     const writer = helpers.findByName(office, "writer-editor");
     const sheets = helpers.findByName(office, "sheets-editor");
-    const slides = helpers.findByName(office, "slides-placeholder");
+    const slides = helpers.findByName(office, "slides-editor");
     tester.verify(writer !== null, "Writer editor exists");
     tester.verify(sheets !== null, "Sheets editor exists");
-    tester.verify(slides !== null, "Slides editor placeholder exists");
+    tester.verify(slides !== null, "Slides editor exists");
     tester.verify(writer.statusText !== undefined, "Writer exposes status text");
     tester.verify(sheets.statusText !== undefined, "Sheets exposes status text");
+    tester.verify(slides.statusText !== undefined, "Slides exposes status text");
+
+    const formatBar = helpers.findByName(office, "writer-format-bar");
+    const page = helpers.findByName(office, "writer-page");
+    const editor = helpers.findByName(office, "writer-text-edit");
+    tester.verify(formatBar !== null, "Writer format bar exists");
+    tester.verify(page !== null, "Writer page exists");
+    tester.verify(editor !== null, "Writer text edit exists");
+    const commands = ["bold", "italic", "underline", "strike", "h1", "h2", "body", "bullet", "align-left", "align-center", "align-right", "size-down", "size-up", "undo", "redo"];
+    for (let i = 0; i < commands.length; ++i)
+     tester.verify(helpers.findByName(office, "writer-format-" + commands[i]) !== null, "Writer command " + commands[i] + " exists");
+    tester.compare(editor.textFormat, TextEdit.RichText);
+    tester.compare(editor.wrapMode, TextEdit.Wrap);
+    tester.verify(editor.selectByMouse);
+    tester.compare(editor.font.family, Config.theme.font);
+    tester.verify(page.width <= 820, "Writer page has a readable maximum width");
+
+    editor.text = "<p>Hello writer test</p>";
+    tester.wait(20);
+    tester.compare(writer.wordCount, 3);
+    tester.compare(writer.characterCount, 17);
+    tester.compare(writer.statusText, "3 words · 17 characters");
+    tester.compare(office.statusText, writer.statusText);
+    editor.select(0, 5);
+    writer.applyInlineFormat("bold");
+    tester.wait(20);
+    tester.verify(/font-weight:\s*(?:700|bold)/.test(editor.getFormattedText(0, 5)), "Bold formats the selected rich text");
+    tester.verify(writer.boldActive);
+
     office.currentApp = 1; tester.wait(30);
     tester.compare(office.currentApp, 1);
     office.currentApp = 2; tester.wait(30);
     tester.compare(office.currentApp, 2);
     office.currentApp = 0; tester.wait(30);
+    tester.compare(office.statusText, writer.statusText);
     console.log("OFFICE WINDOW PASSED"); Qt.quit();
-   } catch(e) { console.error(e); Qt.exit(1); }
+   } catch(e) { console.error(e); console.error(e.stack); Qt.exit(1); }
   } }
  }
 }

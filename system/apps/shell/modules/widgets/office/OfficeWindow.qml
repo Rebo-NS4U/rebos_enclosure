@@ -21,7 +21,8 @@ FloatingWindow {
 
     property int currentApp: 0 // 0 = Writer, 1 = Sheets, 2 = Slides
     property string currentPath: ""
-    property string statusText: ""
+    property string statusText: currentApp === 0 ? writerEditor.statusText
+        : currentApp === 1 ? sheetsEditor.statusText : slidesEditor.statusText
 
     signal newRequested()
     signal openRequested()
@@ -94,16 +95,21 @@ FloatingWindow {
                     objectName: "writer-editor"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    onStatusChanged: text => root.statusText = text
+                    shortcutsEnabled: root.visible && root.currentApp === 0
+                    onSaveRequested: root.saveRequested()
                 }
                 SheetsEditor {
                     id: sheetsEditor
                     objectName: "sheets-editor"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    onStatusChanged: text => root.statusText = text
                 }
-                Item { objectName: "slides-placeholder" }
+                SlidesEditor {
+                    id: slidesEditor
+                    objectName: "slides-editor"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
             }
 
             StyledText {
