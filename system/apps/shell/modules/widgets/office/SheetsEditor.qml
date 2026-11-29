@@ -67,6 +67,40 @@ ColumnLayout {
         root.statusChanged(root.statusText);
     }
 
+    function csvContent() {
+        const rows = [];
+        for (let r = 0; r < root.rowCount; ++r) {
+            const cols = [];
+            for (let c = 0; c < root.columnCount; ++c) {
+                let value = getCell(cellId(c, r));
+                if (/[",\n\r]/.test(value))
+                    value = '"' + value.replace(/"/g, '""') + '"';
+                cols.push(value);
+            }
+            rows.push(cols.join(","));
+        }
+        return rows.join("\n");
+    }
+
+    function loadCsv(text) {
+        const next = {};
+        const lines = String(text || "").split("\n");
+        for (let r = 0; r < lines.length; ++r) {
+            const cells = lines[r].split(",");
+            for (let c = 0; c < cells.length; ++c) {
+                let value = cells[c];
+                if (value.startsWith('"') && value.endsWith('"'))
+                    value = value.slice(1, -1).replace(/""/g, '"');
+                if (value !== "")
+                    next[cellId(c, r)] = value;
+            }
+        }
+        root.cells = next;
+        root.selectedColumn = 0;
+        root.selectedRow = 0;
+        updateStatus();
+    }
+
     RowLayout {
         spacing: Styling.spacing(8)
         StyledText { text: "Formula:" }
