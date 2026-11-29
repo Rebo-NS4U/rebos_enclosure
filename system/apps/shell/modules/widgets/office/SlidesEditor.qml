@@ -1,619 +1,343 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Window
 import qs.config
 import qs.modules.components
 import qs.modules.theme
 
-ColumnLayout {
+Item {
     id: root
+    objectName: "slides-editor"
 
     property string filePath: ""
     property string statusText: ""
-    property var slides: [emptySlide()]
-    property int currentSlide: 0
+    property var slides: [{"title": "", "body": "", "notes": ""}]
+    property int currentIndex: 0
     property bool presenting: false
-    property int presentationIndex: 0
-    property bool syncingEditors: false
 
     signal statusChanged(string text)
 
-    spacing: Styling.spacing(8)
-
-    function emptySlide() {
-        return { title: "", body: "", notes: "" };
-    }
-
-    function slideAt(index) {
-        return index >= 0 && index < root.slides.length ? root.slides[index] : emptySlide();
-    }
-
     function newDocument() {
-        root.presenting = false;
-        root.slides = [emptySlide()];
-        root.currentSlide = 0;
-        root.presentationIndex = 0;
-        refreshEditors();
+        root.slides = [{"title": "", "body": "", "notes": ""}];
+        root.currentIndex = 0;
         updateStatus();
     }
 
-    function loadDeck(deck) {
-        if (!deck || !Array.isArray(deck.slides))
-            return false;
-        const next = [];
-        for (let i = 0; i < deck.slides.length; i++) {
-            const slide = deck.slides[i] || {};
-            next.push({
-                title: String(slide.title ?? ""),
-                body: String(slide.body ?? ""),
-                notes: String(slide.notes ?? "")
-            });
-        }
-        root.presenting = false;
-        root.slides = next.length ? next : [emptySlide()];
-        root.currentSlide = 0;
-        root.presentationIndex = 0;
-        refreshEditors();
-        updateStatus();
-        return true;
-    }
-
-    function loadJson(json) {
+    function loadJson(jsonText) {
         try {
-            if (!loadDeck(JSON.parse(json))) {
-                setStatus("Could not open deck: missing slides");
-                return false;
-            }
-            return true;
-        } catch (error) {
-            setStatus("Could not open deck: " + error.message);
-            return false;
+            const data = JSON.parse(jsonText || '{"slides":[{"title":"","body":"","notes":""}]}');
+            root.slides = data.slides || [{"title": "", "body": "", "notes": ""}];
+            root.currentIndex = 0;
+        } catch (e) {
+            root.slides = [{"title": "", "body": "", "notes": ""}];
+            root.currentIndex = 0;
         }
-    }
-
-    function deckData() {
-        const result = [];
-        for (let i = 0; i < root.slides.length; i++) {
-            const slide = root.slides[i];
-            result.push({
-                title: String(slide.title ?? ""),
-                body: String(slide.body ?? ""),
-                notes: String(slide.notes ?? "")
-            });
-        }
-        return { slides: result };
+        updateStatus();
     }
 
     function jsonContent() {
-        return JSON.stringify(deckData(), null, 2);
-    }
-
-    function setStatus(text) {
-        root.statusText = text;
-        root.statusChanged(text);
+        return JSON.stringify({"slides": root.slides});
     }
 
     function updateStatus() {
-        setStatus("Slide " + (root.currentSlide + 1) + " of " + root.slides.length);
+        const count = root.slides.length;
+        root.statusText = count + (count === 1 ? " slide" : " slides");
+        root.statusChanged(root.statusText);
     }
 
-    function refreshEditors() {
-        const slide = slideAt(root.currentSlide);
-        root.syncingEditors = true;
-        titleEdit.text = slide.title;
-        bodyEdit.text = slide.body;
-        notesField.text = slide.notes;
-        titleEdit.cursorPosition = 0;
-        bodyEdit.cursorPosition = 0;
-        root.syncingEditors = false;
+    function currentSlide() {
+        return root.slides[root.currentIndex] || root.slides[0];
     }
 
-    function updateSlide(field, value) {
-        if (root.syncingEditors || root.slides.length === 0)
+    function setSlideField(field, value) {
+        const slide = currentSlide();
+        if (!slide)
             return;
-        const next = root.slides.slice();
-        const slide = slideAt(root.currentSlide);
-        const updated = { title: slide.title, body: slide.body, notes: slide.notes };
-        updated[field] = String(value);
-        next[root.currentSlide] = updated;
-        root.slides = next;
-    }
-
-    function selectSlide(index) {
-        if (index < 0 || index >= root.slides.length)
+        if (slide[field] === value)
             return;
-        root.currentSlide = index;
-        thumbnailList.positionViewAtIndex(index, ListView.Contain);
+        slide[field] = value;
+        // Reassign the array so bindings react.
+        const copy = [];
+        for (let i = 0; i < root.slides.length; ++i)
+            copy.push(root.slides[i]);
+        root.slides = copy;
+        updateStatus();
     }
 
     function addSlide() {
-        const next = root.slides.slice();
-        const index = root.currentSlide + 1;
-        next.splice(index, 0, emptySlide());
-        root.slides = next;
-        root.currentSlide = index;
-        refreshEditors();
+        const copy = [];
+        for (let i = 0; i < root.slides.length; ++i) {
+            copy.push(root.slides[i]);
+            if (i === root.currentIndex)
+                copy.push({"title": "", "body": "", "notes": ""});
+        }
+        root.slides = copy;
+        root.currentIndex = Math.min(root.currentIndex + 1, root.slides.length - 1);
         updateStatus();
     }
 
     function duplicateSlide() {
-        const slide = slideAt(root.currentSlide);
-        const copy = { title: slide.title, body: slide.body, notes: slide.notes };
-        const next = root.slides.slice();
-        const index = root.currentSlide + 1;
-        next.splice(index, 0, copy);
-        root.slides = next;
-        root.currentSlide = index;
-        refreshEditors();
+        const original = currentSlide();
+        const copy = [];
+        for (let i = 0; i < root.slides.length; ++i) {
+            copy.push(root.slides[i]);
+            if (i === root.currentIndex)
+                copy.push({"title": original.title, "body": original.body, "notes": original.notes});
+        }
+        root.slides = copy;
+        root.currentIndex = Math.min(root.currentIndex + 1, root.slides.length - 1);
         updateStatus();
     }
 
     function deleteSlide() {
         if (root.slides.length <= 1)
             return;
-        const next = root.slides.slice();
-        next.splice(root.currentSlide, 1);
-        root.slides = next;
-        root.currentSlide = Math.min(root.currentSlide, next.length - 1);
-        refreshEditors();
+        const copy = [];
+        for (let i = 0; i < root.slides.length; ++i)
+            if (i !== root.currentIndex)
+                copy.push(root.slides[i]);
+        root.slides = copy;
+        root.currentIndex = Math.min(root.currentIndex, root.slides.length - 1);
         updateStatus();
     }
 
-    function moveSlide(direction) {
-        const destination = root.currentSlide + direction;
-        if (destination < 0 || destination >= root.slides.length)
+    function moveSlideUp() {
+        if (root.currentIndex <= 0)
             return;
-        const next = root.slides.slice();
-        const slide = next[root.currentSlide];
-        next[root.currentSlide] = next[destination];
-        next[destination] = slide;
-        root.slides = next;
-        root.currentSlide = destination;
-        refreshEditors();
-        updateStatus();
+        const copy = [];
+        for (let i = 0; i < root.slides.length; ++i)
+            copy.push(root.slides[i]);
+        const tmp = copy[root.currentIndex];
+        copy[root.currentIndex] = copy[root.currentIndex - 1];
+        copy[root.currentIndex - 1] = tmp;
+        root.slides = copy;
+        root.currentIndex--;
     }
 
-    function startPresentation() {
-        root.presentationIndex = root.currentSlide;
+    function moveSlideDown() {
+        if (root.currentIndex >= root.slides.length - 1)
+            return;
+        const copy = [];
+        for (let i = 0; i < root.slides.length; ++i)
+            copy.push(root.slides[i]);
+        const tmp = copy[root.currentIndex];
+        copy[root.currentIndex] = copy[root.currentIndex + 1];
+        copy[root.currentIndex + 1] = tmp;
+        root.slides = copy;
+        root.currentIndex++;
+    }
+
+    function startPresent() {
+        if (root.slides.length === 0)
+            return;
         root.presenting = true;
+        presentOverlay.forceActiveFocus();
     }
 
-    function stopPresentation() {
+    function stopPresent() {
         root.presenting = false;
-        root.currentSlide = root.presentationIndex;
-        refreshEditors();
-        updateStatus();
     }
 
-    function previousPresentedSlide() {
-        root.presentationIndex = Math.max(0, root.presentationIndex - 1);
-    }
+    Component.onCompleted: updateStatus()
 
-    function nextPresentedSlide() {
-        root.presentationIndex = Math.min(root.slides.length - 1, root.presentationIndex + 1);
-    }
-
-    onCurrentSlideChanged: {
-        refreshEditors();
-        updateStatus();
-        if (thumbnailList.currentIndex !== root.currentSlide)
-            thumbnailList.currentIndex = root.currentSlide;
-    }
-
-    Component.onCompleted: {
-        refreshEditors();
-        updateStatus();
-    }
-
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: Styling.spacing(6)
-
-        ThemeButton {
-            text: "Add"
-            onClicked: root.addSlide()
-        }
-        ThemeButton {
-            text: "Duplicate"
-            onClicked: root.duplicateSlide()
-        }
-        ThemeButton {
-            text: "Delete"
-            danger: true
-            enabled: root.slides.length > 1
-            onClicked: root.deleteSlide()
-        }
-        Separator {
-            vert: true
-            Layout.fillHeight: false
-            Layout.preferredHeight: Styling.spacing(24)
-            Layout.alignment: Qt.AlignVCenter
-        }
-        ThemeButton {
-            text: "Move up"
-            enabled: root.currentSlide > 0
-            onClicked: root.moveSlide(-1)
-        }
-        ThemeButton {
-            text: "Move down"
-            enabled: root.currentSlide < root.slides.length - 1
-            onClicked: root.moveSlide(1)
-        }
-        Item { Layout.fillWidth: true }
-        ThemeButton {
-            id: presentButton
-            text: "Present"
-            emphasized: true
-            onClicked: root.startPresentation()
-
-            StyledToolTip {
-                parent: presentButton
-                show: presentButton.hovered
-                tooltipText: "Present slides"
-                description: "Arrow keys to navigate · Escape to exit"
-            }
-        }
-    }
-
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
+    ColumnLayout {
+        id: mainLayout
+        anchors.fill: parent
         spacing: Styling.spacing(12)
 
-        StyledRect {
-            Layout.preferredWidth: Styling.spacing(208)
-            Layout.minimumWidth: Styling.spacing(156)
+        RowLayout {
+            spacing: Styling.spacing(8)
+            ThemeButton { text: "Add"; onClicked: root.addSlide() }
+            ThemeButton { text: "Duplicate"; onClicked: root.duplicateSlide() }
+            ThemeButton { text: "Delete"; onClicked: root.deleteSlide() }
+            ThemeButton { text: "Up"; onClicked: root.moveSlideUp() }
+            ThemeButton { text: "Down"; onClicked: root.moveSlideDown() }
+            Item { Layout.fillWidth: true }
+            ThemeButton { text: "Present"; onClicked: root.startPresent() }
+        }
+
+        RowLayout {
+            spacing: Styling.spacing(12)
+            Layout.fillWidth: true
             Layout.fillHeight: true
-            variant: "surface"
-            radius: Styling.radius(0)
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: Styling.spacing(8)
-                spacing: Styling.spacing(8)
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    StyledText {
-                        text: "Slides"
-                        font.bold: true
-                        color: Colors.overSurface
-                    }
-                    Item { Layout.fillWidth: true }
-                    StyledText {
-                        text: root.slides.length
-                        color: Colors.overSurfaceVariant
-                        font.pixelSize: Styling.fontSize(-1)
-                    }
-                }
+            StyledRect {
+                variant: "surface"
+                radius: Styling.radius(0)
+                Layout.preferredWidth: Styling.spacing(160)
+                Layout.fillHeight: true
 
                 ListView {
-                    id: thumbnailList
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    id: slideList
+                    anchors.fill: parent
+                    anchors.margins: Styling.spacing(8)
                     clip: true
-                    spacing: Styling.spacing(8)
                     model: root.slides
-                    currentIndex: root.currentSlide
-                    boundsBehavior: Flickable.StopAtBounds
-                    Accessible.name: "Slide thumbnails"
+                    spacing: Styling.spacing(6)
 
-                    onCurrentIndexChanged: {
-                        if (currentIndex >= 0 && currentIndex < root.slides.length && currentIndex !== root.currentSlide)
-                            root.currentSlide = currentIndex;
-                    }
-
-                    delegate: ThemeButton {
-                        id: slideButton
+                    delegate: StyledRect {
                         required property int index
                         required property var modelData
-                        width: thumbnailList.width
-                        height: Styling.spacing(88)
-                        padding: Styling.spacing(6)
-                        text: ""
-                        checkable: true
-                        checked: root.currentSlide === index
-                        Accessible.name: "Slide " + (index + 1) + (modelData.title ? ": " + modelData.title : ": Untitled")
-                        onClicked: root.selectSlide(index)
 
-                        contentItem: RowLayout {
-                            spacing: Styling.spacing(8)
+                        width: ListView.view.width
+                        height: Styling.spacing(44)
+                        variant: "surfaceVariant"
+                        radius: Styling.radius(0)
+                        border.width: root.currentIndex === index ? 2 : 1
+                        border.color: root.currentIndex === index ? Colors.primary : Qt.alpha(Colors.outline, 0.2)
 
-                            StyledText {
-                                Layout.alignment: Qt.AlignTop
-                                Layout.preferredWidth: Styling.spacing(20)
-                                text: slideButton.index + 1
-                                color: slideButton.background.itemColor
-                                font.pixelSize: Styling.fontSize(-1)
-                                horizontalAlignment: Text.AlignHCenter
-                            }
+                        StyledText {
+                            anchors.fill: parent
+                            anchors.margins: Styling.spacing(8)
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                            text: (index + 1) + ". " + (modelData.title || "Untitled")
+                        }
 
-                            StyledRect {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                variant: "internalbg"
-                                radius: Styling.radius(-4)
-                                border.width: Config.controlBorderWidth
-                                border.color: slideButton.checked ? Colors.primary : Qt.alpha(Colors.outline, 0.3)
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: Styling.spacing(8)
-                                    spacing: Styling.spacing(5)
-
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        text: slideButton.modelData.title || "Untitled slide"
-                                        color: Colors.overSurface
-                                        font.pixelSize: Styling.fontSize(-1)
-                                        font.bold: true
-                                        elide: Text.ElideRight
-                                    }
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        text: slideButton.modelData.body
-                                        visible: text !== ""
-                                        color: Colors.overSurfaceVariant
-                                        font.pixelSize: Styling.fontSize(-3)
-                                        wrapMode: Text.Wrap
-                                        elide: Text.ElideRight
-                                        maximumLineCount: 3
-                                    }
-                                }
-                            }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.currentIndex = index
                         }
                     }
                 }
             }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: Styling.spacing(8)
 
             Item {
-                id: canvasStage
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: Styling.spacing(120)
 
                 StyledRect {
-                    id: slideCanvas
+                    id: canvas
                     anchors.centerIn: parent
-                    width: Math.max(0, Math.min(parent.width, parent.height * 16 / 9))
+                    width: Math.min(parent.width, parent.height * 16 / 9)
                     height: width * 9 / 16
-                    variant: "internalbg"
+                    variant: "surface"
                     radius: Styling.radius(0)
                     border.width: Config.controlBorderWidth
-                    border.color: titleEdit.activeFocus || bodyEdit.activeFocus ? Colors.primary : Qt.alpha(Colors.outline, 0.35)
+                    border.color: Qt.alpha(Colors.outline, 0.3)
 
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: Styling.spacing(24)
                         spacing: Styling.spacing(12)
 
-                        Item {
+                        TextEdit {
+                            id: titleEdit
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Styling.spacing(62)
-                            clip: true
-
-                            StyledText {
-                                anchors.fill: parent
-                                visible: titleEdit.text === "" && !titleEdit.activeFocus
-                                text: "Slide title"
-                                color: Colors.overSurfaceVariant
-                                font.family: Config.theme.font
-                                font.pixelSize: Styling.fontSize(7)
-                                font.bold: true
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            TextEdit {
-                                id: titleEdit
-                                anchors.fill: parent
-                                color: Colors.overSurface
-                                selectionColor: Colors.primary
-                                selectedTextColor: Colors.overPrimary
-                                font.family: Config.theme.font
-                                font.pixelSize: Styling.fontSize(7)
-                                font.bold: true
-                                wrapMode: TextEdit.Wrap
-                                verticalAlignment: TextEdit.AlignVCenter
-                                selectByMouse: true
-                                activeFocusOnTab: true
-                                Accessible.name: "Slide title"
-                                onTextChanged: root.updateSlide("title", text)
-                            }
+                            text: root.currentSlide().title
+                            wrapMode: TextEdit.Wrap
+                            selectByMouse: true
+                            color: Colors.overSurface
+                            font.family: Config.theme.font
+                            font.pixelSize: Styling.fontSize(3)
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            Accessible.name: "Slide title"
+                            onEditingFinished: root.setSlideField("title", text)
+                            Keys.onTabPressed: bodyEdit.forceActiveFocus()
                         }
 
-                        Separator { Layout.fillWidth: true }
-
-                        Flickable {
-                            id: bodyFlick
+                        TextEdit {
+                            id: bodyEdit
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            contentWidth: width
-                            contentHeight: bodyEdit.height
-                            clip: true
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            StyledText {
-                                width: bodyFlick.width
-                                visible: bodyEdit.text === "" && !bodyEdit.activeFocus
-                                text: "Add slide content"
-                                color: Colors.overSurfaceVariant
-                                font.family: Config.theme.font
-                                font.pixelSize: Styling.fontSize(1)
-                                wrapMode: Text.Wrap
-                            }
-                            TextEdit {
-                                id: bodyEdit
-                                width: bodyFlick.width
-                                height: Math.max(bodyFlick.height, paintedHeight)
-                                color: Colors.overSurface
-                                selectionColor: Colors.primary
-                                selectedTextColor: Colors.overPrimary
-                                font.family: Config.theme.font
-                                font.pixelSize: Styling.fontSize(1)
-                                wrapMode: TextEdit.Wrap
-                                selectByMouse: true
-                                activeFocusOnTab: true
-                                Accessible.name: "Slide body"
-                                onTextChanged: root.updateSlide("body", text)
-                            }
+                            text: root.currentSlide().body
+                            wrapMode: TextEdit.Wrap
+                            selectByMouse: true
+                            color: Colors.overSurface
+                            font.family: Config.theme.font
+                            font.pixelSize: Styling.fontSize(0)
+                            Accessible.name: "Slide body"
+                            onEditingFinished: root.setSlideField("body", text)
                         }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.preferredWidth: Styling.spacing(160)
+                Layout.fillHeight: true
+                spacing: Styling.spacing(8)
+
+                StyledText { text: "Notes" }
+                StyledRect {
+                    variant: "surface"
+                    radius: Styling.radius(0)
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    TextEdit {
+                        id: notesEdit
+                        anchors.fill: parent
+                        anchors.margins: Styling.spacing(8)
+                        text: root.currentSlide().notes
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        color: Colors.overSurface
+                        font.family: Config.theme.font
+                        font.pixelSize: Styling.fontSize(-1)
+                        Accessible.name: "Speaker notes"
+                        onEditingFinished: root.setSlideField("notes", text)
+                    }
+                }
+            }
+        }
+    }
+
+    Item {
+        id: presentOverlay
+        anchors.fill: parent
+        visible: root.presenting
+        z: 100
+        focus: root.presenting
+
+        StyledRect {
+            variant: "bg"
+            anchors.fill: parent
+
+            StyledRect {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - Styling.spacing(48), (parent.height - Styling.spacing(48)) * 16 / 9)
+                height: width * 9 / 16
+                variant: "surface"
+                radius: Styling.radius(0)
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: Styling.spacing(32)
+                    spacing: Styling.spacing(16)
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: root.currentSlide().title
+                        font.pixelSize: Styling.fontSize(4)
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        text: root.currentSlide().body
+                        wrapMode: TextEdit.Wrap
+                        font.pixelSize: Styling.fontSize(1)
                     }
                 }
             }
 
             StyledText {
-                text: "Speaker notes"
+                anchors {
+                    right: parent.right
+                    bottom: parent.bottom
+                    margins: Styling.spacing(16)
+                }
+                text: (root.currentIndex + 1) + " / " + root.slides.length
                 color: Colors.overSurfaceVariant
-                font.pixelSize: Styling.fontSize(-1)
-            }
-            ThemeTextField {
-                id: notesField
-                Layout.fillWidth: true
-                placeholderText: "Add speaker notes…"
-                Accessible.name: "Speaker notes"
-                onTextChanged: root.updateSlide("notes", text)
-            }
-        }
-    }
-
-    Window {
-        id: presenterWindow
-        objectName: "slides-presentation"
-        title: "Slide presentation"
-        visible: root.presenting
-        width: Screen.width
-        height: Screen.height
-        flags: Qt.FramelessWindowHint
-        color: Colors.background
-
-        onClosing: event => {
-            root.presenting = false;
-            event.accepted = true;
-        }
-        onVisibleChanged: {
-            if (visible) {
-                showFullScreen();
-                Qt.callLater(() => presentationFocus.forceActiveFocus());
             }
         }
 
-        StyledRect {
-            anchors.fill: parent
-            variant: "bg"
-            radius: Styling.radius(0)
-
-            Item {
-                id: presentationFocus
-                anchors.fill: parent
-                focus: true
-
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Escape) {
-                        root.stopPresentation();
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Up) {
-                        root.previousPresentedSlide();
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_Right || event.key === Qt.Key_Down || event.key === Qt.Key_Space) {
-                        root.nextPresentedSlide();
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_Home) {
-                        root.presentationIndex = 0;
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_End) {
-                        root.presentationIndex = root.slides.length - 1;
-                        event.accepted = true;
-                    }
-                }
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: Styling.spacing(24)
-                    spacing: Styling.spacing(16)
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        StyledText {
-                            text: "Slide " + (root.presentationIndex + 1) + " of " + root.slides.length
-                            font.bold: true
-                        }
-                        Item { Layout.fillWidth: true }
-                        ThemeButton {
-                            text: "Exit presentation"
-                            onClicked: root.stopPresentation()
-                        }
-                    }
-
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-
-                        StyledRect {
-                            anchors.centerIn: parent
-                            width: Math.max(0, Math.min(parent.width, parent.height * 16 / 9))
-                            height: width * 9 / 16
-                            variant: "internalbg"
-                            radius: Styling.radius(0)
-                            border.width: Config.controlBorderWidth
-                            border.color: Qt.alpha(Colors.outline, 0.35)
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: Styling.spacing(48)
-                                spacing: Styling.spacing(20)
-
-                                StyledText {
-                                    Layout.fillWidth: true
-                                    text: root.slideAt(root.presentationIndex).title || "Untitled slide"
-                                    color: Colors.overSurface
-                                    font.pixelSize: Styling.fontSize(12)
-                                    font.bold: true
-                                    wrapMode: Text.Wrap
-                                }
-                                Separator { Layout.fillWidth: true }
-                                StyledText {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    text: root.slideAt(root.presentationIndex).body
-                                    color: Colors.overSurface
-                                    font.pixelSize: Styling.fontSize(3)
-                                    wrapMode: Text.Wrap
-                                    verticalAlignment: Text.AlignTop
-                                    clip: true
-                                }
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        ThemeButton {
-                            text: "Previous"
-                            enabled: root.presentationIndex > 0
-                            onClicked: root.previousPresentedSlide()
-                        }
-                        ThemeButton {
-                            text: "Next"
-                            emphasized: true
-                            enabled: root.presentationIndex < root.slides.length - 1
-                            onClicked: root.nextPresentedSlide()
-                        }
-                        Item { Layout.fillWidth: true }
-                        StyledText {
-                            text: "Arrow keys to navigate · Escape to exit"
-                            color: Colors.overSurfaceVariant
-                            font.pixelSize: Styling.fontSize(-1)
-                        }
-                    }
-                }
-            }
-        }
+        Keys.onLeftPressed: root.currentIndex = Math.max(0, root.currentIndex - 1)
+        Keys.onRightPressed: root.currentIndex = Math.min(root.slides.length - 1, root.currentIndex + 1)
+        Keys.onEscapePressed: root.stopPresent()
     }
 }
