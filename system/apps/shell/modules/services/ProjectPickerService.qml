@@ -196,10 +196,11 @@ Singleton {
     }
 
     function refresh() {
-        if (scanning || ready)
+        if (scanning)
             return;
         detectEditors();
         _loadState();
+        ready = false;
         _scanProjects();
     }
 
@@ -253,11 +254,11 @@ Singleton {
         const writeBody = recentProjects.length > 0
             ? "printf '%s\\n' " + quoted + " > " + _shellQuote(recentFile)
             : ": > " + _shellQuote(recentFile);
-        ensureStateDir.command = [
+        ensureRecentDir.command = [
             "bash", "-c",
             "mkdir -p " + _shellQuote(stateDir) + " && " + writeBody
         ];
-        ensureStateDir.running = true;
+        ensureRecentDir.running = true;
     }
 
     function _loadState() {
@@ -428,6 +429,12 @@ Singleton {
 
     Process {
         id: ensureStateDir
+        running: false
+        command: []
+    }
+
+    Process {
+        id: ensureRecentDir
         running: false
         command: []
     }
