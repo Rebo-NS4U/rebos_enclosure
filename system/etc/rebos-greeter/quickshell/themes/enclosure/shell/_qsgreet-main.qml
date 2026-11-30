@@ -140,6 +140,7 @@ FocusScope {
         }
         StyledText {
             Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Styling.spacing(8)
             text: Qt.formatDateTime(clock.now, "dddd, d MMMM")
             color: Colors.overBackground
         }

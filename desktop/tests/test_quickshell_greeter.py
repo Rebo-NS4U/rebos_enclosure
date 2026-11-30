@@ -71,13 +71,13 @@ ShellRoot {
             target = destination / 'themes/enclosure/shell/modules'
             canonical = ROOT / 'system/apps/shell/modules'
             files = ['components/StyledRect.qml', 'theme/Styling.qml',
-                     'theme/Motion.qml', 'theme/ShellStyles.js', 'theme/Icons.qml',
+                     'theme/Motion.qml', 'theme/ShellStyles.js', 'theme/Icons.qml', 'theme/HalftonePrint.qml',
                      'components/StyledText.qml', 'components/ClockText.qml', 'components/SearchInput.qml',
-                     'components/ThemeButton.qml', 'components/TintedWallpaper.qml',
+                     'components/ThemeButton.qml', 'components/TintedWallpaper.qml', 'components/CmykHalftoneSurface.qml',
                      'components/glyph-orbits.png', 'theme/fonts/Doto.ttf', 'theme/fonts/Doto-LICENSE.txt']
             files += ['widgets/dashboard/wallpapers/' + name for name in
                       ('palette.vert', 'palette.frag', 'palette.vert.qsb', 'palette.frag.qsb')]
-            for shader in ('linear_gradient', 'radial_gradient', 'halftone', 'dither_fill'):
+            for shader in ('linear_gradient', 'radial_gradient', 'halftone', 'dither_fill', 'cmyk_halftone'):
                 for stage in ('vert', 'frag'):
                     files += [f'components/{shader}.{stage}', f'components/{shader}.{stage}.qsb']
             for name in files:

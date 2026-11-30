@@ -14,16 +14,16 @@ def assemble(destination, root=ROOT):
     theme = destination / 'themes/enclosure/shell/modules'
     components = theme / 'components'
     components.mkdir(parents=True, exist_ok=True)
-    for name in ('StyledRect.qml', 'StyledText.qml', 'ClockText.qml', 'ThemeButton.qml', 'SearchInput.qml', 'TintedWallpaper.qml', 'glyph-orbits.png'):
+    for name in ('StyledRect.qml', 'StyledText.qml', 'ClockText.qml', 'ThemeButton.qml', 'SearchInput.qml', 'TintedWallpaper.qml', 'CmykHalftoneSurface.qml', 'glyph-orbits.png'):
         shutil.copy2(shell / 'modules/components' / name, components)
-    for shader in ('linear_gradient', 'radial_gradient', 'halftone', 'dither_fill'):
+    for shader in ('linear_gradient', 'radial_gradient', 'halftone', 'dither_fill', 'cmyk_halftone'):
         for stage in ('vert', 'frag'):
             for suffix in ('', '.qsb'):
                 name = f'{shader}.{stage}{suffix}'
                 shutil.copy2(shell / 'modules/components' / name, components)
     material = theme / 'theme'
     material.mkdir(parents=True, exist_ok=True)
-    for name in ('Styling.qml', 'Motion.qml', 'ShellStyles.js', 'Icons.qml'):
+    for name in ('Styling.qml', 'Motion.qml', 'ShellStyles.js', 'Icons.qml', 'HalftonePrint.qml'):
         shutil.copy2(shell / 'modules/theme' / name, material)
 
     shutil.copytree(shell / 'modules/theme/fonts', material / 'fonts', dirs_exist_ok=True)

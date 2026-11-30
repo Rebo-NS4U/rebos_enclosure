@@ -22,6 +22,7 @@ Singleton {
     readonly property var display: appearance.display || ({use12hFormat: true, tintEnabled: false})
     readonly property int roundness: theme.roundness
     readonly property string defaultFont: theme.font
+    readonly property int controlBorderWidth: Math.max(0, Math.min(6, theme.controlBorderWidth ?? 2))
     readonly property int animDuration: theme.animDuration || 0
     function resolveColor(value) {
         if (!value) return "transparent";
