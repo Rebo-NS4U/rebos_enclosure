@@ -141,7 +141,7 @@ Singleton {
             property bool oledMode: false
             property bool lightMode: false
             property int controlBorderWidth: 2
-            property int roundness: 4
+            property int roundness: 16
             property string font: "JetBrains Mono"
             property int fontSize: 14
             property string titleFont: ""
