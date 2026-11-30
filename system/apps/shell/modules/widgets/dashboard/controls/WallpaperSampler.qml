@@ -201,6 +201,6 @@ Item {
         color: "transparent"
         border.color: "white"
         border.width: Config.controlBorderWidth
-        Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 3; color: "transparent"; border.color: "black" }
+        Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 3; color: "transparent"; border.color: Colors.outline }
     }
 }
