@@ -584,7 +584,7 @@ WlSessionLockSurface {
     // Proceso para verificar tiempo de faillock
     Process {
         id: failLockCheck
-        command: ["bash", "-c", `faillock --user '${usernameCollector.text.trim()}' 2>/dev/null | grep -oP 'left \\K[0-9]+' | head -1`]
+        command: ["bash", "-c", "faillock --user \"$1\" 2>/dev/null | grep -oP 'left \\K[0-9]+' | head -1", "sh", usernameCollector.text.trim()]
         running: false
 
         stdout: StdioCollector {
