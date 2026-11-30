@@ -5,8 +5,10 @@ import QtQuick
 Flickable {
     id: root
 
+    clip: true
+
     Connections {
-        target: root.Window.window
+        target: root.Window.window ?? null
 
         function onActiveFocusItemChanged() {
             const focused = root.Window.window.activeFocusItem;
