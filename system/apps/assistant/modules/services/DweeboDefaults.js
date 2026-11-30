@@ -71,16 +71,16 @@ var data = {
   "codexCommand": [
     "sh",
     "-lc",
-    "INITIAL_AGENT_MODE=workspace-write CODEX_CONFIG='{\"sandbox_workspace_write\":{\"network_access\":true},\"features\":{\"memories\":false},\"memories\":{\"generate_memories\":false,\"use_memories\":false},\"model_reasoning_summary\":\"none\",\"model_verbosity\":\"low\"}' REBOS_CODEX_BINARY=\"$(command -v codex)\" CODEX_PATH=\"$HOME/code/rebos-assistant/scripts/codex_workspace.py\" exec npx -y @agentclientprotocol/codex-acp"
+    "INITIAL_AGENT_MODE=workspace-write CODEX_CONFIG='{\"sandbox_workspace_write\":{\"network_access\":true},\"features\":{\"memories\":false},\"memories\":{\"generate_memories\":false,\"use_memories\":false},\"model_reasoning_summary\":\"none\",\"model_verbosity\":\"low\"}' REBOS_CODEX_BINARY=\"$(command -v codex)\" CODEX_PATH=\"$HOME/code/rebos-assistant/scripts/codex_workspace.py\" exec python3 \"$HOME/code/rebos-assistant/scripts/requesty_launch.py\" codex -- npx -y @agentclientprotocol/codex-acp"
   ],
   "claudeCommand": [
     "sh",
     "-lc",
-    "exec npx -y @agentclientprotocol/claude-agent-acp@0.106.0"
+    "exec python3 \"$HOME/code/rebos-assistant/scripts/requesty_launch.py\" claude -- npx -y @agentclientprotocol/claude-agent-acp@0.106.0"
   ],
   "claudeOpenCodeCommand": [
     "sh",
     "-lc",
-    "ANTHROPIC_MODEL=\"${DWEEBO_CLAUDE_OPENCODE_MODEL:-sonnet}\" exec npx -y @agentclientprotocol/claude-agent-acp@0.106.0"
+    "ANTHROPIC_MODEL=\"${DWEEBO_CLAUDE_OPENCODE_MODEL:-sonnet}\" exec python3 \"$HOME/code/rebos-assistant/scripts/requesty_launch.py\" claude -- npx -y @agentclientprotocol/claude-agent-acp@0.106.0"
   ]
 };
