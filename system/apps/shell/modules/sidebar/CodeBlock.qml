@@ -76,8 +76,10 @@ ColumnLayout {
                 }
 
                 onClicked: {
-                    let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { command: ["wl-copy", "' + root.code.replace(/"/g, '\\"') + '"] }', parent);
+                    let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { stdinEnabled: true; command: ["wl-copy"] }', parent);
+                    p.onExited.connect(() => p.destroy());
                     p.running = true;
+                    p.write(root.code);
                     // Optional: Show "Copied" feedback
                     copyFeedback.visible = true;
                     copyFeedbackTimer.restart();
