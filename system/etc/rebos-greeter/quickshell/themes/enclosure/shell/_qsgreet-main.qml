@@ -71,7 +71,13 @@ FocusScope {
         height: width * 9 / 16
         enabled: false
         active: Config.display.orbitWallpaper === true
-        Component.onCompleted: {
+        // The appearance JSON loads asynchronously, so set the scene up only once
+        // it is active; reading Config.display.orbit at creation would see {}.
+        property bool configured: false
+        function configure() {
+            if (configured || !active)
+                return;
+            configured = true;
             const count = 3 + Math.floor(Math.random() * 3);
             const seed = Math.floor(Math.random() * 0xffffffff);
             // Mirror the live wallpaper's appearance; absent keys keep Orbit.qml defaults.
@@ -79,7 +85,7 @@ FocusScope {
             setSource("file:///usr/local/lib/rebos-greeter/orbit/Orbit.qml", {
                 paper: orbit.paper ?? "#000000",
                 ink: orbit.ink ?? "#f2f2f2",
-                accent: Qt.binding(() => orbit.accent || Config.palette.primary || "#d71921"),
+                accent: Qt.binding(() => (Config.display.orbit || ({})).accent || Config.palette.primary || "#d71921"),
                 orbitSpeed: orbit.orbitSpeed ?? 1,
                 starCount: orbit.starCount ?? 560,
                 renderMode: orbit.renderMode ?? "dither",
@@ -105,6 +111,8 @@ FocusScope {
                 }))
             });
         }
+        onActiveChanged: configure()
+        Component.onCompleted: configure()
         onLoaded: {
             // Rotate the renderer's spaced-out starting arrangement by a random phase.
             if (!item.phases)
