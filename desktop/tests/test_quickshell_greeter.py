@@ -87,6 +87,30 @@ ShellRoot {
 
 class AuthenticationTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('quickshell'), 'requires Quickshell')
+    def test_floating_greeter_does_not_load_layer_shell_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            runtime = tmp / 'runtime'
+            runtime.mkdir(mode=0o700)
+            entry = tmp / 'shell.qml'
+            entry.write_text('''import QtQuick
+import Quickshell
+import QsGreet
+ShellRoot {
+    ThemeHost {}
+    Timer { interval: 250; running: true; onTriggered: Qt.quit() }
+}''')
+            env = {**os.environ, 'QT_QPA_PLATFORM': 'offscreen',
+                   'QT_QUICK_BACKEND': 'software', 'XDG_RUNTIME_DIR': str(runtime),
+                   'QML_IMPORT_PATH': str(CORE), 'QSGREET_WINDOW_MODE': 'floating',
+                   'QSGREET_THEME': 'fallback'}
+            result = subprocess.run(['quickshell', '-p', entry], env=env,
+                                    capture_output=True, text=True, timeout=10)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertNotIn('No PanelWindow backend loaded', output)
+
+    @unittest.skipUnless(shutil.which('quickshell'), 'requires Quickshell')
     def test_failure_retry_and_additional_prompt(self):
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
