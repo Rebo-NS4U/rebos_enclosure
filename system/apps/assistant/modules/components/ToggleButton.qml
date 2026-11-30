@@ -16,7 +16,7 @@ Button {
     property bool iconTint: false
     property bool iconFullTint: false
     property int iconSize: 18
-    property color iconColor: Styling.srItem("overprimary") || Colors.foreground
+    property color iconColor: Styling.srItem("overprimary")
     property bool enableShadow: false
     readonly property bool hardware: Styling.shellStyle === "terminal-hardware"
     readonly property bool outlined: hardware || Styling.orbitalFamily
