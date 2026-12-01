@@ -62,6 +62,11 @@ if (codexOpenCodeWorkflow.includes('Claude usage is the scarce budget')) throw E
         self.assertIn('session.isPlannerOpenCode', source)
         self.assertIn('session.plannerName', source)
 
+    def test_planner_tab_tooltip_uses_its_session_binding(self):
+        source = (ASSISTANT / 'modules/sidebar/AssistantSidebar.qml').read_text()
+        self.assertIn('tooltipText: claudeTab.session.plannerName + ": planner and reviewer"', source)
+        self.assertIn('description: "Shows the chat. " + claudeTab.session.plannerName', source)
+
     def test_planner_switch_group_exists(self):
         source = (ASSISTANT / 'modules/sidebar/AssistantSessionOptions.qml').read_text()
         self.assertIn('assistantPlannerSwitch', source)

@@ -1016,8 +1016,8 @@ Item {
                             onClicked: session.activityTab = 0
                             StyledToolTip {
                                 show: claudeTab.hovered
-                                tooltipText: session.plannerName + ": planner and reviewer"
-                                description: "Shows the chat. " + session.plannerName + " plans, picks the OpenCode mode for each task and reviews the result."
+                                tooltipText: claudeTab.session.plannerName + ": planner and reviewer"
+                                description: "Shows the chat. " + claudeTab.session.plannerName + " plans, picks the OpenCode mode for each task and reviews the result."
                             }
                         }
                         AssistantOpenCodeMode {
