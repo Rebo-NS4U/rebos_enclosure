@@ -255,6 +255,11 @@ class Bridge:  # pylint: disable=too-many-instance-attributes
                 if self.client:
                     self.client.close()
                 self.client = writer
+                # Switching backend in a channel re-attaches with a new command;
+                # replace the old agent instead of silently reusing it.
+                if (self.launch is not None and (self.process is not None or self.parked)
+                        and frame.get("command") != self.launch.get("command")):
+                    await self.stop()
                 if self.process is None and not self.parked:
                     await self.start(frame)
                 self.send_attached(self.state, self.progress.acknowledged)
