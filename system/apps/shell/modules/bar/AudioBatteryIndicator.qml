@@ -153,10 +153,12 @@ Item {
 
         readonly property color trackColor: Qt.alpha(BarAppearance.foregroundColor, 0.18)
 
+        // The bar is full at 80% charge and never exceeds the track.
+        readonly property real batteryBarFill: Math.min(Battery.percentage, 80) / 80
         // Animated display values; the bar fill and ring sweep ease toward
         // the real levels.
         property real displaySpeaker: root.speakerLevel
-        property real displayBattery: Math.min(Battery.percentage, 80) / 80
+        property real displayBattery: batteryBarFill
         Behavior on displaySpeaker {
             NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
         }
