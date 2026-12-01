@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell.Services.Pipewire
+import qs.config
 import qs.modules.components
 import qs.modules.services
 import qs.modules.theme
@@ -15,6 +16,8 @@ Item {
     implicitWidth: Styling.spacing(38)
     implicitHeight: Styling.spacing(30)
 
+    readonly property string controlsStyle: Config.bar?.controlsStyle ?? "arcs"
+    readonly property color batteryColor: BarAppearance.foregroundColor
     readonly property var output: Audio.sink?.audio ?? null
     readonly property real speakerLevel: Math.max(0, Math.min(1, output?.volume ?? 0))
     readonly property color speakerColor: BarAppearance.controlColor(output !== null && !output.muted)
@@ -57,6 +60,7 @@ Item {
         id: arcs
         anchors.fill: parent
         antialiasing: true
+        visible: root.controlsStyle === "arcs"
 
         readonly property color trackColor: Qt.alpha(BarAppearance.foregroundColor, 0.18)
 
@@ -96,15 +100,17 @@ Item {
     Item {
         objectName: "bar-battery"
         anchors.centerIn: parent
-        visible: Battery.available
-        width: Styling.spacing(10)
-        height: Styling.spacing(17)
+        visible: root.controlsStyle === "arcs" && Battery.available
+        // Sized to sit inside the flanking audio arc lines with even clearance
+        // (the arcs span ~20px vertically and ~28px horizontally).
+        width: Styling.spacing(9)
+        height: Styling.spacing(13)
 
         Rectangle {
             id: batteryBody
             width: parent.width
             height: parent.height - Styling.spacing(2)
-            radius: Styling.spacing(3)
+            radius: Styling.spacing(2)
             border.width: Math.max(1, Styling.spacing(1.5))
             border.color: BarAppearance.foregroundColor
             color: "transparent"
@@ -128,6 +134,154 @@ Item {
             height: parent.height - batteryBody.height
             radius: height / 2
             color: batteryBody.border.color
+        }
+    }
+
+    Item {
+        id: rings
+        anchors.fill: parent
+        visible: root.controlsStyle === "rings"
+        Accessible.ignored: true
+
+        readonly property color trackColor: Qt.alpha(BarAppearance.foregroundColor, 0.18)
+
+        Item {
+            id: ringDial
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.height
+            height: parent.height
+
+            Canvas {
+                id: ringCanvas
+                anchors.fill: parent
+                antialiasing: true
+
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    const center = width / 2;
+                    const start = -Math.PI / 2;
+                    const fullSweep = Math.PI * 2;
+                    const batteryWidth = Math.max(1, Styling.spacing(2));
+                    const speakerWidth = Math.max(1, Styling.spacing(1.25));
+                    const batteryRadius = center - batteryWidth / 2 - Styling.spacing(1);
+                    const speakerRadius = batteryRadius - Styling.spacing(4);
+
+                    ctx.lineCap = "round";
+
+                    function stroke(radius, lineWidth, sweep, color) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = lineWidth;
+                        ctx.arc(center, center, radius, start, start + sweep, false);
+                        ctx.stroke();
+                    }
+
+                    stroke(speakerRadius, speakerWidth, fullSweep, rings.trackColor);
+                    if (root.speakerLevel > 0)
+                        stroke(speakerRadius, speakerWidth, fullSweep * root.speakerLevel, root.speakerColor);
+
+                    if (Battery.available) {
+                        stroke(batteryRadius, batteryWidth, fullSweep, rings.trackColor);
+                        const charge = Math.max(0, Math.min(1, Battery.percentage / 100));
+                        if (charge > 0)
+                            stroke(batteryRadius, batteryWidth, fullSweep * charge, root.batteryColor);
+                    }
+                }
+
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+
+                Connections {
+                    target: root
+                    function onSpeakerLevelChanged() { ringCanvas.requestPaint(); }
+                    function onSpeakerColorChanged() { ringCanvas.requestPaint(); }
+                    function onBatteryColorChanged() { ringCanvas.requestPaint(); }
+                }
+                Connections {
+                    target: rings
+                    function onTrackColorChanged() { ringCanvas.requestPaint(); }
+                }
+                Connections {
+                    target: Battery
+                    function onAvailableChanged() { ringCanvas.requestPaint(); }
+                    function onPercentageChanged() { ringCanvas.requestPaint(); }
+                }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                visible: Battery.available
+                text: Battery.isCharging ? Icons.lightning : Icons.batteryFull
+                font.family: Icons.font
+                font.pixelSize: Styling.fontSize(-5)
+                color: root.batteryColor
+                renderType: Text.NativeRendering
+                font.hintingPreference: Font.PreferFullHinting
+            }
+        }
+
+        Canvas {
+            id: micRing
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: Styling.spacing(8)
+            height: width
+            antialiasing: true
+
+            readonly property bool active: root.micInUse || root.micMuted
+            readonly property real lineWidth: Math.max(1, Styling.spacing(1.25))
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                const center = width / 2;
+                const start = -Math.PI / 2;
+                const fullSweep = Math.PI * 2;
+                const color = active ? root.micColor : Qt.alpha(root.micColor, 0.45);
+
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.arc(center, center, width * (active ? 0.1 : 0.16), 0, fullSweep, false);
+                ctx.fill();
+
+                if (!active)
+                    return;
+
+                const radius = center - lineWidth;
+                ctx.lineCap = "round";
+                ctx.lineWidth = lineWidth;
+                ctx.strokeStyle = Qt.alpha(root.micColor, 0.2);
+                ctx.beginPath();
+                ctx.arc(center, center, radius, 0, fullSweep, false);
+                ctx.stroke();
+
+                if (root.micLevel > 0) {
+                    ctx.strokeStyle = root.micColor;
+                    ctx.beginPath();
+                    ctx.arc(center, center, radius, start, start + fullSweep * root.micLevel, false);
+                    ctx.stroke();
+                }
+            }
+
+            onActiveChanged: requestPaint()
+            onLineWidthChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+
+            Connections {
+                target: root
+                function onMicLevelChanged() { micRing.requestPaint(); }
+                function onMicColorChanged() { micRing.requestPaint(); }
+            }
+        }
+
+        onVisibleChanged: {
+            if (visible) {
+                ringCanvas.requestPaint();
+                micRing.requestPaint();
+            }
         }
     }
 
