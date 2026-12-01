@@ -576,6 +576,7 @@ Scope {
     readonly property string usageScript: Qt.resolvedUrl("../../scripts/ai_plan_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string claudeOpenCodeUsageScript: Qt.resolvedUrl("../../scripts/claude_opencode_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string questionsScript: Qt.resolvedUrl("../../scripts/ai_questions.py").toString().replace(/^file:\/\//, "")
+    readonly property string toolsScript: Qt.resolvedUrl("../../scripts/dweebo_tools.py").toString().replace(/^file:\/\//, "")
 
     function refreshPlanUsage(showInChat, fresh) {
         if (isClaudeOpenCode || currentAgentId === "opencode") {
@@ -1299,6 +1300,11 @@ Scope {
                 command: "python3",
                 args: [questionsScript],
                 env: []
+            }, {
+                name: "dweebo_tools",
+                command: "python3",
+                args: [toolsScript, "--mcp"],
+                env: [{name: "DWEEBO_CHANNEL", value: channelId}]
             }]
         };
 
