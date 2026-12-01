@@ -453,10 +453,11 @@ Scope {
     property int recentFailures: 0
     property string autoModelSwitchPending: ""
     property string lastFailedPromptText: ""
-    readonly property bool autoModelSupported: isClaude || currentAgentId === "codex"
+    readonly property bool autoModelSupported: isClaude || currentAgentId === "codex" || isOpenCode
     readonly property bool autoModelConfigured: Config.ai
         ? (isClaude ? !!Config.ai.autoModelClaude
-           : currentAgentId === "codex" ? !!Config.ai.autoModelCodex : false)
+           : currentAgentId === "codex" ? !!Config.ai.autoModelCodex
+           : currentAgentId === "opencode" ? !!Config.ai.autoModelOpenCode : false)
         : false
     readonly property bool switchingSessionModel: pendingSessionModelId.length > 0 || switchingCodexPreset
     readonly property string sessionModelName: {
@@ -591,6 +592,7 @@ Scope {
     property bool usageRequestedInChat: false
     readonly property bool checkingPlanUsage: planUsageProcess.running
     readonly property string usageScript: Qt.resolvedUrl("../../scripts/ai_plan_usage.py").toString().replace(/^file:\/\//, "")
+    readonly property string openCodeLaunchScript: Qt.resolvedUrl("../../scripts/opencode_launch.py").toString().replace(/^file:\/\//, "")
     readonly property string claudeOpenCodeUsageScript: Qt.resolvedUrl("../../scripts/claude_opencode_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string questionsScript: Qt.resolvedUrl("../../scripts/ai_questions.py").toString().replace(/^file:\/\//, "")
     readonly property string toolsScript: Qt.resolvedUrl("../../scripts/dweebo_tools.py").toString().replace(/^file:\/\//, "")

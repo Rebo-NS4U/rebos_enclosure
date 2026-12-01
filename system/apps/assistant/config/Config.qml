@@ -730,6 +730,7 @@ Singleton {
             property bool sidebarPinnedOnStartup: false
             property bool autoModelClaude: false
             property bool autoModelCodex: false
+            property bool autoModelOpenCode: false
         }
     }
 
@@ -842,10 +843,12 @@ Singleton {
     }
 
     // Per-backend "Auto model" opt-in. Claude Code and Claude+OpenCode share
-    // the Claude key; only Codex uses its own.
+    // the Claude key; Codex and OpenCode use their own.
     function setAiAutoModel(agentId, enabled) {
         if (agentId === "codex")
             aiLoader.adapter.autoModelCodex = !!enabled;
+        else if (agentId === "opencode")
+            aiLoader.adapter.autoModelOpenCode = !!enabled;
         else
             aiLoader.adapter.autoModelClaude = !!enabled;
     }

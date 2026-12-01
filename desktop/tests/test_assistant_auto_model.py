@@ -187,6 +187,54 @@ ShellRoot {
             check(session.modelTurnCounts["quick"] === 1 && session.modelTurnCounts["deep"] === 1,
                 "codex mix distinguishes Quick and Deep");
             endTurn();
+
+            // OpenCode: light -> qwen3.8-flash, standard -> glm-5.3 (never the
+            // flash substring variant), heavy -> kimi-k3.1-pro.
+            session.currentAgentId = "opencode";
+            session.autoModel = true;
+            session.autoModelOverridden = false;
+            session.sessionModels = [
+                {modelId: "opencode-go/glm-5.3-flash", name: "GLM-5.3 Flash"},
+                {modelId: "opencode-go/qwen3.8-flash", name: "Qwen 3.8 Flash"},
+                {modelId: "opencode-go/glm-5.3", name: "GLM-5.3"},
+                {modelId: "opencode-go/kimi-k3.1-pro", name: "Kimi K3.1 Pro"}
+            ];
+            session.sessionConfigOptions = [{
+                id: "model", category: "model", currentValue: "opencode-go/glm-5.3",
+                options: [
+                    {value: "opencode-go/glm-5.3-flash", name: "GLM-5.3 Flash"},
+                    {value: "opencode-go/qwen3.8-flash", name: "Qwen 3.8 Flash"},
+                    {value: "opencode-go/glm-5.3", name: "GLM-5.3"},
+                    {value: "opencode-go/kimi-k3.1-pro", name: "Kimi K3.1 Pro"}
+                ]
+            }];
+            session.currentSessionModelId = "opencode-go/glm-5.3";
+            queue("what is 2+2?");
+            check(session.syntheticEnvelope.method === "session/set_config_option",
+                "light prompt switches the OpenCode model first");
+            check(session.syntheticEnvelope.params.value === "opencode-go/qwen3.8-flash",
+                "light prompt picks qwen flash: " + session.syntheticEnvelope.params.value);
+            confirmOption("opencode-go/qwen3.8-flash");
+            check(session.syntheticEnvelope.method === "session/prompt", "prompt follows the OpenCode switch");
+            check(session.currentSessionModelId === "opencode-go/qwen3.8-flash", "model switched to qwen flash");
+            endTurn();
+            queue("Please update the login handler in auth.js so it refreshes the "
+                + "session token right before expiry, then add a regression test that "
+                + "covers the refresh path from start to finish.");
+            check(session.syntheticEnvelope.params.value === "opencode-go/glm-5.3",
+                "standard prompt picks glm, not the flash variant: " + session.syntheticEnvelope.params.value);
+            confirmOption("opencode-go/glm-5.3");
+            check(session.currentSessionModelId === "opencode-go/glm-5.3", "model switched back to glm");
+            endTurn();
+            queue("find the root cause of this race condition across the module and propose an architecture fix");
+            check(session.syntheticEnvelope.params.value === "opencode-go/kimi-k3.1-pro",
+                "heavy prompt picks kimi: " + session.syntheticEnvelope.params.value);
+            confirmOption("opencode-go/kimi-k3.1-pro");
+            check(session.currentSessionModelId === "opencode-go/kimi-k3.1-pro", "model switched to kimi");
+            check(session.autoModelDecision.indexOf("Kimi") >= 0,
+                "decision names kimi: " + session.autoModelDecision);
+            check(session.modelTurnCounts["opencode-go/kimi-k3.1-pro"] === 1, "kimi turn counted");
+            endTurn();
             console.log("PASS auto model tier switching across backends");
             Qt.quit();
         }

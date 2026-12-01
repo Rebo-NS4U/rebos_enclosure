@@ -19,5 +19,6 @@ var data = {
     "sidebarStyle": "",
     "sidebarPinnedOnStartup": false,
     "autoModelClaude": false,
-    "autoModelCodex": false
+    "autoModelCodex": false,
+    "autoModelOpenCode": false
 }

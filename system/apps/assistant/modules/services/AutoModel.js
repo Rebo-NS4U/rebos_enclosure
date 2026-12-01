@@ -36,6 +36,11 @@ var TIER_ORDER = {
 
 var CLAUDE_MODEL_KEYS = {light: "haiku", standard: "sonnet", heavy: "opus"};
 
+// OpenCode model ids are provider-prefixed (opencode-go/glm-5.3); the tier key
+// must match the part after the last "/" exactly, so "glm-5.3" never grabs
+// "glm-5.3-flash".
+var OPENCODE_MODEL_KEYS = {light: "qwen3.8-flash", standard: "glm-5.3", heavy: "kimi-k3.1-pro"};
+
 // Candidate preset specs per tier, most preferred first. "partial" allows a
 // substring id match (light -> light_coding); plain ids match exactly so a
 // missing "coding" never grabs light_coding, and the name is always tried last.
@@ -97,6 +102,17 @@ function findClaudeModel(sessionModels, key) {
     return null;
 }
 
+function findOpenCodeModel(sessionModels, key) {
+    let list = sessionModels || [];
+    for (let i = 0; i < list.length; i++) {
+        let id = String((list[i] || {}).modelId || "").toLowerCase();
+        let suffix = id.indexOf("/") >= 0 ? id.slice(id.lastIndexOf("/") + 1) : id;
+        if (suffix === String(key || "").toLowerCase())
+            return list[i];
+    }
+    return null;
+}
+
 function findCodexPreset(codexProfiles, specs) {
     let list = codexProfiles || [];
     for (let s = 0; s < specs.length; s++) {
@@ -144,7 +160,7 @@ function pickModel(tier, agentKind, sessionModels, codexProfiles, currentModelId
         return {modelId: null, presetId: null, tierUsed: String(tier || ""),
                 fellBack: false, reason: "unknown tier '" + tier + "'"};
     let order = TIER_ORDER[tier];
-    let kind = agentKind === "codex" ? "codex" : "claude";
+    let kind = agentKind === "codex" ? "codex" : agentKind === "opencode" ? "opencode" : "claude";
     for (let i = 0; i < order.length; i++) {
         let candidate = order[i];
         if (kind === "codex") {
@@ -152,6 +168,11 @@ function pickModel(tier, agentKind, sessionModels, codexProfiles, currentModelId
             if (preset)
                 return tierResult(kind, tier, candidate, preset.id,
                                   preset.name || preset.id, currentModelId);
+        } else if (kind === "opencode") {
+            let model = findOpenCodeModel(sessionModels, OPENCODE_MODEL_KEYS[candidate]);
+            if (model)
+                return tierResult(kind, tier, candidate, model.modelId,
+                                  model.name || model.modelId, currentModelId);
         } else {
             let model = findClaudeModel(sessionModels, CLAUDE_MODEL_KEYS[candidate]);
             if (model)

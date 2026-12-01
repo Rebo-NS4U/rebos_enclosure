@@ -208,6 +208,37 @@ ShellRoot {
             let bogusCodex = AutoModel.pickModel("bogus", "codex", [], codexProfiles, "");
             check(bogusCodex.presetId === null && bogusCodex.modelId === null,
                   "unknown tier leaves preset unchanged");
+            // OpenCode model resolution: exact suffix after the last "/".
+            let opencodeModels = [
+                {modelId: "opencode-go/glm-5.3-flash", name: "GLM-5.3 Flash"},
+                {modelId: "opencode-go/qwen3.8-flash", name: "Qwen 3.8 Flash"},
+                {modelId: "opencode-go/glm-5.3", name: "GLM-5.3"},
+                {modelId: "opencode-go/kimi-k3.1-pro", name: "Kimi K3.1 Pro"}
+            ];
+            let opencodeSnapshot = JSON.stringify(opencodeModels);
+            let flash = AutoModel.pickModel("light", "opencode", opencodeModels, [], "");
+            check(flash.modelId === "opencode-go/qwen3.8-flash" && flash.presetId === null
+                  && flash.tierUsed === "light" && flash.fellBack === false, "light picks qwen flash");
+            let glm = AutoModel.pickModel("standard", "opencode", opencodeModels, [], "opencode-go/qwen3.8-flash");
+            check(glm.modelId === "opencode-go/glm-5.3" && glm.tierUsed === "standard"
+                  && glm.reason.indexOf("already active") < 0,
+                  "standard picks glm, not the flash substring variant");
+            let kimi = AutoModel.pickModel("heavy", "opencode", opencodeModels, [], "");
+            check(kimi.modelId === "opencode-go/kimi-k3.1-pro" && kimi.tierUsed === "heavy", "heavy picks kimi");
+            check(JSON.stringify(opencodeModels) === opencodeSnapshot, "pickModel does not mutate opencode models");
+            let noFlash = opencodeModels.filter(m => m.modelId !== "opencode-go/qwen3.8-flash");
+            let flashStandard = AutoModel.pickModel("light", "opencode", noFlash, [], "");
+            check(flashStandard.modelId === "opencode-go/glm-5.3" && flashStandard.tierUsed === "standard"
+                  && flashStandard.fellBack === true, "light falls back to the standard model");
+            check(AutoModel.pickModel("standard", "opencode", [], [], "").modelId === null
+                  && AutoModel.pickModel("standard", "opencode", null, [], "").modelId === null,
+                  "empty opencode models leaves model unchanged");
+            let bogusOpenCode = AutoModel.pickModel("bogus", "opencode", opencodeModels, [], "");
+            check(bogusOpenCode.modelId === null && bogusOpenCode.presetId === null,
+                  "unknown tier leaves opencode model unchanged");
+            // Claude keys (claude-opencode) never match OpenCode models.
+            check(AutoModel.pickModel("standard", "claude", opencodeModels, [], "").modelId === null,
+                  "claude keys do not match opencode models");
             console.log("PASS auto model classifier");
             Qt.quit();
         }
