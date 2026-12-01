@@ -52,6 +52,29 @@ for (const overrides of [
 }
 '''
 
+RELOAD = r'''
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const start = source.indexOf('    function applyOpenCodeProcesses(');
+const fn = source.slice(start, source.indexOf('\n    }', start) + 6);
+assert(start >= 0);
+// The attach handler must probe for surviving runs after a shell reload.
+assert.match(source, /bridgeAttached = true;\s*\/\/[^\n]*\n[^\n]*\n\s*if \(usesOpenCodeModes && !openCodeProcesses\.running\)\s*openCodeProcesses\.running = true;/);
+const context = {openCodeActiveMode: '', openCodeActiveSince: 0, openCodeLastMode: '',
+    openCodeActiveToolId: '', openCodeResumePending: false, isBusy: false,
+    sessionReady: false, openCodeNow: 0, refreshPlanUsage() {}};
+vm.createContext(context);
+vm.runInContext(fn, context);
+vm.runInContext(`applyOpenCodeProcesses("42 opencode run --standalone --agent quick x")`, context);
+assert.equal(context.openCodeActiveMode, 'quick');
+assert.equal(context.openCodeResumePending, true);
+// A run seen during a live turn does not arm the resume prompt itself.
+Object.assign(context, {openCodeActiveMode: '', openCodeResumePending: false, isBusy: true});
+vm.runInContext(`applyOpenCodeProcesses("42 opencode run --agent ui x")`, context);
+assert.equal(context.openCodeResumePending, false);
+'''
+
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js required')
 class AssistantLongTasksTest(unittest.TestCase):
@@ -62,3 +85,9 @@ class AssistantLongTasksTest(unittest.TestCase):
                     ROOT / 'system/apps' / app / 'modules/services/AiSession.qml'
                 )], check=False, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_reload_restores_surviving_opencode_run(self):
+        result = subprocess.run(['node', '-e', RELOAD, str(
+            ROOT / 'system/apps/assistant/modules/services/AiSession.qml'
+        )], check=False, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)

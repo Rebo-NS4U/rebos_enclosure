@@ -858,6 +858,8 @@ Scope {
         const match = String(text || "").match(/^\d+\s+(?:timeout\s+\S+\s+|nohup\s+)?\S*opencode\s+run\b[^\n]*?--agent[ =]([A-Za-z0-9_-]+)/m);
         openCodeNow = Date.now();
         if (match) {
+            // A live run with no active turn is a background run: review it when it ends.
+            if (!isBusy) openCodeResumePending = true;
             if (openCodeActiveMode !== match[1]) openCodeActiveSince = openCodeNow;
             openCodeActiveMode = match[1];
             openCodeLastMode = match[1];
@@ -1069,6 +1071,10 @@ Scope {
             pendingAssistantMessageId = "";
             bridgeSequence = event.seq || 0;
             bridgeAttached = true;
+            // A shell reload keeps the bridge and its `opencode run` children
+            // alive but resets the run state; look for them once on attach.
+            if (usesOpenCodeModes && !openCodeProcesses.running)
+                openCodeProcesses.running = true;
             if (event.state) {
                 taskOutcome = "";
                 outcomeFinding = "";
