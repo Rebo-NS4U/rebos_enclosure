@@ -61,8 +61,8 @@ StyledRect {
         scrollToEnd();
     }
     function copyLog() {
+        copyProcess.command = ["wl-copy", "--", logText];
         copyProcess.running = true;
-        copyProcess.write(logText);
         copied = true;
         copiedTimer.restart();
     }
@@ -77,7 +77,6 @@ StyledRect {
 
     Process {
         id: copyProcess
-        stdinEnabled: true
         command: ["wl-copy"]
     }
     Timer {

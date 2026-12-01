@@ -76,10 +76,11 @@ ColumnLayout {
                 }
 
                 onClicked: {
-                    let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { stdinEnabled: true; command: ["wl-copy"] }', parent);
+                    // wl-copy only sets the clipboard at stdin EOF, which Process.write never sends; pass text as an argument.
+                    let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process {}', parent);
+                    p.command = ["wl-copy", "--", root.code];
                     p.onExited.connect(() => p.destroy());
                     p.running = true;
-                    p.write(root.code);
                     // Optional: Show "Copied" feedback
                     copyFeedback.visible = true;
                     copyFeedbackTimer.restart();
