@@ -17,10 +17,16 @@ Item {
     implicitHeight: Styling.spacing(30)
 
     readonly property string controlsStyle: Config.bar?.controlsStyle ?? "arcs"
-    readonly property color batteryColor: BarAppearance.foregroundColor
+    readonly property bool statusColors: Config.bar?.controlsStatusColors ?? true
+    readonly property color batteryColor: statusColors && Battery.available
+        ? BarAppearance.batteryStatusColor(Battery.percentage, Battery.isCharging)
+        : BarAppearance.foregroundColor
     readonly property var output: Audio.sink?.audio ?? null
     readonly property real speakerLevel: Math.max(0, Math.min(1, output?.volume ?? 0))
-    readonly property color speakerColor: BarAppearance.controlColor(output !== null && !output.muted)
+    // Plain foreground when audible; a muted or missing sink dims.
+    readonly property color speakerColor: statusColors && (output === null || output.muted)
+        ? Qt.alpha(BarAppearance.foregroundColor, 0.4)
+        : BarAppearance.foregroundColor
     readonly property bool micMuted: Audio.source?.audio?.muted ?? false
     readonly property bool micInUse: micLinks.linkGroups.some(link =>
         link.source === Audio.source && link.target?.isStream
@@ -28,7 +34,9 @@ Item {
         && link.state === PwLinkState.Active)
     readonly property real micLevel: micMuted ? 1
         : peakMonitor.enabled && peakMonitor.peak > 0.05 ? Math.min(1, peakMonitor.peak) : 0
-    readonly property color micColor: micMuted ? BarAppearance.activeColor : BarAppearance.foregroundColor
+    readonly property color micColor: micMuted ? BarAppearance.activeColor
+        : !statusColors || micInUse ? BarAppearance.foregroundColor
+        : Qt.alpha(BarAppearance.foregroundColor, 0.4)
     Accessible.role: Accessible.Button
     Accessible.name: "Audio controls"
     Accessible.onPressAction: root.activated()
@@ -239,7 +247,8 @@ Item {
                 const center = width / 2;
                 const start = -Math.PI / 2;
                 const fullSweep = Math.PI * 2;
-                const color = active ? root.micColor : Qt.alpha(root.micColor, 0.45);
+                // Idle dimming is already baked into micColor.
+                const color = root.micColor;
 
                 ctx.fillStyle = color;
                 ctx.beginPath();
