@@ -60,13 +60,20 @@ ClippingRectangle {
     readonly property color itemColor: Config.resolveColor(variantConfig.itemColor)
     property color item: itemColor
 
-    readonly property real rectOpacity: backgroundOpacity >= 0 ? backgroundOpacity : variantConfig.opacity
+    // Orbit Dither leaves the sidebar frame transparent, edged by a dither fade.
+    readonly property bool orbitFrame: (styleOverride || Styling.shellStyle) === "orbit-dither"
+        && barSurface && variant === "bg" && !hasFillColor
+    // Orbit Dither button backgrounds carry small pixel stars.
+    readonly property bool orbitButton: (styleOverride || Styling.shellStyle) === "orbit-dither"
+        && !!parent && parent.background === root && ("checkable" in parent)
+        && variant !== "transparent" && !hasFillColor
+    readonly property real rectOpacity: orbitFrame ? 0 : backgroundOpacity >= 0 ? backgroundOpacity : variantConfig.opacity
     // Orbit Dither fills share the wallpaper's ordered 4x4 dither grid.
     readonly property bool usesDitherGrid: (styleOverride || Styling.shellStyle) === "orbit-dither"
     readonly property real ditherCellSize: Styling.ditherCellSize
     // Orbit Dither keeps solid pixel wires, so its outlines are not dithered.
-    readonly property bool ditheredOutline: usesDitherGrid && (styleOverride || Styling.shellStyle) !== "orbit-dither"
-        && enableBorder && border.width > 0 && border.color.a > 0
+    // Dithered edge bands are disabled; windows keep only the solid niri border.
+    readonly property bool ditheredOutline: false
 
     // Check if gradient is actually a single color (optimization: treat as solid)
     readonly property bool isSingleColorGradient: gradientStops && gradientStops.length === 1
@@ -1076,7 +1083,7 @@ ClippingRectangle {
     }
 
     border.color: Config.resolveColor(borderData?.[0] ?? "transparent")
-    border.width: !root.enableBorder || !(borderData?.[1] > 0) ? 0
+    border.width: root.orbitFrame || !root.enableBorder || !(borderData?.[1] > 0) ? 0
         : (root.variant === "popup" || root.variant === "bg") ? borderData[1] : Config.controlBorderWidth
 
     // Parent directly to the root: ClippingRectangle composites its native
@@ -1129,6 +1136,35 @@ ClippingRectangle {
                     color: root.controlPressed && index === 4 ? Colors.primary : root.itemColor
                     opacity: index === 4 || index === 2 || index === 6 ? 0.85 : 0.22
                 }
+            }
+        }
+    }
+
+    // Pixel sparkles: a four-point star near the top right, a small one
+    // near the bottom left and a single pixel star on wider buttons.
+    Loader {
+        anchors.fill: parent
+        active: root.orbitButton && width >= 20 && height >= 16
+        sourceComponent: Item {
+            id: stars
+            objectName: "orbit-button-stars"
+            readonly property color ink: root.itemColor
+            opacity: root.variant === "focus" || root.variant === "primaryfocus" ? 1 : 0.6
+            Item {
+                x: parent.width - 9; y: 3; width: 5; height: 5
+                Rectangle { x: 2; width: 1; height: 5; color: stars.ink }
+                Rectangle { y: 2; width: 5; height: 1; color: stars.ink }
+            }
+            Item {
+                visible: stars.width >= 48
+                x: 4; y: parent.height - 7; width: 3; height: 3
+                Rectangle { x: 1; width: 1; height: 3; color: stars.ink }
+                Rectangle { y: 1; width: 3; height: 1; color: stars.ink }
+            }
+            Rectangle {
+                visible: stars.width >= 96
+                x: Math.round(parent.width * 0.62); y: parent.height - 5
+                width: 1; height: 1; color: stars.ink
             }
         }
     }
