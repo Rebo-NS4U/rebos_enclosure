@@ -241,52 +241,91 @@ Item {
                             visible: !wallpaperGroup.orbitEnabled
                         }
                     }
-                    PaletteSettings {
-                        collapsible: !root.tabbedNavigation
-                        onCurrentPageChanged: mainFlickable.contentY = 0
-                        visible: !root.tabbedNavigation || root.navigationTab === "colors"
+                    Loader {
+                        // Built on first visit to its tab; always built outside tabbed navigation (search indexing).
+                        property bool shown: false
+                        readonly property bool wanted: !root.tabbedNavigation || root.navigationTab === "colors"
+                        onWantedChanged: if (wanted) shown = true
+                        Component.onCompleted: if (wanted) shown = true
+                        active: shown
+                        visible: wanted
                         property string settingsAnchor: "colors"
-                        Layout.fillWidth: true
-                        Layout.columnSpan: expanded ? Math.min(2, advancedGrid.columns) : 1
+                        Layout.columnSpan: item && item.expanded ? Math.min(2, advancedGrid.columns) : 1
                         Layout.alignment: Qt.AlignTop
+                        sourceComponent: PaletteSettings {
+                            collapsible: !root.tabbedNavigation
+                        onCurrentPageChanged: mainFlickable.contentY = 0
+                        }
                     }
-                    PerformanceSettings {
-                        visible: !root.tabbedNavigation || root.navigationTab === "effects"
+                    Loader {
+                        // Built on first visit to its tab; always built outside tabbed navigation (search indexing).
+                        property bool shown: false
+                        readonly property bool wanted: !root.tabbedNavigation || root.navigationTab === "effects"
+                        onWantedChanged: if (wanted) shown = true
+                        Component.onCompleted: if (wanted) shown = true
+                        active: shown
+                        visible: wanted
                         property string settingsAnchor: "performance"
-                        collapsible: !root.tabbedNavigation
-                        Layout.columnSpan: expanded ? Math.min(2, advancedGrid.columns) : 1
+                        Layout.columnSpan: item && item.expanded ? Math.min(2, advancedGrid.columns) : 1
                         Layout.alignment: Qt.AlignTop
                         objectName: "theme-group-performance"
+                        sourceComponent: PerformanceSettings {
+                            collapsible: !root.tabbedNavigation
+                        }
                     }
 
-                    MotionSettings {
-                        Layout.fillWidth: true
-                        visible: !root.tabbedNavigation || root.navigationTab === "effects"
+                    Loader {
+                        // Built on first visit to its tab; always built outside tabbed navigation (search indexing).
+                        property bool shown: false
+                        readonly property bool wanted: !root.tabbedNavigation || root.navigationTab === "effects"
+                        onWantedChanged: if (wanted) shown = true
+                        Component.onCompleted: if (wanted) shown = true
+                        active: shown
+                        visible: wanted
                         property string settingsAnchor: "motion"
-                        collapsible: !root.tabbedNavigation
-                        Layout.columnSpan: expanded ? Math.min(2, advancedGrid.columns) : 1
+                        Layout.fillWidth: true
+                        Layout.columnSpan: item && item.expanded ? Math.min(2, advancedGrid.columns) : 1
                         Layout.alignment: Qt.AlignTop
                         objectName: "theme-group-motion"
+                        sourceComponent: MotionSettings {
+                            collapsible: !root.tabbedNavigation
+                        }
                     }
 
-                    BlurSettings {
-                        Layout.fillWidth: true
-                        visible: !root.tabbedNavigation || root.navigationTab === "effects"
+                    Loader {
+                        // Built on first visit to its tab; always built outside tabbed navigation (search indexing).
+                        property bool shown: false
+                        readonly property bool wanted: !root.tabbedNavigation || root.navigationTab === "effects"
+                        onWantedChanged: if (wanted) shown = true
+                        Component.onCompleted: if (wanted) shown = true
+                        active: shown
+                        visible: wanted
                         property string settingsAnchor: "blur"
-                        collapsible: !root.tabbedNavigation
-                        Layout.columnSpan: expanded ? Math.min(2, advancedGrid.columns) : 1
+                        Layout.fillWidth: true
+                        Layout.columnSpan: item && item.expanded ? Math.min(2, advancedGrid.columns) : 1
                         Layout.alignment: Qt.AlignTop
                         objectName: "theme-group-blur"
+                        sourceComponent: BlurSettings {
+                            collapsible: !root.tabbedNavigation
+                        }
                     }
 
-                    LiquidGlassSettings {
-                        Layout.fillWidth: true
-                        visible: !root.tabbedNavigation || root.navigationTab === "effects"
+                    Loader {
+                        // Built on first visit to its tab; always built outside tabbed navigation (search indexing).
+                        property bool shown: false
+                        readonly property bool wanted: !root.tabbedNavigation || root.navigationTab === "effects"
+                        onWantedChanged: if (wanted) shown = true
+                        Component.onCompleted: if (wanted) shown = true
+                        active: shown
+                        visible: wanted
                         property string settingsAnchor: "liquid-glass"
-                        collapsible: !root.tabbedNavigation
-                        Layout.columnSpan: expanded ? Math.min(2, advancedGrid.columns) : 1
+                        Layout.fillWidth: true
+                        Layout.columnSpan: item && item.expanded ? Math.min(2, advancedGrid.columns) : 1
                         Layout.alignment: Qt.AlignTop
                         objectName: "theme-group-liquid-glass"
+                        sourceComponent: LiquidGlassSettings {
+                            collapsible: !root.tabbedNavigation
+                        }
                     }
 
 
