@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Notifications
 import Quickshell.Services.UPower
 import qs.modules.theme
@@ -19,6 +20,27 @@ Singleton {
     readonly property bool charging: isPluggedIn
     readonly property int chargeState: available ? primaryDevice.state : UPowerDevice.Unknown
     property int lastBatteryAlertThreshold: 0
+
+    // Acer firmware health mode (acer-wmi-battery) stops charging at 80%.
+    // sysfs does not emit change events, so the value is polled while available.
+    property bool chargeLimitActive: false
+    readonly property int chargeLimit: 80
+
+    FileView {
+        id: healthModeFile
+        path: "/sys/bus/wmi/drivers/acer-wmi-battery/health_mode"
+        printErrors: false
+        onLoaded: root.chargeLimitActive = text().trim() === "1"
+        onLoadFailed: root.chargeLimitActive = false
+    }
+
+    Timer {
+        interval: 10000
+        running: root.available
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: healthModeFile.reload()
+    }
 
     // Add some helpful descriptive properties if needed
     readonly property string timeToEmpty: available && primaryDevice.timeToEmpty > 0 ? formatTime(primaryDevice.timeToEmpty) : ""
