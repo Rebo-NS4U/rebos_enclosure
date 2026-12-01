@@ -158,14 +158,22 @@ Item {
                 searchIndex.addDynamicItems(SettingsIndexCache.items);
                 return;
             }
-            // Start indexing after a short delay to allow UI to settle
+            // Indexing instantiates every panel, so wait until the visible
+            // panels have finished loading and the UI has settled.
             indexingTimer.start();
         }
 
         Timer {
             id: indexingTimer
-            interval: 500
+            interval: 1500
+            repeat: true
             onTriggered: {
+                for (let i = 0; i < categoryPanels.count; i++) {
+                    const loader = categoryPanels.itemAt(i);
+                    if (!loader || loader.status === Loader.Loading)
+                        return;
+                }
+                stop();
                 settingsIndexer.isIndexing = true;
             }
         }
