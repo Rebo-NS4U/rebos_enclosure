@@ -285,6 +285,74 @@ Item {
         }
     }
 
+    Item {
+        id: bars
+        anchors.fill: parent
+        visible: root.controlsStyle === "bars"
+        Accessible.ignored: true
+
+        readonly property color trackColor: Qt.alpha(BarAppearance.foregroundColor, 0.18)
+        readonly property real pillHeight: Styling.spacing(3)
+
+        Rectangle {
+            // Speaker level, top pill.
+            y: Styling.spacing(3)
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width * 0.72
+            height: bars.pillHeight
+            radius: height / 2
+            color: bars.trackColor
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(parent.width, parent.width * root.speakerLevel)
+                height: parent.height
+                radius: height / 2
+                color: root.speakerColor
+            }
+        }
+
+        Rectangle {
+            // Battery charge, middle and widest pill.
+            anchors.centerIn: parent
+            width: parent.width
+            height: bars.pillHeight
+            radius: height / 2
+            color: bars.trackColor
+            visible: Battery.available
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, parent.width
+                    * Math.max(0, Math.min(1, Battery.percentage / 100)))
+                height: parent.height
+                radius: height / 2
+                color: root.batteryColor
+            }
+        }
+
+        Rectangle {
+            // Mic level, bottom pill; full and accented when muted.
+            y: parent.height - Styling.spacing(3) - height
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width * 0.72
+            height: bars.pillHeight
+            radius: height / 2
+            color: bars.trackColor
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(parent.width, parent.width * root.micLevel)
+                height: parent.height
+                radius: height / 2
+                color: root.micColor
+            }
+        }
+    }
+
     ScrollStepHandler {
         onStepped: steps => {
             if (root.output)
