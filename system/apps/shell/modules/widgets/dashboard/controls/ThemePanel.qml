@@ -232,6 +232,7 @@ Item {
                             // Only built while the Orbit wallpaper is enabled.
                             active: wallpaperGroup.orbitEnabled
                             visible: active
+                            Layout.fillWidth: true
                             sourceComponent: OrbitWallpaperSettings {}
                         }
 

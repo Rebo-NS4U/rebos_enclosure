@@ -723,7 +723,7 @@
   "system/apps/shell/modules/widgets/dashboard/controls/ShellStyleSettings.qml": "1f6dec113c277b2abc3fe9cd5de1d705fd721431ce585830aaf53a8f714c65c2",
   "system/apps/shell/modules/widgets/dashboard/controls/StorageSettings.qml": "9741f3b5122094a266ba024262d95e3ef4c360529641d2e70d8198a10be52283",
   "system/apps/shell/modules/widgets/dashboard/controls/SystemPanel.qml": "79aeea9d7f1bdf74af1309eff124f2e49e4d5cb8ab89cdce6e7a96e2713cd888",
-  "system/apps/shell/modules/widgets/dashboard/controls/ThemePanel.qml": "15a22b5dec6b457835a97b931acfd58a3afe30b99e9e26a00807584096e583d0",
+  "system/apps/shell/modules/widgets/dashboard/controls/ThemePanel.qml": "4d1b35719b354e2c35bb8f89f360ca8e2dafc5e1254ab102cf90616e6ef6a699",
   "system/apps/shell/modules/widgets/dashboard/controls/VariantEditor.qml": "bf92dddbaaab20d721e3c47a348eae9424829012e20c7a8cc3756cbc4d9fc42c",
   "system/apps/shell/modules/widgets/dashboard/controls/WallpaperGallery.qml": "4d963236bbeba326cf37cea39e7e82646a0bb0e8bdd063dd6847c50121594db1",
   "system/apps/shell/modules/widgets/dashboard/controls/WallpaperSampler.qml": "d86c31151be51a987044276d96d631a449a22cd65c7969c0448f7aa4092ed58f",
