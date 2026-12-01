@@ -629,11 +629,21 @@ Item {
                                     : text === "Positive" ? Colors.success
                                     : text === "Running" || text === "Waiting" ? Colors.primary : Colors.outline
                             }
-                            HoverHandler { id: statusHover }
+                            MouseArea {
+                                id: statusMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    Ai.activeSession.sessionEnabled = !Ai.activeSession.sessionEnabled;
+                                }
+                            }
                             StyledToolTip {
-                                show: statusHover.hovered
+                                show: statusMouse.containsMouse
                                 tooltipText: Ai.activeSession.activityStatus === "Waiting"
                                     ? "Waiting for your interaction" : Ai.activeSession.outcomeFinding || Ai.activeSession.statusText || statusLabel.text
+                                description: Ai.activeSession.sessionEnabled
+                                    ? "Click to turn the assistant off" : "Click to turn the assistant on"
                             }
                         }
 
@@ -905,15 +915,16 @@ Item {
                     Layout.fillWidth: true
                     Layout.leftMargin: 12
                     Layout.rightMargin: 12
-                    Layout.topMargin: 8
+                    Layout.topMargin: 6
                     columns: width >= 640 && !presetPicker.expanded && !modelPicker.expanded && !sessionOptions.expanded ? 2 : 1
-                    columnSpacing: 8
-                    rowSpacing: 6
+                    columnSpacing: 6
+                    rowSpacing: 4
                     visible: root.active
                     AssistantPresetPicker {
                         id: presetPicker
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
                         Layout.alignment: Qt.AlignTop
                         visible: Ai.activeSession.isCodex
                     }
@@ -921,6 +932,7 @@ Item {
                         id: sessionOptions
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
                         Layout.alignment: Qt.AlignTop
                         visible: Ai.activeSession.autoModelSupported
                     }
@@ -928,13 +940,86 @@ Item {
                         id: modelPicker
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
+                        Layout.columnSpan: presetPicker.visible || sessionOptions.visible ? 1 : assistantSelectors.columns
                         Layout.alignment: Qt.AlignTop
                     }
-                    AssistantOpenCodeMode {
+                    RowLayout {
+                        objectName: "assistantBackendTabs"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.columnSpan: assistantSelectors.columns
                         Layout.alignment: Qt.AlignTop
+                        spacing: 6
                         visible: Ai.activeSession.usesOpenCodeModes
+
+                        Button {
+                            id: claudeTab
+                            objectName: "assistantClaudeTab"
+                            readonly property var session: Ai.activeSession
+                            readonly property bool selected: session.activityTab === 0
+                            readonly property bool running: session.isBusy
+                            visible: session.isClaudeOpenCode
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                            implicitHeight: 30
+                            leftPadding: 10
+                            rightPadding: 10
+                            Accessible.name: "Claude, " + (running ? "working" : "idle")
+                            background: StyledRect {
+                                variant: claudeTab.selected || claudeTab.hovered || claudeTab.visualFocus ? "focus" : "internalbg"
+                                radius: Styling.radius(8)
+                                border.width: Config.controlBorderWidth
+                                border.color: Qt.alpha(Colors.primary, claudeTab.running || claudeTab.selected ? 0.55 : 0.22)
+                            }
+                            contentItem: RowLayout {
+                                spacing: 6
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    implicitWidth: 7
+                                    implicitHeight: 7
+                                    radius: 3.5
+                                    color: claudeTab.running ? Colors.primary : Colors.outline
+                                    opacity: claudeTab.running ? 1 : 0.6
+                                    SequentialAnimation on opacity {
+                                        running: claudeTab.running
+                                        loops: Animation.Infinite
+                                        NumberAnimation { to: 0.35; duration: 700 }
+                                        NumberAnimation { to: 1; duration: 700 }
+                                    }
+                                }
+                                StyledText {
+                                    text: "Claude"
+                                    color: claudeTab.selected ? Colors.primary : Colors.overSurface
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.weight: Font.DemiBold
+                                }
+                                StyledText {
+                                    Layout.fillWidth: true
+                                    text: claudeTab.session.currentModel ? claudeTab.session.currentModel.name : "Planner"
+                                    color: Colors.outline
+                                    font.pixelSize: Styling.fontSize(-3)
+                                    elide: Text.ElideRight
+                                }
+                                StyledText {
+                                    text: claudeTab.running ? "Working" : "Idle"
+                                    color: claudeTab.running ? Colors.primary : Colors.outline
+                                    font.pixelSize: Styling.fontSize(-3)
+                                }
+                            }
+                            onClicked: session.activityTab = 0
+                            StyledToolTip {
+                                show: claudeTab.hovered
+                                tooltipText: "Claude: planner and reviewer"
+                                description: "Shows the chat. Claude plans, picks the OpenCode mode for each task and reviews the result."
+                            }
+                        }
+                        AssistantOpenCodeMode {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                        }
                     }
                 }
 
@@ -943,14 +1028,14 @@ Item {
                     Layout.leftMargin: 12
                     Layout.rightMargin: 12
                     Layout.topMargin: 4
-                    Layout.bottomMargin: 8
+                    Layout.bottomMargin: 6
                     spacing: 6
 
                     Button {
                         id: planUsageButton
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        Layout.preferredHeight: 34
+                        Layout.preferredHeight: 30
                         flat: true
                         padding: 8
                         background: StyledRect {
@@ -1438,7 +1523,7 @@ Item {
                         Process {
                             id: clipboardImageProcess
                             property string mimeType: ""
-                            command: ["bash", "-c", "wl-paste --type \"" + mimeType + "\" 2>/dev/null | /usr/bin/base64 -w 0" ]
+                            command: ["bash", "-c", "wl-paste --type \"$1\" 2>/dev/null | /usr/bin/base64 -w 0", "sh", mimeType]
                             stdout: StdioCollector {
                                 onStreamFinished: {
                                     let data = text.trim();
@@ -1531,6 +1616,52 @@ Item {
                             }
 
                             Flickable {
+                                id: openCodeView
+                                objectName: "assistantOpenCodeActivity"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.bottomMargin: inputContainer.height + 24
+                                visible: mainChatArea.session.isClaudeOpenCode && mainChatArea.session.activityTab === 1
+                                clip: true
+                                contentWidth: width
+                                contentHeight: openCodeColumn.height + 16
+                                boundsBehavior: Flickable.StopAtBounds
+                                AssistantScrollHandler {}
+                                ScrollBar.vertical: ScrollBar {}
+
+                                Column {
+                                    id: openCodeColumn
+                                    // Centered like the chat column.
+                                    x: (openCodeView.width - width) / 2
+                                    y: 8
+                                    width: Math.max(0, Math.min(1000, openCodeView.width - 24))
+                                    spacing: 10
+
+                                    StyledText {
+                                        width: parent.width
+                                        visible: mainChatArea.session.openCodeRuns.length === 0
+                                        text: "No OpenCode runs yet. When Claude hands work to OpenCode, the run and its output appear here."
+                                        color: Colors.outline
+                                        wrapMode: Text.Wrap
+                                        font.pixelSize: Styling.fontSize(-1)
+                                    }
+
+                                    AssistantOpenCodeLog {
+                                        width: openCodeColumn.width
+                                        runs: mainChatArea.session.openCodeRuns
+                                    }
+
+                                    Repeater {
+                                        model: mainChatArea.session.openCodeRuns
+                                        delegate: AssistantOpenCodeRun {
+                                            width: openCodeColumn.width
+                                            session: mainChatArea.session
+                                        }
+                                    }
+                                }
+                            }
+
+                            Flickable {
                                 objectName: "assistantActivityViewport"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: Math.min(activityCard.implicitHeight, Math.max(64, parent.height * 0.4))
@@ -1550,7 +1681,7 @@ Item {
 
                             Flickable {
                                 id: chatView
-                                visible: !mainChatArea.isWelcome
+                                visible: !mainChatArea.isWelcome && !(mainChatArea.session.isClaudeOpenCode && mainChatArea.session.activityTab === 1)
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 clip: true
@@ -1770,12 +1901,14 @@ Item {
                                                             }
 
                                                             onClicked: {
-                                                                // Avoid embedding huge tool dumps into a generated QML string.
-                                                                let text = (modelData.content || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "");
+                                                                // Cap huge tool dumps before copying.
+                                                                let text = modelData.content || "";
                                                                 if (text.length > 8000)
-                                                                    text = text.substring(0, 8000) + "\\n…";
-                                                                let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { command: ["wl-copy", "' + text + '"] }', parent);
+                                                                    text = text.substring(0, 8000) + "\n…";
+                                                                let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { stdinEnabled: true; command: ["wl-copy"] }', parent);
+                                                                p.onExited.connect(() => p.destroy());
                                                                 p.running = true;
+                                                                p.write(text);
                                                             }
                                                         }
 

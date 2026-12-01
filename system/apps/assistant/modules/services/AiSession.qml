@@ -814,6 +814,31 @@ Scope {
         }
     }
 
+    // Activity tabs: "Claude" is the normal chat, "OpenCode" lists the
+    // `opencode run` calls the planner started, with their live output.
+    property int activityTab: 0
+    readonly property var openCodeRuns: {
+        const runs = [];
+        const chat = currentChat;
+        for (let i = 0; i < chat.length; i++) {
+            const msg = chat[i];
+            const call = msg && msg.functionCall;
+            const command = call && call.args && typeof call.args.command === "string" ? call.args.command : "";
+            if (!command || !/\bopencode\s+run\b/.test(command)) continue;
+            const mode = command.match(/--agent[ =]([A-Za-z0-9_-]+)/);
+            const task = command.match(/\bopencode\s+run\b[^"']*?(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/);
+            runs.push({
+                id: call.id,
+                mode: mode ? mode[1] : "default",
+                task: task ? (task[1] || task[2] || "") : "",
+                command: command,
+                status: msg.toolStatus || "pending",
+                output: msg.content || ""
+            });
+        }
+        return runs;
+    }
+
     // Follow the planner's `opencode run --agent <mode>` calls: tool calls give
     // the mode immediately; process polling keeps it accurate for background runs.
     function trackOpenCodeRun(update) {
@@ -830,7 +855,7 @@ Scope {
         }
     }
     function applyOpenCodeProcesses(text) {
-        const match = String(text || "").match(/^\d+\s+\S*opencode\s+run\b[^\n]*?--agent[ =]([A-Za-z0-9_-]+)/m);
+        const match = String(text || "").match(/^\d+\s+(?:timeout\s+\S+\s+|nohup\s+)?\S*opencode\s+run\b[^\n]*?--agent[ =]([A-Za-z0-9_-]+)/m);
         openCodeNow = Date.now();
         if (match) {
             if (openCodeActiveMode !== match[1]) openCodeActiveSince = openCodeNow;
@@ -840,6 +865,26 @@ Scope {
             openCodeActiveMode = "";
             openCodeActiveToolId = "";
             if (sessionReady) refreshPlanUsage(false, true);
+            if (openCodeResumePending) openCodeResumeTimer.restart();
+        }
+    }
+    // A planner turn can end while its backgrounded `opencode run` is still
+    // going. When that run exits, give the backend a moment to resume by itself
+    // (its own completion notification), then prompt it to review the result.
+    property bool openCodeResumePending: false
+    property double lastUnsolicitedUpdateAt: 0
+    Timer {
+        id: openCodeResumeTimer
+        interval: 6000
+        onTriggered: {
+            if (!root.openCodeResumePending) return;
+            if (root.isBusy || Date.now() - root.lastUnsolicitedUpdateAt < 6000) {
+                if (!root.isBusy) root.openCodeResumePending = false;
+                return;
+            }
+            if (!root.sessionReady || root.questionRequests.length > 0) return;
+            root.openCodeResumePending = false;
+            root.sendMessage("The background OpenCode run has finished. Continue the workflow: run the plan's Done-when checks, review the result, and report the outcome.");
         }
     }
     Timer {
@@ -1667,6 +1712,7 @@ Scope {
             agentTurnActive = false;
             toolRunning = false;
             statusText = "";
+            openCodeResumePending = usesOpenCodeModes && openCodeActiveMode !== "" && result.stopReason !== "cancelled";
             activeAssistantIndex = -1;
             activeAssistantMessageId = "";
             saveCurrentChat();
@@ -2435,6 +2481,8 @@ Scope {
         const turnUpdate = ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan", "plan_update", "plan_removed"].includes(update.sessionUpdate);
         if (suppressReplay || (turnFailureHandled && turnUpdate))
             return;
+        if (turnUpdate && !agentTurnActive && !suppressReplay)
+            lastUnsolicitedUpdateAt = Date.now();
         if (turnUpdate && agentTurnActive && questionRequests.length === 0 && Object.keys(pendingPermissions).length === 0)
             turnWatchdog.restart();
         if (update.sessionUpdate !== "agent_message_chunk")
@@ -2547,8 +2595,11 @@ Scope {
             return taskOutcome;
         if (statusText === "Stopped" || statusText === "Assistant stopped")
             return "Stopped";
-        if (!sessionReady)
+        // An idle parked agent is released on purpose and wakes on the next prompt.
+        if (!sessionReady && !agentParked)
             return "Disconnected";
+        if (usesOpenCodeModes && openCodeActiveMode !== "")
+            return "Running";
         return "Ready";
     }
     readonly property bool supportsMessageEditing: false
@@ -2738,6 +2789,7 @@ Scope {
             return;
         }
 
+        openCodeResumePending = false;
         taskPlan = [];
         taskPlanMarkdown = "";
         activityLog = [];
