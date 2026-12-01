@@ -189,7 +189,7 @@
   "system/apps/assistant/modules/sidebar/AssistantOpenCodeMode.qml": "0631f7c91d61d63e213c71c384975c650451f5f6662595578aa9e6e05e23eb94",
   "system/apps/assistant/modules/sidebar/AssistantPresetPicker.qml": "1f3ee02a67b390366d4f4afa78908e7a5db2065077c4797d6d42fcf40176f13d",
   "system/apps/assistant/modules/sidebar/AssistantQuestions.qml": "866fefe55724a4d05a19224d2c86a80a53fed27899c02b2dcd8354ce02a257cd",
-  "system/apps/assistant/modules/sidebar/AssistantSessionOptions.qml": "cc81e3e5b27ec48ec5f2182f1e86ec8b4fc8025fbbb84c2e9f0d2dc19f4e0532",
+  "system/apps/assistant/modules/sidebar/AssistantSessionOptions.qml": "f076586082e714bdabaacf4f20ab435372f994fbde023cf3886f188112f2210d",
   "system/apps/assistant/modules/sidebar/AssistantSidebar.qml": "d2fbf78b6d981715dfb9b79abec4cbc991f3b0dad3b3a4b2844f7a463a1e73be",
   "system/apps/assistant/modules/sidebar/AssistantWindow.qml": "dbc19b212caa1cf170074976a323246914df7d2e4b5a4c2214bd9186e1835596",
   "system/apps/assistant/modules/sidebar/CodeBlock.qml": "947b288a5f07dd13e4ec9607b89cb0603e5da5b14f5252481258853c732a20ac",
