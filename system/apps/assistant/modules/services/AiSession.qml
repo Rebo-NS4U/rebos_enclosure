@@ -807,7 +807,7 @@ Scope {
         lines = lines.concat(statsLines("OpenCode today", data.today), statsLines("OpenCode last 7 days", data.week));
         if (contextSize > 0)
             lines.push("  This session: " + formatTokens(contextUsed) + " / " + formatTokens(contextSize) + " context tokens ("
-                + Math.round(contextUsed * 100 / contextSize) + "%)");
+                + Math.round(contextUsed * 100 / contextSize) + "%)" + (sessionCost > 0 ? " · $" + sessionCost.toFixed(2) + " API-equivalent" : ""));
         if (openCodeRoutesText) lines.push("Modes\n  " + openCodeRoutesText.split("\n").join("\n  "));
         lines.push("Current mode: " + openCodeModeText + " · " + openCodeModeState);
         let modelMix = modelMixLine();
@@ -2863,6 +2863,7 @@ Scope {
 
         return prompt;
     }
+
     // The OpenCode ACP server takes no system-prompt append; its launch
     // command passes this text through scripts/opencode_launch.py, which
     // merges it into OpenCode's top-level `instructions` config key.
@@ -2872,7 +2873,6 @@ Scope {
             .concat([openCodeWorkflow])
             .join("\n\n");
     }
-
 
     function compactForContextLimit() {
         if (!queuedPrompt || !sessionReady || !usesContextUsage)
@@ -2988,7 +2988,7 @@ Scope {
             recentFailures: recentFailures,
             retry: lastFailedPromptText !== "" && (queued.text || "") === lastFailedPromptText
         });
-        let pick = AutoModel.pickModel(classification.tier, isCodex ? "codex" : "claude",
+        let pick = AutoModel.pickModel(classification.tier, isCodex ? "codex" : isOpenCode ? "opencode" : "claude",
             sessionModels, codexPresets, currentId);
         let targetId = isCodex ? pick.presetId : pick.modelId;
         if (targetId && targetId !== currentId && !switchingSessionModel) {
