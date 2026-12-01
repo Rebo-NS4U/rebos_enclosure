@@ -165,6 +165,19 @@ Item {
                 anchors.fill: parent
                 antialiasing: true
 
+                // Animated dial values; sweeps ease toward the real levels.
+                property real displaySpeaker: root.speakerLevel
+                property real displayBattery: Math.max(0, Math.min(1, Battery.percentage / 100))
+                Behavior on displaySpeaker {
+                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                }
+                Behavior on displayBattery {
+                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                }
+
+                onDisplaySpeakerChanged: requestPaint()
+                onDisplayBatteryChanged: requestPaint()
+
                 onPaint: {
                     const ctx = getContext("2d");
                     ctx.reset();
@@ -189,14 +202,15 @@ Item {
                     }
 
                     stroke(speakerRadius, speakerWidth, fullSweep, rings.trackColor);
-                    if (root.speakerLevel > 0)
-                        stroke(speakerRadius, speakerWidth, fullSweep * root.speakerLevel, root.speakerColor);
+                    if (ringCanvas.displaySpeaker > 0)
+                        stroke(speakerRadius, speakerWidth, fullSweep * ringCanvas.displaySpeaker,
+                            root.speakerColor);
 
                     if (Battery.available) {
                         stroke(batteryRadius, batteryWidth, fullSweep, rings.trackColor);
-                        const charge = Math.max(0, Math.min(1, Battery.percentage / 100));
-                        if (charge > 0)
-                            stroke(batteryRadius, batteryWidth, fullSweep * charge, root.batteryColor);
+                        if (ringCanvas.displayBattery > 0)
+                            stroke(batteryRadius, batteryWidth,
+                                fullSweep * ringCanvas.displayBattery, root.batteryColor);
                     }
                 }
 
@@ -205,7 +219,6 @@ Item {
 
                 Connections {
                     target: root
-                    function onSpeakerLevelChanged() { ringCanvas.requestPaint(); }
                     function onSpeakerColorChanged() { ringCanvas.requestPaint(); }
                     function onBatteryColorChanged() { ringCanvas.requestPaint(); }
                 }
@@ -216,7 +229,6 @@ Item {
                 Connections {
                     target: Battery
                     function onAvailableChanged() { ringCanvas.requestPaint(); }
-                    function onPercentageChanged() { ringCanvas.requestPaint(); }
                 }
             }
 
