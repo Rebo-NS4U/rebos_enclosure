@@ -161,8 +161,12 @@ Scope {
     property bool sessionEnabled: true
     readonly property bool featureEnabled: sessionEnabled && Config.aiReady && (Config.ai.enabled ?? true)
     onSessionEnabledChanged: {
-        if (sessionEnabled) Qt.callLater(bootstrap);
-        else if (bootstrapped || bridgeAttached) shutdown();
+        if (sessionEnabled) {
+            taskOutcome = "";
+            outcomeFinding = "";
+            lastError = "";
+            Qt.callLater(bootstrap);
+        } else if (bootstrapped || bridgeAttached) shutdown();
     }
 
     // ============================================
@@ -523,12 +527,21 @@ Scope {
         if (planUsageProcess.running) planUsageProcess.running = false;
         usageRequestedInChat = false;
         planUsageDetails = "";
-        if (geminiPlanUsage)
+        // Token tracking belongs to the previous backend's session; a switch
+        // must never relabel another provider's numbers.
+        contextUsed = 0;
+        contextSize = 0;
+        // Read the just-changed agent directly: dependent bindings are not
+        // guaranteed to be refreshed inside this change handler.
+        let gemini = currentAgentId === "google" || currentAgentId === "gemini";
+        let opencode = currentAgentId === "opencode";
+        let context = currentAgentId === "deepseek" || currentAgentId === "ollama" || isClaude;
+        if (gemini)
             planUsageSummary = "Gemini: Ready";
-        else if (currentAgentId === "opencode")
+        else if (opencode)
             planUsageSummary = "OpenCode: not checked";
-        else if (showsContextUsage)
-            planUsageSummary = contextUsageSummary();
+        else if (context)
+            planUsageSummary = (currentAgentId === "deepseek" ? "DeepSeek" : isClaude ? "Claude Code" : "Ollama") + ": connected";
         else
             planUsageSummary = "Codex remaining: not checked";
     }
