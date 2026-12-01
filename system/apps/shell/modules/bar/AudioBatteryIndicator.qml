@@ -252,7 +252,10 @@ Item {
             height: width
             antialiasing: true
 
-            readonly property bool active: root.micInUse || root.micMuted
+            // With status colours off the muted dot stays plain foreground.
+            readonly property color mutedColor: root.statusColors
+                ? BarAppearance.activeColor
+                : BarAppearance.foregroundColor
             readonly property real lineWidth: Math.max(1, Styling.spacing(1.25))
 
             onPaint: {
@@ -261,21 +264,30 @@ Item {
                 const center = width / 2;
                 const start = -Math.PI / 2;
                 const fullSweep = Math.PI * 2;
-                // Idle dimming is already baked into micColor.
-                const color = root.micColor;
 
-                ctx.fillStyle = color;
-                ctx.beginPath();
-                ctx.arc(center, center, width * (active ? 0.1 : 0.16), 0, fullSweep, false);
-                ctx.fill();
-
-                if (!active)
+                if (root.micMuted) {
+                    // Muted: a filled dot.
+                    ctx.fillStyle = micRing.mutedColor;
+                    ctx.beginPath();
+                    ctx.arc(center, center, width * 0.18, 0, fullSweep, false);
+                    ctx.fill();
                     return;
+                }
 
+                if (!root.micInUse) {
+                    // Idle dimming is already baked into micColor.
+                    ctx.fillStyle = root.micColor;
+                    ctx.beginPath();
+                    ctx.arc(center, center, width * 0.12, 0, fullSweep, false);
+                    ctx.fill();
+                    return;
+                }
+
+                // Live: a ring that grows with micLevel.
                 const radius = center - lineWidth;
                 ctx.lineCap = "round";
                 ctx.lineWidth = lineWidth;
-                ctx.strokeStyle = Qt.alpha(root.micColor, 0.2);
+                ctx.strokeStyle = rings.trackColor;
                 ctx.beginPath();
                 ctx.arc(center, center, radius, start, start + fullSweep, false);
                 ctx.stroke();
@@ -288,13 +300,15 @@ Item {
                 }
             }
 
-            onActiveChanged: requestPaint()
+            onMutedColorChanged: requestPaint()
             onLineWidthChanged: requestPaint()
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()
 
             Connections {
                 target: root
+                function onMicMutedChanged() { micRing.requestPaint(); }
+                function onMicInUseChanged() { micRing.requestPaint(); }
                 function onMicLevelChanged() { micRing.requestPaint(); }
                 function onMicColorChanged() { micRing.requestPaint(); }
             }
