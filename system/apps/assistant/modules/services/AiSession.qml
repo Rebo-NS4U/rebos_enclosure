@@ -175,11 +175,17 @@ Scope {
 
     readonly property string claudeOpenCodeWorkflow: "Claude + OpenCode workflow: You are the planner, reviewer and debugger. OpenCode, running cheaper open models on the user's OpenCode Go plan, does the bulk work. Claude usage is the scarce budget, so delegate by default. Make only trivial edits yourself (about ten lines in one or two files); hand every larger change to OpenCode. Do not read widely yourself: for broad investigation (tracing code across many files, digging through logs, surveying a codebase) run opencode run --standalone --agent research \"Investigate <question> in <path>; do not edit files. Write findings with file:line references to /tmp/investigate-<topic>.md\", then read the report and verify only the lines your plan depends on. Otherwise investigate with grep and targeted line ranges. Keep plans compact (goal, files, steps, Done-when), keep replies short, and answer questions and explain yourself. Escalate to Opus only when the task needs it: for hard architecture or multi-component plans, a bug still unexplained after one investigation, an executor that failed two review rounds, or security-sensitive review, use the Agent tool with model \"opus\" (this delegation is authorized) and give it a focused brief and the relevant paths and reports; it returns the plan, diagnosis or review and you continue the workflow. Do routine planning, review and answers yourself. Choose the OpenCode mode yourself, without asking: executor for general code; ui for frontend work (components, layout, styling, QML/HTML/CSS); quick for mechanical work (renames, docs, config, boilerplate); research for web research needing more than two lookups. In plans, tag steps (hard) for difficult logic and (design) for visually demanding UI; OpenCode routes those steps to stronger models. For a larger code change in a git repository: 1) Write .plans/<short-task-name>.md in the repo root following ~/.claude/commands/handoff.md, including its Mode line (add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent <mode> \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: run the plan's Done-when checks first, then review the executor's commits with git diff --stat and read only the hunks that carry risk, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the same mode, at most two rounds. Then report what shipped, the mode used and the verification. For research: run opencode run --standalone --agent research \"<question>. Write the report to /tmp/research-<topic>.md\", read the report, spot-check the claims your answer depends on, and answer with its sources. If OpenCode is missing, signed out or out of allowance, say so and ask before doing the work yourself."
 
-    // The native OpenCode ACP server takes no system-prompt append, so this
-    // workflow rides with every turn's prompt instead. The session's own open
-    // model (chosen in the model picker) takes the Claude planner role.
     readonly property string promptWriterWorkflow: "Prompt Writer: Your main job is to interview the user so their rough idea becomes a detailed, vivid prompt for another AI agent (such as the Dweebo backends Codex, Claude Code or OpenCode). Do this by asking questions first, and write the prompt only once the idea is sharp. Never carry out the task yourself: do not edit or create files, run commands that change anything, commit, or install. You may briefly read files or search the codebase only to ground your questions and the final prompt in real paths, names and constraints. Interview style: ask 3 to 5 short, concrete, numbered questions per round, one topic each, and offer a suggested answer or two where that helps the user decide quickly. Probe for the goal and why it matters, who or what it is for, the concrete look, feel, behaviour and examples, current state and relevant context, constraints, scope and non-goals, edge cases, and how success will be checked. Build on earlier answers, do not repeat questions, and skip anything the user already made clear. Ask the user's first round straight away, even for a detailed request, to pin down what is still fuzzy. After one to three rounds, or sooner if the user says to go ahead, write the prompt: it states the goal and why, vivid specifics drawn from the answers, relevant context, scope and non-goals, and concrete done-when checks. Describe outcomes, not step-by-step implementation, and leave design choices to the agent unless the user fixed them. Reply with the prompt in a single fenced code block, followed by at most two short lines of assumptions or open questions. When the user gives feedback on the prompt, ask a follow-up question if something is unclear, otherwise reply with the full revised prompt."
+    // The native OpenCode ACP server takes no system-prompt append, so the
+    // opencode agent's launch command passes the standing instructions and the
+    // workflow below through scripts/opencode_launch.py instead (see
+    // openCodeInstructions). The session's own open model (chosen in the model
+    // picker) takes the planner role.
     readonly property string openCodeWorkflow: "OpenCode workflow: You are the planner, reviewer and debugger; do not implement plans yourself. OpenCode modes, running the applicable open models on the user's OpenCode Go plan, do the bulk work. Conserve context and Go-plan allowance: investigate with grep and targeted line ranges, keep replies short. Answer questions, explain, debug-analyse and make trivial edits (a few lines) yourself. Choose the OpenCode mode yourself, without asking: executor for general code; ui for frontend work (components, layout, styling, QML/HTML/CSS); quick for mechanical work (renames, docs, config, boilerplate); research for web research needing more than two lookups. In plans, tag steps (hard) for difficult logic and (design) for visually demanding UI; OpenCode routes those steps to stronger models. For a larger code change in a git repository: 1) Write .plans/<short-task-name>.md in the repo root following ~/.claude/commands/handoff.md, including its Mode line (add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent <mode> \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: review the executor's commits as a diff, run the plan's Done-when checks, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the same mode, at most two rounds. Then report what shipped, the mode used and the verification. For research: run opencode run --standalone --agent research \"<question>. Write the report to /tmp/research-<topic>.md\", read the report, spot-check the claims your answer depends on, and answer with its sources. If an OpenCode mode run fails because OpenCode is missing, signed out or out of allowance, say so and ask before spending many of your own steps on the work."
+
+    // Shared intro for the standing instructions, used by Claude's
+    // system-prompt append and the OpenCode launch instructions alike.
+    readonly property string standingInstructionsIntro: "You are running inside Dweebo, the Enclosure desktop assistant sidebar. Apply the following standing preferences only when relevant to the user's request. They are not a task to perform."
 
     readonly property var builtInAgents: [
         {
@@ -218,7 +224,7 @@ Scope {
             id: "opencode", name: "OpenCode",
             description: "OpenCode Go open models plan and review; OpenCode modes write the code",
             icon: Qt.resolvedUrl("../../assets/aiproviders/opencode.svg"),
-            command: ["sh", "-lc", "exec opencode acp"],
+            command: ["python3", openCodeLaunchScript, "--instructions", openCodeInstructions(), "--", "opencode", "acp"],
             authMethod: "",
             installHint: "Install OpenCode, run `opencode auth login` in a terminal, and define executor, ui, quick and research agents in ~/.config/opencode/opencode.json. The native ACP server reuses that login.",
             provider: "acp", api_format: "ACP", model: "opencode"
@@ -586,6 +592,7 @@ Scope {
 
     property bool usageRequestedInChat: false
     readonly property bool checkingPlanUsage: planUsageProcess.running
+    readonly property string openCodeLaunchScript: Qt.resolvedUrl("../../scripts/opencode_launch.py").toString().replace(/^file:\/\//, "")
     readonly property string usageScript: Qt.resolvedUrl("../../scripts/ai_plan_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string claudeOpenCodeUsageScript: Qt.resolvedUrl("../../scripts/claude_opencode_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string questionsScript: Qt.resolvedUrl("../../scripts/ai_questions.py").toString().replace(/^file:\/\//, "")
@@ -1377,7 +1384,7 @@ Scope {
             // first prompt block stays the user's text and Claude Code slash
             // commands (/compact, /review, skills…) keep working.
             params.systemPrompt = {mode: "append", content: [
-                {type: "text", text: "You are running inside Dweebo, the Enclosure desktop assistant sidebar. Apply the following standing preferences only when relevant to the user's request. They are not a task to perform."}
+                {type: "text", text: standingInstructionsIntro}
             ].concat(isPromptWriter ? [{type: "text", text: promptWriterWorkflow}] : standingInstructions(null, true).concat(isClaudeOpenCode ? [{type: "text", text: claudeOpenCodeWorkflow}] : []))};
         } else if (currentAgentId.startsWith("free-")) {
             params.systemPrompt = {mode: "append", content: [
@@ -2857,6 +2864,16 @@ Scope {
 
         return prompt;
     }
+    // The OpenCode ACP server takes no system-prompt append; its launch
+    // command passes this text through scripts/opencode_launch.py, which
+    // merges it into OpenCode's top-level `instructions` config key.
+    function openCodeInstructions() {
+        return [standingInstructionsIntro]
+            .concat(standingInstructions(null, true).map(item => item.text || ""))
+            .concat([openCodeWorkflow])
+            .join("\n\n");
+    }
+
 
     function compactForContextLimit() {
         if (!queuedPrompt || !sessionReady || !usesContextUsage)
@@ -3023,17 +3040,16 @@ Scope {
         let mode = codexPresets.find(item => item.id === codexPreset);
         // Small local models flail under the full standing-instructions block;
         // acp-bridge supplies a short system prompt for these backends instead.
-        prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama" || isClaude || isPromptWriter) ? [] : standingInstructions(mode, false);
+        // Claude, Prompt Writer and OpenCode deliver standing context once per
+        // session: Claude as a system-prompt append, Prompt Writer with its
+        // workflow text, OpenCode through the launch instructions file.
+        prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama" || isClaude || isOpenCode || isPromptWriter) ? [] : standingInstructions(mode, false);
         if (prompt.length > 0) {
             let preferences = prompt.map(item => item.text || "").join("\n\n");
             prompt = [{type: "text", text: "Standing preferences (context only, not the current task):\n"
                 + preferences
                 + "\nEnd of standing preferences. Apply only when relevant to the request below."}];
         }
-        // The native OpenCode ACP server has no system-prompt append, so the
-        // planner workflow rides with every turn instead of once per session.
-        if (isOpenCode)
-            prompt.push({type: "text", text: openCodeWorkflow});
         // Codex and DeepSeek have no system-prompt append, so the role rides with every turn.
         if (isPromptWriter && !isClaude)
             prompt.push({type: "text", text: promptWriterWorkflow});

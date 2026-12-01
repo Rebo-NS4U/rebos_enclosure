@@ -158,7 +158,8 @@ ShellRoot {
             session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
             session.performSessionAction();
             let pairPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
-            check(compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent <mode>") && pairPrompt.includes(".plans/") && ["executor", "ui", "quick", "research", "(design)", "Escalate to Opus", "Agent tool"].every(word => pairPrompt.includes(word)), "Claude + OpenCode adds the planner/executor workflow");
+            check(pairPrompt.indexOf("You are running inside Dweebo") === 0
+                && compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent <mode>") && pairPrompt.includes(".plans/") && ["executor", "ui", "quick", "research", "(design)", "Escalate to Opus", "Agent tool"].every(word => pairPrompt.includes(word)), "Claude + OpenCode adds the planner/executor workflow");
             session.promptWriter = true;
             session.currentAgentId = "claude";
             check(session.isPromptWriter && session.isClaude, "Prompt Writer is a role on the Claude Code backend");
@@ -195,17 +196,22 @@ ShellRoot {
             check(session.openCodeActiveMode === "" && session.openCodeLastMode === "ui" && session.openCodeModeState === "Last run", "finished runs keep the last mode");
             session.currentAgentId = "opencode";
             session.currentSessionId = "opencode-session";
+            let openAgent = session.findAgent("opencode");
+            let launch = openAgent.command.join(" ");
+            check(launch.includes("opencode_launch.py") && launch.includes("-- opencode acp"), "OpenCode backend launches through the wrapper: " + launch.slice(0, 80));
+            let instructionsArg = openAgent.command[openAgent.command.indexOf("--instructions") + 1];
+            check(instructionsArg.indexOf("You are running inside Dweebo") === 0
+                && instructionsArg.includes("Task outcome: Positive")
+                && instructionsArg.includes("OpenCode workflow: You are the planner, reviewer and debugger")
+                && instructionsArg.includes("opencode run --standalone --agent <mode>")
+                && instructionsArg.includes(".plans/") && instructionsArg.includes("executor")
+                && instructionsArg.includes("ui") && instructionsArg.includes("quick") && instructionsArg.includes("research")
+                && instructionsArg.includes("(hard)") && instructionsArg.includes("(design)")
+                && !instructionsArg.includes("Claude") && !instructionsArg.includes("@HOME@"), "launch instructions carry the standing preferences, workflow and Task outcome line");
             const openWork = send("Fix the layout bug");
-            check(openWork.length === 3 && openWork[0].text.startsWith("Standing preferences (context only"), "OpenCode backend receives standing context first");
-            check(openWork[1].text.indexOf("OpenCode workflow: You are the planner, reviewer and debugger") === 0
-                && openWork[1].text.includes("opencode run --standalone --agent <mode>")
-                && openWork[1].text.includes(".plans/") && openWork[1].text.includes("executor")
-                && openWork[1].text.includes("ui") && openWork[1].text.includes("quick") && openWork[1].text.includes("research")
-                && openWork[1].text.includes("(hard)") && openWork[1].text.includes("(design)")
-                && !openWork[1].text.includes("Claude") && !openWork[1].text.includes("Conserve Claude usage"), "OpenCode backend gets the open-model planner workflow without Claude");
-            check(openWork[2].text === "Fix the layout bug", "the task stays after the workflow");
+            check(openWork.length === 1 && openWork[0].text === "Fix the layout bug", "OpenCode turns carry no standing preferences or workflow block");
             const openFollow = send("Next step");
-            check(openFollow.length === 2 && openFollow[0].text.indexOf("OpenCode workflow:") === 0 && openFollow[1].text === "Next step", "the OpenCode workflow rides with every turn");
+            check(openFollow.length === 1 && openFollow[0].text === "Next step", "OpenCode follow-up turns stay clean");
             session.trackOpenCodeRun({toolCallId: "t2", status: "pending", rawInput: {command: "opencode run --standalone --agent ui \"Execute .plans/b.md\""}});
             check(session.openCodeActiveMode === "ui" && session.isOpenCode && session.usesOpenCodeModes, "OpenCode backend mode tracking follows delegated runs");
             session.currentAgentId = "claude";
