@@ -14,7 +14,7 @@ Button {
 
     readonly property var session: Ai.activeSession
     readonly property bool running: session.openCodeActiveMode !== ""
-    readonly property bool selected: session.isClaudeOpenCode && session.activityTab === 1
+    readonly property bool selected: session.usesOpenCodeModes && session.activityTab === 1
 
     implicitHeight: 30
     opacity: enabled ? 1 : 0.45
@@ -69,8 +69,12 @@ Button {
     }
 
     onClicked: {
+        // Plain OpenCode has no Claude tab, so the chip toggles the activity view.
         if (session.isClaudeOpenCode) session.activityTab = 1;
-        else session.refreshPlanUsage(true);
+        else {
+            session.activityTab = session.activityTab === 1 ? 0 : 1;
+            session.refreshPlanUsage(true);
+        }
     }
 
     StyledToolTip {

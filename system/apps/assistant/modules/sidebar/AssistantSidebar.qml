@@ -1621,7 +1621,7 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 Layout.bottomMargin: inputContainer.height + 24
-                                visible: mainChatArea.session.isClaudeOpenCode && mainChatArea.session.activityTab === 1
+                                visible: mainChatArea.session.usesOpenCodeModes && mainChatArea.session.activityTab === 1
                                 clip: true
                                 contentWidth: width
                                 contentHeight: openCodeColumn.height + 16
@@ -1640,7 +1640,7 @@ Item {
                                     StyledText {
                                         width: parent.width
                                         visible: mainChatArea.session.openCodeRuns.length === 0
-                                        text: "No OpenCode runs yet. When Claude hands work to OpenCode, the run and its output appear here."
+                                        text: "No OpenCode runs yet. When " + (mainChatArea.session.isClaudeOpenCode ? "Claude" : "the session model") + " hands work to OpenCode, the run and its output appear here."
                                         color: Colors.outline
                                         wrapMode: Text.Wrap
                                         font.pixelSize: Styling.fontSize(-1)
@@ -1681,7 +1681,7 @@ Item {
 
                             Flickable {
                                 id: chatView
-                                visible: !mainChatArea.isWelcome && !(mainChatArea.session.isClaudeOpenCode && mainChatArea.session.activityTab === 1)
+                                visible: !mainChatArea.isWelcome && !(mainChatArea.session.usesOpenCodeModes && mainChatArea.session.activityTab === 1)
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 clip: true
