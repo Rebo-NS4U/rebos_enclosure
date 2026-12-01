@@ -87,6 +87,10 @@ function validate(current, defaults, keyName) {
     if (keyName === "islandAppearance" && ["glass", "classic"].indexOf(current) === -1) {
         return defaults;
     }
+    if (keyName === "controlsStyle" && ["arcs", "rings", "bars"].indexOf(current) === -1) {
+        return defaults;
+    }
+    if (keyName === "controlsStatusColors") return typeof current === "boolean" ? current : defaults;
     if (keyName === "islandOpacity" || keyName === "islandAccent") {
         if (!Number.isFinite(current)) return defaults;
         return Math.round(Math.max(keyName === "islandOpacity" ? 20 : 0, Math.min(100, current)));

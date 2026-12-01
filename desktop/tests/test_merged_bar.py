@@ -42,6 +42,8 @@ ShellRoot {
       const batteryIndicator = tester.findChild(control, "bar-battery");
       if (!batteryIndicator || Math.abs(batteryIndicator.x + batteryIndicator.width / 2 - control.width / 2) > 1)
        throw Error("The battery indicator must be centered between the audio arcs");
+      if (batteryIndicator.height <= batteryIndicator.width)
+       throw Error("The battery icon must be vertical");
       const pos = control.mapToItem(bar, 0, 0);
       if (pos.x < body.x || pos.x + control.width > body.x + body.width)
        throw Error("Controls button outside bar");

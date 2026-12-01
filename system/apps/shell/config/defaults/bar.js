@@ -11,6 +11,8 @@ var data = {
     "pinned": true,
     "islandAppearance": "glass",
     "islandOpacity": 80,
-    "islandAccent": 55
+    "islandAccent": 55,
+    "controlsStyle": "arcs",
+    "controlsStatusColors": true
 }
 

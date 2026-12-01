@@ -557,6 +557,8 @@ Singleton {
             property string islandAppearance: "glass"
             property int islandOpacity: 80
             property int islandAccent: 55
+            property string controlsStyle: "arcs"
+            property bool controlsStatusColors: true
         }
     }
 

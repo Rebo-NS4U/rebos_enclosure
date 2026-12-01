@@ -97,13 +97,13 @@ Item {
         objectName: "bar-battery"
         anchors.centerIn: parent
         visible: Battery.available
-        width: Styling.spacing(17)
-        height: Styling.spacing(10)
+        width: Styling.spacing(10)
+        height: Styling.spacing(17)
 
         Rectangle {
             id: batteryBody
-            width: parent.width - Styling.spacing(2)
-            height: parent.height
+            width: parent.width
+            height: parent.height - Styling.spacing(2)
             radius: Styling.spacing(3)
             border.width: Math.max(1, Styling.spacing(1.5))
             border.color: BarAppearance.foregroundColor
@@ -112,9 +112,9 @@ Item {
             Rectangle {
                 readonly property real inset: batteryBody.border.width + Styling.spacing(1)
                 x: inset
-                y: inset
-                height: Math.max(0, batteryBody.height - inset * 2)
+                y: batteryBody.height - inset - height
                 width: Math.max(0, batteryBody.width - inset * 2)
+                height: Math.max(0, batteryBody.height - inset * 2)
                     * Math.max(0, Math.min(1, Battery.percentage / 100))
                 radius: Math.min(width, height) / 2
                 color: batteryBody.border.color
@@ -122,11 +122,11 @@ Item {
         }
 
         Rectangle {
-            anchors.left: batteryBody.right
-            anchors.verticalCenter: batteryBody.verticalCenter
-            width: parent.width - batteryBody.width
-            height: Styling.spacing(4)
-            radius: width / 2
+            anchors.horizontalCenter: batteryBody.horizontalCenter
+            anchors.bottom: batteryBody.top
+            width: Styling.spacing(4)
+            height: parent.height - batteryBody.height
+            radius: height / 2
             color: batteryBody.border.color
         }
     }
