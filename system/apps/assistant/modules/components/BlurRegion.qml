@@ -33,6 +33,12 @@ Region {
     onEnabledChanged: updateGeometry()
     Component.onCompleted: Qt.callLater(updateGeometry)
 
+    property Connections targetConnection: Connections {
+        target: root.target
+        function onWidthChanged() { root.updateGeometry(); }
+        function onHeightChanged() { root.updateGeometry(); }
+    }
+
     property Connections frameConnection: Connections {
         target: root.target?.Window.window ?? null
         function onAfterAnimating() { root.updateGeometry(); }

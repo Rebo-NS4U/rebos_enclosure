@@ -37,6 +37,8 @@ Region {
 
     property Connections targetConnection: Connections {
         target: root.target
+        function onWidthChanged() { root.updateGeometry(); }
+        function onHeightChanged() { root.updateGeometry(); }
         function onVisibleChanged() { root.updateGeometry(); }
         function onOpacityChanged() { root.updateGeometry(); }
     }
