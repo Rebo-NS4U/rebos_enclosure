@@ -57,5 +57,7 @@ Singleton {
     }
     function reset(): void {
         Config.bar.islandAppearance = BarDefaults.data.islandAppearance;
+        Config.bar.controlsStyle = BarDefaults.data.controlsStyle;
+        Config.bar.controlsStatusColors = BarDefaults.data.controlsStatusColors;
     }
 }

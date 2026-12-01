@@ -698,6 +698,29 @@ Item {
                                 font.pixelSize: Styling.fontSize(-1)
                                 color: Colors.overSurfaceVariant
                             }
+
+                            SelectorRow {
+                                objectName: "bar-controls-style"
+                                label: "Controls style"
+                                options: [
+                                    { label: "Arcs", value: "arcs", icon: Icons.waveform },
+                                    { label: "Rings", value: "rings", icon: Icons.circleNotch },
+                                    { label: "Bars", value: "bars", icon: Icons.list }
+                                ]
+                                value: Config.bar?.controlsStyle ?? "arcs"
+                                onValueSelected: newValue => Config.bar.controlsStyle = newValue
+                            }
+
+                            ToggleRow {
+                                label: "Status colours"
+                                checked: Config.bar?.controlsStatusColors ?? true
+                                onToggled: value => {
+                                    if (value !== Config.bar.controlsStatusColors) {
+                                        Config.bar.controlsStatusColors = value;
+                                    }
+                                }
+                            }
+
                             ActionButton {
                                 objectName: "bar-appearance-reset"
                                 text: "Reset bar appearance"
