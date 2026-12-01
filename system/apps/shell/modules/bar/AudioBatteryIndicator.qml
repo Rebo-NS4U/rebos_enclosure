@@ -172,16 +172,18 @@ Item {
                     const start = -Math.PI / 2;
                     const fullSweep = Math.PI * 2;
                     const batteryWidth = Math.max(1, Styling.spacing(2));
-                    const speakerWidth = Math.max(1, Styling.spacing(1.25));
-                    const batteryRadius = center - batteryWidth / 2 - Styling.spacing(1);
-                    const speakerRadius = batteryRadius - Styling.spacing(4);
-
-                    ctx.lineCap = "round";
+                    const speakerWidth = Math.max(1, Styling.spacing(1.5));
+                    // Even gaps: one spacing unit from the dial edge to the
+                    // battery ring and between the two ring edges.
+                    const batteryRadius = center - Styling.spacing(1) - batteryWidth / 2;
+                    const speakerRadius = batteryRadius - Styling.spacing(1)
+                        - batteryWidth / 2 - speakerWidth / 2;
 
                     function stroke(radius, lineWidth, sweep, color) {
                         ctx.beginPath();
                         ctx.strokeStyle = color;
                         ctx.lineWidth = lineWidth;
+                        ctx.lineCap = "round";
                         ctx.arc(center, center, radius, start, start + sweep, false);
                         ctx.stroke();
                     }
@@ -263,7 +265,7 @@ Item {
                 ctx.lineWidth = lineWidth;
                 ctx.strokeStyle = Qt.alpha(root.micColor, 0.2);
                 ctx.beginPath();
-                ctx.arc(center, center, radius, 0, fullSweep, false);
+                ctx.arc(center, center, radius, start, start + fullSweep, false);
                 ctx.stroke();
 
                 if (root.micLevel > 0) {
