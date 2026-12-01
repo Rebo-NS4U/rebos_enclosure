@@ -153,89 +153,48 @@ Item {
 
         readonly property color trackColor: Qt.alpha(BarAppearance.foregroundColor, 0.18)
 
+        // Animated display values; the bar fill and ring sweep ease toward
+        // the real levels.
+        property real displaySpeaker: root.speakerLevel
+        property real displayBattery: Math.min(Battery.percentage, 80) / 80
+        Behavior on displaySpeaker {
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        }
+        Behavior on displayBattery {
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        }
+
         Item {
-            id: ringDial
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.height
-            height: parent.height
+            // Battery bar across the top, full at 80% charge.
+            id: batteryBar
+            visible: Battery.available
+            y: Styling.spacing(3)
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width * 0.6
+            height: Styling.spacing(3)
 
-            Canvas {
-                id: ringCanvas
+            Rectangle {
+                id: batteryTrack
                 anchors.fill: parent
-                antialiasing: true
+                radius: height / 2
+                color: rings.trackColor
+            }
 
-                // Animated dial values; sweeps ease toward the real levels.
-                property real displaySpeaker: root.speakerLevel
-                property real displayBattery: Math.max(0, Math.min(1, Battery.percentage / 100))
-                Behavior on displaySpeaker {
-                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-                }
-                Behavior on displayBattery {
-                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-                }
-
-                onDisplaySpeakerChanged: requestPaint()
-                onDisplayBatteryChanged: requestPaint()
-
-                onPaint: {
-                    const ctx = getContext("2d");
-                    ctx.reset();
-                    const center = width / 2;
-                    const start = -Math.PI / 2;
-                    const fullSweep = Math.PI * 2;
-                    const batteryWidth = Math.max(1, Styling.spacing(2));
-                    const speakerWidth = Math.max(1, Styling.spacing(1.5));
-                    // Even gaps: one spacing unit from the dial edge to the
-                    // battery ring and between the two ring edges.
-                    const batteryRadius = center - Styling.spacing(1) - batteryWidth / 2;
-                    const speakerRadius = batteryRadius - Styling.spacing(1)
-                        - batteryWidth / 2 - speakerWidth / 2;
-
-                    function stroke(radius, lineWidth, sweep, color) {
-                        ctx.beginPath();
-                        ctx.strokeStyle = color;
-                        ctx.lineWidth = lineWidth;
-                        ctx.lineCap = "round";
-                        ctx.arc(center, center, radius, start, start + sweep, false);
-                        ctx.stroke();
-                    }
-
-                    stroke(speakerRadius, speakerWidth, fullSweep, rings.trackColor);
-                    if (ringCanvas.displaySpeaker > 0)
-                        stroke(speakerRadius, speakerWidth, fullSweep * ringCanvas.displaySpeaker,
-                            root.speakerColor);
-
-                    if (Battery.available) {
-                        stroke(batteryRadius, batteryWidth, fullSweep, rings.trackColor);
-                        if (ringCanvas.displayBattery > 0)
-                            stroke(batteryRadius, batteryWidth,
-                                fullSweep * ringCanvas.displayBattery, root.batteryColor);
-                    }
-                }
-
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-
-                Connections {
-                    target: root
-                    function onSpeakerColorChanged() { ringCanvas.requestPaint(); }
-                    function onBatteryColorChanged() { ringCanvas.requestPaint(); }
-                }
-                Connections {
-                    target: rings
-                    function onTrackColorChanged() { ringCanvas.requestPaint(); }
-                }
-                Connections {
-                    target: Battery
-                    function onAvailableChanged() { ringCanvas.requestPaint(); }
-                }
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: Math.max(0, Math.min(parent.width, parent.width * rings.displayBattery))
+                radius: height / 2
+                color: root.batteryColor
             }
 
             Text {
-                anchors.centerIn: parent
-                visible: Battery.available
-                text: Battery.isCharging ? Icons.lightning : Icons.batteryFull
+                visible: Battery.isCharging
+                anchors.left: batteryTrack.right
+                anchors.leftMargin: Styling.spacing(1)
+                anchors.verticalCenter: parent.verticalCenter
+                text: Icons.lightning
                 font.family: Icons.font
                 font.pixelSize: Styling.fontSize(-5)
                 color: root.batteryColor
@@ -244,81 +203,86 @@ Item {
             }
         }
 
-        Canvas {
-            id: micRing
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            width: Styling.spacing(8)
+        Item {
+            // Mic dot with the speaker volume wrapped around it as a ring.
+            id: micBadge
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Styling.spacing(4)
+            width: Styling.spacing(14)
             height: width
-            antialiasing: true
 
-            // With status colours off the muted dot stays plain foreground.
-            readonly property color mutedColor: root.statusColors
-                ? BarAppearance.activeColor
-                : BarAppearance.foregroundColor
-            readonly property real lineWidth: Math.max(1, Styling.spacing(1.25))
+            readonly property bool lit: root.micInUse || root.micMuted
+            // Muted and live keep distinct status colours; idle is dim.
+            readonly property color dotColor: lit
+                ? root.micColor
+                : Qt.alpha(BarAppearance.foregroundColor, 0.25)
 
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const center = width / 2;
-                const start = -Math.PI / 2;
-                const fullSweep = Math.PI * 2;
+            Canvas {
+                id: volumeRing
+                anchors.fill: parent
+                antialiasing: true
 
-                if (root.micMuted) {
-                    // Muted: a filled dot.
-                    ctx.fillStyle = micRing.mutedColor;
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    const center = width / 2;
+                    const start = -Math.PI / 2;
+                    const fullSweep = Math.PI * 2;
+                    const radius = Styling.spacing(6);
+                    ctx.lineWidth = Math.max(1, Styling.spacing(1));
+                    ctx.lineCap = "round";
+
                     ctx.beginPath();
-                    ctx.arc(center, center, width * 0.18, 0, fullSweep, false);
-                    ctx.fill();
-                    return;
-                }
-
-                if (!root.micInUse) {
-                    // Idle dimming is already baked into micColor.
-                    ctx.fillStyle = root.micColor;
-                    ctx.beginPath();
-                    ctx.arc(center, center, width * 0.12, 0, fullSweep, false);
-                    ctx.fill();
-                    return;
-                }
-
-                // Live: a ring that grows with micLevel.
-                const radius = center - lineWidth;
-                ctx.lineCap = "round";
-                ctx.lineWidth = lineWidth;
-                ctx.strokeStyle = rings.trackColor;
-                ctx.beginPath();
-                ctx.arc(center, center, radius, start, start + fullSweep, false);
-                ctx.stroke();
-
-                if (root.micLevel > 0) {
-                    ctx.strokeStyle = root.micColor;
-                    ctx.beginPath();
-                    ctx.arc(center, center, radius, start, start + fullSweep * root.micLevel, false);
+                    ctx.strokeStyle = rings.trackColor;
+                    ctx.arc(center, center, radius, start, start + fullSweep, false);
                     ctx.stroke();
+
+                    if (rings.displaySpeaker > 0) {
+                        // Clockwise speaker sweep from 12 o'clock.
+                        ctx.beginPath();
+                        ctx.strokeStyle = root.speakerColor;
+                        ctx.arc(center, center, radius, start,
+                            start + fullSweep * rings.displaySpeaker, false);
+                        ctx.stroke();
+                    }
+                }
+
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                Connections {
+                    target: rings
+                    function onDisplaySpeakerChanged() { volumeRing.requestPaint(); }
+                    function onTrackColorChanged() { volumeRing.requestPaint(); }
+                }
+                Connections {
+                    target: root
+                    function onSpeakerColorChanged() { volumeRing.requestPaint(); }
                 }
             }
 
-            onMutedColorChanged: requestPaint()
-            onLineWidthChanged: requestPaint()
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
+            Rectangle {
+                // Soft glow behind a lit dot.
+                anchors.centerIn: parent
+                visible: micBadge.lit
+                width: Styling.spacing(10)
+                height: width
+                radius: width / 2
+                color: Qt.alpha(micBadge.dotColor, 0.25)
+            }
 
-            Connections {
-                target: root
-                function onMicMutedChanged() { micRing.requestPaint(); }
-                function onMicInUseChanged() { micRing.requestPaint(); }
-                function onMicLevelChanged() { micRing.requestPaint(); }
-                function onMicColorChanged() { micRing.requestPaint(); }
+            Rectangle {
+                anchors.centerIn: parent
+                width: Styling.spacing(6)
+                height: width
+                radius: width / 2
+                color: micBadge.dotColor
             }
         }
 
         onVisibleChanged: {
-            if (visible) {
-                ringCanvas.requestPaint();
-                micRing.requestPaint();
-            }
+            if (visible)
+                volumeRing.requestPaint();
         }
     }
 
