@@ -30,6 +30,11 @@ Item {
             for (let i = 0; i < backendMenu.count; i++) {
                 let choice = backendMenu.itemAt(i);
                 if (choice.agentId === agentId) { choice.triggered(); return agentId; }
+                // The combined "Planner + OpenCode" entry also answers for "codex-opencode".
+                if (choice.agentIds && choice.agentIds.indexOf(agentId) >= 0) {
+                    if (Ai.activeSession.currentAgentId !== agentId) Ai.newSession(agentId);
+                    return agentId;
+                }
             }
             return "Unknown backend";
         }
@@ -934,7 +939,7 @@ Item {
                         Layout.minimumWidth: 0
                         Layout.preferredWidth: 1
                         Layout.alignment: Qt.AlignTop
-                        visible: Ai.activeSession.autoModelSupported
+                        visible: Ai.activeSession.autoModelSupported || Ai.activeSession.isPlannerOpenCode
                     }
                     AssistantModelPicker {
                         id: modelPicker
@@ -959,14 +964,14 @@ Item {
                             readonly property var session: Ai.activeSession
                             readonly property bool selected: session.activityTab === 0
                             readonly property bool running: session.isBusy
-                            visible: session.isClaudeOpenCode
+                            visible: session.isPlannerOpenCode
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             Layout.preferredWidth: 1
                             implicitHeight: 30
                             leftPadding: 10
                             rightPadding: 10
-                            Accessible.name: "Claude, " + (running ? "working" : "idle")
+                            Accessible.name: session.plannerName + ", " + (running ? "working" : "idle")
                             background: StyledRect {
                                 variant: claudeTab.selected || claudeTab.hovered || claudeTab.visualFocus ? "focus" : "internalbg"
                                 radius: Styling.radius(8)
@@ -990,7 +995,7 @@ Item {
                                     }
                                 }
                                 StyledText {
-                                    text: "Claude"
+                                    text: claudeTab.session.plannerName
                                     color: claudeTab.selected ? Colors.primary : Colors.overSurface
                                     font.pixelSize: Styling.fontSize(-2)
                                     font.weight: Font.DemiBold
@@ -1011,8 +1016,8 @@ Item {
                             onClicked: session.activityTab = 0
                             StyledToolTip {
                                 show: claudeTab.hovered
-                                tooltipText: "Claude: planner and reviewer"
-                                description: "Shows the chat. Claude plans, picks the OpenCode mode for each task and reviews the result."
+                                tooltipText: session.plannerName + ": planner and reviewer"
+                                description: "Shows the chat. " + session.plannerName + " plans, picks the OpenCode mode for each task and reviews the result."
                             }
                         }
                         AssistantOpenCodeMode {
@@ -1640,7 +1645,7 @@ Item {
                                     StyledText {
                                         width: parent.width
                                         visible: mainChatArea.session.openCodeRuns.length === 0
-                                        text: "No OpenCode runs yet. When " + (mainChatArea.session.isClaudeOpenCode ? "Claude" : "the session model") + " hands work to OpenCode, the run and its output appear here."
+                                        text: "No OpenCode runs yet. When " + (mainChatArea.session.isPlannerOpenCode ? mainChatArea.session.plannerName : "the session model") + " hands work to OpenCode, the run and its output appear here."
                                         color: Colors.outline
                                         wrapMode: Text.Wrap
                                         font.pixelSize: Styling.fontSize(-1)
@@ -3222,10 +3227,11 @@ Item {
             MenuItem {
                 id: choice_claude_opencode
                 property string agentId: "claude-opencode"
-                property string subtitle: "Claude plans and reviews · OpenCode Go writes the code"
+                property var agentIds: ["claude-opencode", "codex-opencode"]
+                property string subtitle: "Claude or Codex plans and reviews · OpenCode Go writes the code"
                 property bool free: false
-                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
-                text: "Claude + OpenCode"
+                readonly property bool selected: Ai.activeSession.currentAgentId === "claude-opencode" || Ai.activeSession.currentAgentId === "codex-opencode"
+                text: "Planner + OpenCode"
                 implicitHeight: 66
                 padding: 12
                 Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
@@ -3270,7 +3276,7 @@ Item {
                     }
                 }
                 onTriggered: {
-                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                    if (Ai.activeSession.currentAgentId !== "claude-opencode" && Ai.activeSession.currentAgentId !== "codex-opencode") Ai.newSession(agentId);
                 }
             }
             MenuItem {

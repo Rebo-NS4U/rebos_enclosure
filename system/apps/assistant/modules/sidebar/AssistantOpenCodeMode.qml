@@ -69,8 +69,8 @@ Button {
     }
 
     onClicked: {
-        // Plain OpenCode has no Claude tab, so the chip toggles the activity view.
-        if (session.isClaudeOpenCode) session.activityTab = 1;
+        // Plain OpenCode has no planner tab, so the chip toggles the activity view.
+        if (session.isPlannerOpenCode) session.activityTab = 1;
         else {
             session.activityTab = session.activityTab === 1 ? 0 : 1;
             session.refreshPlanUsage(true);
@@ -81,7 +81,7 @@ Button {
         show: root.hovered
         tooltipText: "OpenCode mode: " + root.session.openCodeModeText
         description: (root.session.openCodeRoutesText || "Mode models load with the usage check.")
-            + "\n" + (root.session.isClaudeOpenCode ? "Claude" : "The session model")
+            + "\n" + (root.session.isPlannerOpenCode ? root.session.plannerName : "The session model")
             + " picks the mode for each task. Click for detailed usage."
     }
 }

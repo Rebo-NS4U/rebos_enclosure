@@ -32,7 +32,8 @@ ColumnLayout {
         Layout.preferredHeight: 42
         padding: 10
         hoverEnabled: true
-        Accessible.name: "Session settings" + (root.modeOption ? ", mode " + root.choiceName(root.modeOption) : "")
+        Accessible.name: "Session settings" + (root.modeOption ? ", mode " + root.choiceName(root.modeOption)
+            : root.session.isPlannerOpenCode ? ", planner " + root.session.plannerName : "")
         background: StyledRect {
             variant: toggle.hovered || toggle.visualFocus || root.expanded ? "focus" : "internalbg"
             radius: Styling.radius(8)
@@ -43,7 +44,9 @@ ColumnLayout {
             spacing: 8
             StyledText {
                 Layout.alignment: Qt.AlignVCenter
-                text: root.modeOption ? "Mode" : root.options.length > 0 ? "Settings"
+                text: root.modeOption ? "Mode"
+                    : root.session.isPlannerOpenCode ? "Planner · " + root.session.plannerName
+                    : root.options.length > 0 ? "Settings"
                     : root.session.autoModelSupported ? "Auto model" : "Settings"
                 color: Colors.outline
                 font.pixelSize: Styling.fontSize(-3)
@@ -102,6 +105,72 @@ ColumnLayout {
             anchors.top: parent.top
             anchors.margins: 12
             spacing: 10
+            ColumnLayout {
+                id: plannerGroup
+                objectName: "assistantPlannerSwitch"
+                Layout.fillWidth: true
+                visible: root.session.isPlannerOpenCode
+                spacing: 6
+                StyledText {
+                    Layout.fillWidth: true
+                    text: "Planner"
+                    color: Colors.outline
+                    font.pixelSize: Styling.fontSize(-3)
+                    font.weight: Font.Medium
+                    font.letterSpacing: 1.2
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Repeater {
+                        model: ["Claude", "Codex"]
+                        delegate: Button {
+                            id: plannerChoice
+                            required property string modelData
+                            readonly property string name: modelData
+                            readonly property bool selected: root.session.plannerName === name
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 40
+                            padding: 10
+                            hoverEnabled: true
+                            opacity: enabled ? 1 : 0.45
+                            Accessible.name: "Planner " + name + (selected ? ", selected" : "")
+                            background: StyledRect {
+                                variant: plannerChoice.selected || plannerChoice.down ? "focus"
+                                    : plannerChoice.hovered || plannerChoice.visualFocus ? "common" : "transparent"
+                                radius: Styling.radius(4)
+                                border.width: plannerChoice.selected || plannerChoice.visualFocus ? Config.controlBorderWidth : 0
+                                border.color: Qt.alpha(Colors.primary, plannerChoice.visualFocus && !plannerChoice.selected ? 0.85 : 0.4)
+                            }
+                            contentItem: RowLayout {
+                                spacing: 8
+                                StyledText {
+                                    Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: plannerChoice.name
+                                    color: Colors.overSurface
+                                    font.pixelSize: Styling.fontSize(-1)
+                                    font.weight: plannerChoice.selected ? Font.DemiBold : Font.Medium
+                                    elide: Text.ElideRight
+                                }
+                                StyledText {
+                                    Layout.preferredWidth: 16
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: plannerChoice.selected ? "✓" : ""
+                                    color: Colors.primary
+                                    font.pixelSize: Styling.fontSize(1)
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+                            StyledToolTip {
+                                show: plannerChoice.hovered
+                                tooltipText: "Switching planner starts a new chat with the other model"
+                            }
+                            onClicked: root.session.setPlanner(name.toLowerCase())
+                        }
+                    }
+                }
+            }
             ColumnLayout {
                 id: autoModelGroup
                 Layout.fillWidth: true
