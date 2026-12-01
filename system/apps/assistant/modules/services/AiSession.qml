@@ -294,7 +294,7 @@ Scope {
 
         let restored = findAgent(currentAgentId);
         if (!restored) {
-            let preferred = Config.ai && Config.ai.defaultAgent ? Config.ai.defaultAgent : "codex";
+            let preferred = Config.ai && Config.ai.defaultAgent ? Config.ai.defaultAgent : "claude-opencode";
             restored = findAgent(preferred) || models[0];
         }
         if (restored) {
@@ -3391,7 +3391,7 @@ for path in files:
         refreshAgents();
         let preferred = preferredAgentId || StateService.get(
             "lastAiAgent",
-            Config.ai && Config.ai.defaultAgent ? Config.ai.defaultAgent : "codex"
+            Config.ai && Config.ai.defaultAgent ? Config.ai.defaultAgent : "claude-opencode"
         );
         let agent = findAgent(preferred) || models[0];
         if (agent) {

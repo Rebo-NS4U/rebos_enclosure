@@ -714,7 +714,7 @@ Singleton {
         adapter: JsonAdapter {
             property bool enabled: true
             property bool sidebarEnabled: true
-            property string defaultAgent: "codex"
+            property string defaultAgent: "claude-opencode"
             property string workingDirectory: ""
             property list<var> agents: [
                 {
@@ -745,7 +745,7 @@ Singleton {
                     break;
                 }
             }
-            aiLoader.adapter.defaultAgent = "codex";
+            if (!aiLoader.adapter.defaultAgent || aiLoader.adapter.defaultAgent === "codex") aiLoader.adapter.defaultAgent = "claude-opencode";
             aiLoader.adapter.agents = [Object.assign({}, codex, {authMethod: "chat-gpt"})];
         });
     }

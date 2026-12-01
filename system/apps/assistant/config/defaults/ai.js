@@ -4,7 +4,7 @@ var data = {
 
     "enabled": true,
     "sidebarEnabled": true,
-    "defaultAgent": "codex",
+    "defaultAgent": "claude-opencode",
     "workingDirectory": "",
     "agents": [
         {
