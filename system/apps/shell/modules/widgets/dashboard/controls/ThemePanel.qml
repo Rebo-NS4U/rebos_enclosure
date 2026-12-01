@@ -188,11 +188,14 @@ Item {
                         Layout.fillWidth: true
                     }
 
-                    HalftoneSettings {
+                    Loader {
+                        // Only built while the halftone style is shown.
+                        active: visible
                         visible: (!root.tabbedNavigation || root.navigationTab === "style") && Styling.shellStyle === "cmyk-halftone"
                         property string settingsAnchor: "halftone"
                         Layout.fillWidth: true
                         objectName: "theme-group-halftone"
+                        sourceComponent: HalftoneSettings {}
                     }
 
 
@@ -225,8 +228,11 @@ Item {
                             onToggled: checked => wallpaperGroup.manager?.setOrbitEnabled(checked)
                         }
 
-                        OrbitWallpaperSettings {
-                            visible: wallpaperGroup.orbitEnabled
+                        Loader {
+                            // Only built while the Orbit wallpaper is enabled.
+                            active: wallpaperGroup.orbitEnabled
+                            visible: active
+                            sourceComponent: OrbitWallpaperSettings {}
                         }
 
                         WallpaperSettings {
