@@ -137,6 +137,20 @@ ShellRoot {
             check(session.modelTurnCounts["claude-3-7-sonnet"] === 3, "failed switch counts on the current model");
             endTurn();
 
+            // A real send flags the turn as loading before dispatch; the auto
+            // switch must still go through.
+            session.isLoading = true;
+            session.agentTurnActive = true;
+            session.autoModelOverridden = false;
+            queue("find the root cause of this race condition across the module and propose an architecture fix");
+            check(session.syntheticEnvelope.method === "session/set_config_option" || session.syntheticEnvelope.method === "session/set_model",
+                "auto switch is requested while the send is loading: " + session.syntheticEnvelope.method);
+            session.pendingSessionModelId = "";
+            session.autoModelSwitchPending = "";
+            session.queuedPrompt = null;
+            session.isLoading = false;
+            endTurn();
+
             // No switch while a turn is active.
             session.agentTurnActive = true;
             queue("what is 2+2?");

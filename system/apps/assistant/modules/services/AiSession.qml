@@ -1544,7 +1544,10 @@ Scope {
     }
 
     function setSessionModel(modelId, manual) {
-        if (waitingForCodexSignIn || !sessionReady || isBusy || switchingSessionModel || !modelId || modelId === currentSessionModelId)
+        // Auto switches (manual === false) run after sendMessage has already
+        // flagged the turn as loading, so they must not be blocked by isBusy.
+        let busyBlocks = isBusy && !(manual === false && isLoading && queuedPrompt && activePromptRequestId < 0 && !toolRunning);
+        if (waitingForCodexSignIn || !sessionReady || busyBlocks || switchingSessionModel || !modelId || modelId === currentSessionModelId)
             return;
         if (!sessionModels.some(model => model.modelId === modelId)) {
             modelSwitchError = "This model is no longer available. Reopen the model list.";
