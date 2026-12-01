@@ -37,11 +37,15 @@ ShellRoot {
             // Labels and the default usage summary.
             session.currentAgentId = "opencode";
             check(session.usageBackendLabel === "OpenCode", "usage label: " + session.usageBackendLabel);
-            check(session.planUsageSummary === "OpenCode: not checked", "default summary: " + session.planUsageSummary);
+            check(session.planUsageSummary === "OpenCode: connected", "default summary: " + session.planUsageSummary);
+            check(session.showsContextUsage === true, "opencode shows context usage");
             check(session.contextUsageSummary().indexOf("OpenCode: ") === 0, "context label");
+            // An ACP usage_update feeds the context usage display like Claude.
+            session.handleSessionUpdate({update: {sessionUpdate: "usage_update", used: 12500, size: 131072,
+                cost: {amount: 0.42, currency: "USD"}}});
+            check(session.contextUsageSummary() === "OpenCode: 12500 / 131072 tokens (10%)",
+                "usage_update summary: " + session.contextUsageSummary());
             // The usage helper payload for the plain OpenCode backend.
-            session.contextUsed = 12500;
-            session.contextSize = 131072;
             session.applyPlanUsage({kind: "opencode", checkedAt: 1700000000,
                 opencode: {windows: [{label: "5-hour", usedPercent: 29, limited: false, resetsAt: "2026-11-25T18:00:00Z"},
                                      {label: "Weekly", usedPercent: 58, limited: false}]},
@@ -53,7 +57,7 @@ ShellRoot {
             check(session.planUsageDetails.indexOf("OpenCode Go") === 0, "details header");
             check(session.planUsageDetails.indexOf("29% used") !== -1, "window line");
             check(session.planUsageDetails.indexOf("OpenCode today: 5 steps in 2 sessions") !== -1, "stats line");
-            check(session.planUsageDetails.indexOf("This session: 12.5k / 131.1k context tokens (10%)") !== -1,
+            check(session.planUsageDetails.indexOf("This session: 12.5k / 131.1k context tokens (10%) · $0.42 API-equivalent") !== -1,
                 "session context line");
             // Mode routes and the current mode come with the plain backend too.
             session.applyPlanUsage({kind: "opencode", checkedAt: 1700000000,
@@ -71,6 +75,8 @@ ShellRoot {
                 rawInput: {command: "opencode run --standalone --agent quick \"Execute .plans/a.md\""}});
             check(session.openCodeActiveMode === "quick" && session.openCodeModeText === "Quick · Qwen 3.8 Flash"
                 && session.openCodeModeState.indexOf("Running") === 0, "delegated runs update the mode chip");
+            check(session.usesOpenCodeModes && !session.isClaudeOpenCode && session.openCodeRuns.length === 0,
+                "plain OpenCode uses the OpenCode activity tab without the Claude tab");
             check(session.findAgent("opencode").description.indexOf("plan and review") !== -1
                 && session.findAgent("opencode").installHint.indexOf("research agents") !== -1,
                 "agent entry describes the planner workflow");

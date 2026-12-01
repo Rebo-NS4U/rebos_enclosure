@@ -474,9 +474,9 @@ Scope {
     property string sessionCostCurrency: ""
     readonly property bool geminiPlanUsage: currentAgentId === "google" || currentAgentId === "gemini"
     readonly property bool usesContextUsage: currentAgentId === "deepseek" || currentAgentId === "ollama"
-    // Claude Code reports usage and compacts its own context (/compact), so it
-    // shows usage without Dweebo's local compaction.
-    readonly property bool showsContextUsage: usesContextUsage || isClaude
+    // Claude Code and OpenCode report usage and compact their own context
+    // (/compact), so they show usage without Dweebo's local compaction.
+    readonly property bool showsContextUsage: usesContextUsage || isClaude || isOpenCode
     readonly property int compactionThresholdPercent: 70
     property bool contextCompactionPending: false
     property string contextCompactionSummary: ""
@@ -541,13 +541,11 @@ Scope {
         // guaranteed to be refreshed inside this change handler.
         let gemini = currentAgentId === "google" || currentAgentId === "gemini";
         let opencode = currentAgentId === "opencode";
-        let context = currentAgentId === "deepseek" || currentAgentId === "ollama" || isClaude;
+        let context = currentAgentId === "deepseek" || currentAgentId === "ollama" || isClaude || opencode;
         if (gemini)
             planUsageSummary = "Gemini: Ready";
-        else if (opencode)
-            planUsageSummary = "OpenCode: not checked";
         else if (context)
-            planUsageSummary = (currentAgentId === "deepseek" ? "DeepSeek" : isClaude ? "Claude Code" : "Ollama") + ": connected";
+            planUsageSummary = (currentAgentId === "deepseek" ? "DeepSeek" : isClaude ? "Claude Code" : opencode ? "OpenCode" : "Ollama") + ": connected";
         else
             planUsageSummary = "Codex remaining: not checked";
     }
@@ -592,7 +590,6 @@ Scope {
 
     property bool usageRequestedInChat: false
     readonly property bool checkingPlanUsage: planUsageProcess.running
-    readonly property string openCodeLaunchScript: Qt.resolvedUrl("../../scripts/opencode_launch.py").toString().replace(/^file:\/\//, "")
     readonly property string usageScript: Qt.resolvedUrl("../../scripts/ai_plan_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string claudeOpenCodeUsageScript: Qt.resolvedUrl("../../scripts/claude_opencode_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string questionsScript: Qt.resolvedUrl("../../scripts/ai_questions.py").toString().replace(/^file:\/\//, "")
