@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
-import Quickshell.Widgets
 import qs.modules.theme
 import qs.config
 import qs.modules.services
@@ -29,9 +28,9 @@ Popup {
     // Keep clear air from the sidebar edges so the popup never sits flush.
     readonly property int edgeMargin: 16
     width: Math.min(400, Math.max(240, (parent ? parent.width : 400) - edgeMargin * 2))
-    // Height: Header (48) + Spacing (12) + List (5 * 48 = 240) + Padding (8*2)
+    // Height: Header + Search + List (up to 5 * 48 = 240) + Padding
     height: Math.min(contentItem.implicitHeight + padding * 2, (parent ? parent.height : 600) - edgeMargin * 2)
-    padding: 16
+    padding: 12
 
     // Center in parent with guaranteed edge inset
     x: parent ? Math.max(edgeMargin, (parent.width - width) / 2) : edgeMargin
@@ -40,6 +39,7 @@ Popup {
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    transformOrigin: Item.Center
 
     onOpened: {
         searchInput.focusInput();
@@ -125,25 +125,133 @@ Popup {
         modelList.currentIndex = -1;
     }
 
+    Overlay.modal: Rectangle {
+        color: Qt.alpha(Colors.background, 0.56)
+    }
+
     background: StyledRect {
         variant: "popup"
-        radius: Config.roundness
+        radius: Styling.radius(8)
+        border.width: Config.controlBorderWidth
+        border.color: Qt.alpha(Colors.primary, 0.18)
+    }
+
+    enter: Transition {
+        enabled: Config.animDuration > 0
+        ParallelAnimation {
+            NumberAnimation {
+                target: root
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: Math.min(150, Motion.enter)
+                easing.type: Motion.enterCurve
+            }
+            NumberAnimation {
+                target: root
+                property: "scale"
+                from: 0.96
+                to: 1
+                duration: Math.min(150, Motion.enter)
+                easing.type: Motion.enterCurve
+            }
+        }
+    }
+
+    exit: Transition {
+        enabled: Config.animDuration > 0
+        ParallelAnimation {
+            NumberAnimation {
+                target: root
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: Math.min(150, Motion.exit)
+                easing.type: Motion.exitCurve
+            }
+            NumberAnimation {
+                target: root
+                property: "scale"
+                from: 1
+                to: 0.97
+                duration: Math.min(150, Motion.exit)
+                easing.type: Motion.exitCurve
+            }
+        }
     }
 
     contentItem: ColumnLayout {
         spacing: 12
 
-        // Search Header
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 28
+            spacing: 12
+
+            StyledText {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                text: root.agentSelection ? "CHOOSE AGENT" : "CHOOSE MODEL"
+                font.pixelSize: Styling.fontSize(-3)
+                font.weight: Font.Medium
+                font.letterSpacing: 1.2
+                color: Colors.outline
+                elide: Text.ElideRight
+            }
+
+            Button {
+                id: closeButton
+                Layout.preferredWidth: 28
+                Layout.preferredHeight: 28
+                Layout.alignment: Qt.AlignVCenter
+                padding: 0
+                hoverEnabled: true
+                activeFocusOnTab: true
+                Accessible.name: root.agentSelection ? "Close agent selector" : "Close model selector"
+
+                contentItem: StyledText {
+                    text: "×"
+                    color: closeButton.hovered || closeButton.visualFocus ? Colors.primary : Colors.outline
+                    font.pixelSize: Styling.fontSize(1)
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                background: StyledRect {
+                    variant: closeButton.hovered || closeButton.visualFocus ? "focus" : "transparent"
+                    radius: Styling.radius(4)
+                    border.width: closeButton.visualFocus ? Config.controlBorderWidth : 0
+                    border.color: Colors.primary
+                }
+
+                StyledToolTip {
+                    show: closeButton.hovered
+                    tooltipText: "Close"
+                }
+
+                onClicked: root.close()
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 40
             spacing: 8
 
             SearchInput {
                 id: searchInput
                 Layout.fillWidth: true
-                placeholderText: "Search agents..."
-                iconText: "" // Removed icon as requested
+                Layout.preferredHeight: 40
+                placeholderText: root.agentSelection ? "Search agents…" : "Search models…"
+                iconText: "⌕"
+                variant: "common"
+                radius: Styling.radius(4)
+                border.width: Config.controlBorderWidth
+                border.color: Qt.alpha(Colors.primary, searchInput.inputActiveFocus ? 0.7 : searchHover.hovered ? 0.35 : 0.18)
+
+                HoverHandler {
+                    id: searchHover
+                }
 
                 onSearchTextChanged: text => {
                     root.updateFilteredModels();
@@ -182,7 +290,7 @@ Popup {
                 }
             }
 
-            // Refresh Button (Interactive)
+            // Refresh remains a two-step action so an accidental click cannot reload agents.
             Button {
                 id: refreshBtn
 
@@ -195,29 +303,28 @@ Popup {
                     }
                 }
 
-                Layout.preferredWidth: confirming ? 112 : 48
-                Layout.preferredHeight: 48
+                Layout.preferredWidth: confirming ? 96 : 40
+                Layout.preferredHeight: 40
 
                 Behavior on Layout.preferredWidth {
                     enabled: Config.animDuration > 0
                     NumberAnimation {
-                        duration: Config.animDuration
-                        easing.type: Easing.OutCubic
+                        duration: Motion.feedback
+                        easing.type: Motion.feedbackCurve
                     }
                 }
 
                 flat: true
-                padding: 0
-
-                // Allow focus via Tab
+                padding: 4
+                hoverEnabled: true
                 activeFocusOnTab: true
+                Accessible.name: refreshBtn.confirming
+                    ? (root.agentSelection ? "Confirm refresh agents" : "Confirm refresh models")
+                    : (root.agentSelection ? "Refresh agents" : "Refresh models")
 
                 contentItem: RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 8
                     spacing: 8
 
-                    // Icon (Left Aligned)
                     Item {
                         Layout.preferredWidth: 32
                         Layout.preferredHeight: 32
@@ -231,42 +338,32 @@ Popup {
                             text: Ai.activeSession.fetchingModels ? Icons.circleNotch : (refreshBtn.confirming ? Icons.sync : Icons.arrowCounterClockwise)
                             font.family: Icons.font
                             font.pixelSize: 20
-                            color: refreshBtn.confirming ? Styling.srItem("primary") : Styling.srItem("overprimary")
+                            color: refreshBtn.confirming || refreshBtn.hovered || refreshBtn.visualFocus ? Colors.primary : Colors.outline
 
                             RotationAnimation on rotation {
                                 loops: Animation.Infinite
                                 from: 0
                                 to: 360
                                 duration: 1000
-                                running: Ai.activeSession.fetchingModels
+                                running: Ai.activeSession.fetchingModels && Config.animDuration > 0
                                 onRunningChanged: {
                                     if (!running) {
                                         refreshIcon.rotation = 0;
                                     }
                                 }
                             }
-
-                            Behavior on color {
-                                enabled: Config.animDuration > 0
-                                ColorAnimation {
-                                    duration: Config.animDuration / 2
-                                }
-                            }
                         }
                     }
 
-                    // Text Reveal (Right)
-                    Text {
-                        renderType: Text.NativeRendering
-                        font.hintingPreference: Font.PreferFullHinting
+                    StyledText {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         verticalAlignment: Text.AlignVCenter
                         text: "Refresh?"
-                        font.family: Config.theme.font
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
-                        color: Styling.srItem("primary")
+                        font.pixelSize: Styling.fontSize(-2)
+                        font.weight: Font.Medium
+                        color: Colors.primary
+                        elide: Text.ElideRight
 
                         opacity: refreshBtn.confirming ? 1 : 0
                         visible: opacity > 0
@@ -274,22 +371,18 @@ Popup {
                         Behavior on opacity {
                             enabled: Config.animDuration > 0
                             NumberAnimation {
-                                duration: Config.animDuration / 2
+                                duration: Motion.feedback
+                                easing.type: Motion.feedbackCurve
                             }
                         }
                     }
                 }
 
                 background: StyledRect {
-                    variant: parent.confirming ? "primary" : (parent.hovered || parent.activeFocus ? "focus" : "pane")
-                    radius: Math.max(0, Config.roundness)
-
-                    Behavior on color {
-                        enabled: Config.animDuration > 0
-                        ColorAnimation {
-                            duration: Config.animDuration / 2
-                        }
-                    }
+                    variant: refreshBtn.confirming || refreshBtn.down ? "focus" : refreshBtn.hovered || refreshBtn.visualFocus ? "common" : "transparent"
+                    radius: Styling.radius(4)
+                    border.width: Config.controlBorderWidth
+                    border.color: Qt.alpha(Colors.primary, refreshBtn.visualFocus ? 0.9 : refreshBtn.confirming ? 0.7 : refreshBtn.hovered ? 0.5 : 0.18)
                 }
 
                 onClicked: {
@@ -326,8 +419,8 @@ Popup {
             Behavior on contentY {
                 enabled: Config.animDuration > 0 && modelList.enableScrollAnimation && !modelList.moving
                 NumberAnimation {
-                    duration: Config.animDuration / 2
-                    easing.type: Easing.OutCubic
+                    duration: Motion.feedback
+                    easing.type: Motion.feedbackCurve
                 }
             }
 
@@ -349,38 +442,32 @@ Popup {
                 }
             }
 
-            // Highlight component - matches App Launcher pattern
-            highlight: Item {
-                width: modelList.width
-                height: 48
-
-                // Calculate Y position based on index (all items have same height)
-                y: modelList.currentIndex >= 0 ? modelList.currentIndex * 48 : 0
-
-                Behavior on y {
-                    enabled: Config.animDuration > 0
-                    NumberAnimation {
-                        duration: Config.animDuration / 2
-                        easing.type: Easing.OutCubic
-                    }
-                }
-
-                StyledRect {
-                    anchors.fill: parent
-                    variant: "primary"
-                    radius: Math.max(0, Config.roundness)
-                    visible: modelList.currentIndex >= 0
+            ScrollBar.vertical: ScrollBar {
+                id: modelScrollBar
+                width: 8
+                padding: 2
+                active: true
+                visible: modelList.contentHeight > modelList.height
+                background: null
+                contentItem: Rectangle {
+                    implicitWidth: 4
+                    implicitHeight: 48
+                    radius: Math.min(Styling.radius(4), implicitWidth / 2)
+                    color: Qt.alpha(Colors.primary, modelScrollBar.pressed ? 0.75 : modelScrollBar.hovered ? 0.5 : 0.28)
                 }
             }
-            highlightFollowsCurrentItem: false
 
             delegate: Button {
                 id: delegateBtn
+                required property var modelData
                 width: modelList.width
                 height: 48
                 flat: true
-                leftPadding: 8
-                rightPadding: 8
+                padding: 6
+                leftPadding: 10
+                rightPadding: 10
+                hoverEnabled: true
+                opacity: enabled ? 1 : 0.45
 
                 // Controlled by ListView's currentIndex via root.selectedIndex
                 property bool isSelected: ListView.isCurrentItem
@@ -388,21 +475,20 @@ Popup {
                     ? Ai.activeSession.currentSessionModelId === modelData.id
                     : Ai.activeSession.currentModel && Ai.activeSession.currentModel.id === modelData.id
 
-                contentItem: RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: delegateBtn.leftPadding
-                    anchors.rightMargin: delegateBtn.rightPadding
-                    spacing: 12
+                Accessible.name: modelData.name + (isActiveModel ? ", current model" : "")
+                Accessible.description: root.selectingSessionModel ? (modelData.description || "") : "ACP " + modelData.command.join(" ")
 
-                    // Icon
+                contentItem: RowLayout {
+                    spacing: 10
+
                     StyledRect {
                         id: iconRect
                         Layout.preferredWidth: 32
                         Layout.preferredHeight: 32
                         Layout.alignment: Qt.AlignVCenter
 
-                        variant: delegateBtn.isSelected ? "overprimary" : "common"
-                        radius: Styling.radius(-4)
+                        variant: "common"
+                        radius: Styling.radius(4)
 
                         property string finalIconSource: {
                             var src = "";
@@ -435,7 +521,7 @@ Popup {
                                 brightness: 1.0
                                 contrast: 0.0
                                 colorization: 1.0
-                                colorizationColor: iconRect.item
+                                colorizationColor: delegateBtn.isActiveModel ? Colors.primary : Colors.outline
                             }
                         }
 
@@ -464,103 +550,50 @@ Popup {
                             font.family: Icons.font
                             font.pixelSize: 18
                             visible: iconRect.finalIconSource.length === 0
-                            color: iconRect.item
-
-                            Behavior on color {
-                                enabled: Config.animDuration > 0
-                                ColorAnimation {
-                                    duration: Config.animDuration / 2
-                                    easing.type: Easing.OutCubic
-                                }
-                            }
-                        }
-
-                        Behavior on color {
-                            enabled: Config.animDuration > 0
-                            ColorAnimation {
-                                duration: Config.animDuration / 2
-                                easing.type: Easing.OutCubic
-                            }
+                            color: delegateBtn.isActiveModel ? Colors.primary : Colors.outline
                         }
                     }
 
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
-                        spacing: 2
+                        spacing: 3
 
-                        Text {
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferFullHinting
-                            text: modelData.name
-                            color: delegateBtn.isSelected ? Styling.srItem("primary") : (delegateBtn.isActiveModel ? Styling.srItem("overprimary") : Colors.overBackground)
-                            font.family: Config.theme.font
-                            font.pixelSize: 14
-                            font.weight: Font.Medium
+                        StyledText {
                             Layout.fillWidth: true
+                            text: modelData.name
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: delegateBtn.isActiveModel ? Font.DemiBold : Font.Medium
+                            color: Colors.overSurface
                             elide: Text.ElideRight
-
-                            Behavior on color {
-                                enabled: Config.animDuration > 0
-                                ColorAnimation {
-                                    duration: Config.animDuration / 2
-                                    easing.type: Easing.OutCubic
-                                }
-                            }
                         }
 
-                        Text {
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferFullHinting
-                            text: "ACP • " + modelData.command.join(" ")
-                            color: delegateBtn.isSelected ? Styling.srItem("primary") : Colors.outline
-                            font.family: Config.theme.font
-                            font.pixelSize: 11
+                        StyledText {
                             Layout.fillWidth: true
+                            visible: text.length > 0
+                            text: root.selectingSessionModel ? (modelData.description || "") : "ACP • " + modelData.command.join(" ")
+                            font.pixelSize: Styling.fontSize(-3)
+                            color: Colors.outline
                             elide: Text.ElideRight
-
-                            Behavior on color {
-                                enabled: Config.animDuration > 0
-                                ColorAnimation {
-                                    duration: Config.animDuration / 2
-                                    easing.type: Easing.OutCubic
-                                }
-                            }
                         }
                     }
 
-                    // Active Check
-                    Item {
-                        Layout.preferredWidth: 32
-                        Layout.preferredHeight: 32
+                    StyledText {
+                        Layout.preferredWidth: 16
                         Layout.alignment: Qt.AlignVCenter
-
-                        Text {
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferFullHinting
-                            anchors.centerIn: parent
-                            text: Icons.accept
-                            font.family: Icons.font
-                            font.pixelSize: 16
-                            // On primary highlight, color should be readable. srPrimary itemColor usually contrasts well.
-                            color: delegateBtn.isSelected ? Styling.srItem("primary") : Styling.srItem("overprimary")
-                            visible: delegateBtn.isActiveModel
-
-                            Behavior on color {
-                                enabled: Config.animDuration > 0
-                                ColorAnimation {
-                                    duration: Config.animDuration / 2
-                                    easing.type: Easing.OutCubic
-                                }
-                            }
-                        }
+                        text: delegateBtn.isActiveModel ? "✓" : ""
+                        color: Colors.primary
+                        font.pixelSize: Styling.fontSize(1)
+                        horizontalAlignment: Text.AlignHCenter
                     }
                 }
 
-                background:
-                // Background handled by ListView highlight
-                // We keep this empty or transparent
-                Item {}
+                background: StyledRect {
+                    variant: delegateBtn.isActiveModel || delegateBtn.down ? "focus" : delegateBtn.isSelected || delegateBtn.hovered || delegateBtn.visualFocus ? "common" : "transparent"
+                    radius: Styling.radius(4)
+                    border.width: delegateBtn.isActiveModel || delegateBtn.isSelected || delegateBtn.visualFocus ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, delegateBtn.visualFocus ? 0.9 : delegateBtn.isSelected || delegateBtn.hovered ? 0.5 : 0.4)
+                }
 
                 onClicked: {
                     root.selectModel(modelData);
@@ -573,6 +606,19 @@ Popup {
                     }
                 }
             }
+        }
+
+        StyledText {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 48
+            visible: root.filteredModels.length === 0
+            text: searchInput.text.length > 0 ? "No models match. Try another search."
+                : root.agentSelection ? "No agents available." : "No models available."
+            font.pixelSize: Styling.fontSize(-2)
+            color: Colors.outline
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.WordWrap
         }
     }
 }
