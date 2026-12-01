@@ -128,6 +128,7 @@ ColumnLayout {
                             id: plannerChoice
                             required property string modelData
                             readonly property string name: modelData
+                            readonly property string plannerId: name === "Codex" ? "codex-opencode" : "claude-opencode"
                             readonly property bool selected: root.session.plannerName === name
                             Layout.fillWidth: true
                             Layout.preferredHeight: 40
@@ -166,7 +167,7 @@ ColumnLayout {
                                 show: plannerChoice.hovered
                                 tooltipText: "Switching planner starts a new chat with the other model"
                             }
-                            onClicked: root.session.setPlanner(name.toLowerCase())
+                            onClicked: root.session.setPlanner(plannerId)
                         }
                     }
                 }

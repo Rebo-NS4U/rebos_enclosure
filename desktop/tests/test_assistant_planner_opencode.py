@@ -66,7 +66,15 @@ if (codexOpenCodeWorkflow.includes('Claude usage is the scarce budget')) throw E
         source = (ASSISTANT / 'modules/sidebar/AssistantSessionOptions.qml').read_text()
         self.assertIn('assistantPlannerSwitch', source)
         self.assertIn('setPlanner(', source)
+        self.assertIn('name === "Codex" ? "codex-opencode" : "claude-opencode"', source)
+        self.assertIn('setPlanner(plannerId)', source)
         self.assertIn('Planner · ', source)
+
+    def test_planner_switch_accepts_names_and_backend_ids(self):
+        source = (ASSISTANT / 'modules/services/AiSession.qml').read_text()
+        self.assertIn('choice === "codex" || choice === "codex-opencode"', source)
+        self.assertIn('choice === "claude" || choice === "claude-opencode"', source)
+        self.assertIn('if (!id) return;', source)
 
 
 if __name__ == '__main__':

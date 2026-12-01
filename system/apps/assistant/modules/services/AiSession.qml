@@ -342,7 +342,11 @@ Scope {
     // cancels any running turn and starts a fresh chat, like setModel.
     function setPlanner(planner) {
         if (!isPlannerOpenCode) return;
-        let id = planner === "codex" ? "codex-opencode" : "claude-opencode";
+        let choice = String(planner || "").toLowerCase();
+        let id = choice === "codex" || choice === "codex-opencode"
+            ? "codex-opencode"
+            : choice === "claude" || choice === "claude-opencode" ? "claude-opencode" : "";
+        if (!id) return;
         if (id === currentAgentId) return;
         setModel(id);
     }
