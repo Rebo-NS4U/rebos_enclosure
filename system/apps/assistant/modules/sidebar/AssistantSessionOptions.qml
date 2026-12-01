@@ -17,6 +17,7 @@ ColumnLayout {
     readonly property bool autoModelActive: session.autoModel && !session.autoModelOverridden
     readonly property var modeOption: options.find(option => option.id === "mode" || option.category === "mode") || null
     onSessionChanged: expanded = false
+    Keys.onEscapePressed: expanded = false
     onVisibleChanged: { if (!visible) expanded = false; }
 
     function choiceName(option) {
@@ -197,7 +198,8 @@ ColumnLayout {
                                 required property var modelData
                                 readonly property bool selected: modelData.value === group.modelData.currentValue
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 40
+                                readonly property string detail: modelData.description || ""
+                                Layout.preferredHeight: detail.length > 0 ? 54 : 40
                                 // Claude Code accepts a mode change mid-turn; other settings wait.
                                 enabled: root.session.sessionReady && !root.session.pendingConfigOptionId
                                     && (group.isMode || !root.session.isBusy)
@@ -214,14 +216,27 @@ ColumnLayout {
                                 }
                                 contentItem: RowLayout {
                                     spacing: 8
-                                    StyledText {
+                                    ColumnLayout {
                                         Layout.fillWidth: true
                                         Layout.alignment: Qt.AlignVCenter
-                                        text: choice.modelData.name || String(choice.modelData.value)
-                                        color: Colors.overSurface
-                                        font.pixelSize: Styling.fontSize(-1)
-                                        font.weight: choice.selected ? Font.DemiBold : Font.Medium
-                                        elide: Text.ElideRight
+                                        spacing: 2
+                                        StyledText {
+                                            Layout.fillWidth: true
+                                            text: choice.modelData.name || String(choice.modelData.value)
+                                            color: Colors.overSurface
+                                            font.pixelSize: Styling.fontSize(-1)
+                                            font.weight: choice.selected ? Font.DemiBold : Font.Medium
+                                            elide: Text.ElideRight
+                                        }
+                                        StyledText {
+                                            Layout.fillWidth: true
+                                            visible: choice.detail.length > 0
+                                            text: choice.detail
+                                            color: Colors.outline
+                                            font.pixelSize: Styling.fontSize(-3)
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 1
+                                        }
                                     }
                                     StyledText {
                                         Layout.preferredWidth: 16
@@ -238,6 +253,7 @@ ColumnLayout {
                                 }
                                 onClicked: {
                                     if (!selected) root.session.setSessionConfigOption(group.modelData.id, modelData.value);
+                                    if (group.isMode) root.expanded = false;
                                 }
                             }
                         }
