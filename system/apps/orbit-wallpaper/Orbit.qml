@@ -1,6 +1,7 @@
 // Adapted from seg6/dotfiles, Folio Orbit.qml at 32b7e78.
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 import "PlanetFamilies.js" as Families
 import "OrbitColors.js" as OrbitColors
 import "OrbitStars.js" as OrbitStars
@@ -1417,9 +1418,10 @@ Item {
                     }
                 }
 
-                // Hover halo: an expanding ripple plus three pixel motes circling the
+                // Hover halo: an expanding ripple plus two rotating comet arcs around the
                 // planet. Exists only while hovered, and reuses the shared pulse clock.
                 Item {
+                    id: halo
                     objectName: "hover-halo"
                     anchors.centerIn: parent
                     // Cancel the parent's scale so the halo keeps true pixel size.
@@ -1450,23 +1452,46 @@ Item {
                         opacity: 0.35 * planet.focusLevel
                     }
 
-                    Item {
-                        anchors.centerIn: parent
-                        rotation: orbit.pulse * 70 + planet.roll * 360
+                    // Two counter-rotating arc sweeps with a fading comet tail. The
+                    // paths are static; rotation is a GPU transform, so nothing repaints.
+                    Repeater {
+                        model: [{r: 7, spin: 90, lead: 0.9, width: 1.6}, {r: 12, spin: -55, lead: 0.5, width: 1}]
 
-                        Repeater {
-                            model: 3
+                        Shape {
+                            id: sweep
+                            required property var modelData
+                            required property int index
+                            readonly property real reach: halo.edge + modelData.r
+                            width: 2 * reach + 4
+                            height: width
+                            x: -width / 2
+                            y: -height / 2
+                            rotation: orbit.pulse * modelData.spin + planet.roll * 360 + index * 120
+                            opacity: planet.focusLevel * modelData.lead
+                            preferredRendererType: Shape.CurveRenderer
 
-                            Rectangle {
-                                required property int index
-                                readonly property real angle: index * 2 * Math.PI / 3
-                                readonly property real reach: planet.surfaceRadius * (1 + 0.22 * planet.focusLevel) + 7
-                                width: 2
-                                height: 2
-                                x: Math.cos(angle) * reach - 1
-                                y: Math.sin(angle) * reach - 1
-                                color: orbit.visibleAccent
-                                opacity: planet.focusLevel * (0.65 + 0.35 * Math.cos(orbit.pulse * 5 + index * 2))
+                            // Tail first (dim, long), head on top (bright, short).
+                            ShapePath {
+                                strokeColor: Qt.alpha(orbit.visibleAccent, 0.35)
+                                strokeWidth: sweep.modelData.width
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                PathAngleArc {
+                                    centerX: sweep.width / 2; centerY: sweep.height / 2
+                                    radiusX: sweep.reach; radiusY: sweep.reach
+                                    startAngle: -110; sweepAngle: 80
+                                }
+                            }
+                            ShapePath {
+                                strokeColor: orbit.visibleAccent
+                                strokeWidth: sweep.modelData.width
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                PathAngleArc {
+                                    centerX: sweep.width / 2; centerY: sweep.height / 2
+                                    radiusX: sweep.reach; radiusY: sweep.reach
+                                    startAngle: -30; sweepAngle: 36
+                                }
                             }
                         }
                     }
