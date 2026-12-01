@@ -14,6 +14,7 @@ ColumnLayout {
     property bool expanded: false
     readonly property var session: Ai.activeSession
     readonly property var options: session.extraConfigOptions
+    readonly property bool autoModelActive: session.autoModel && !session.autoModelOverridden
     readonly property var modeOption: options.find(option => option.id === "mode" || option.category === "mode") || null
     onSessionChanged: expanded = false
     onVisibleChanged: { if (!visible) expanded = false; }
@@ -37,7 +38,8 @@ ColumnLayout {
         contentItem: RowLayout {
             spacing: 8
             StyledText {
-                text: root.modeOption ? "Mode" : "Settings"
+                text: root.modeOption ? "Mode" : root.options.length > 0 ? "Settings"
+                    : root.session.autoModelSupported ? "Auto model" : "Settings"
                 color: Colors.outline
                 font.pixelSize: Styling.fontSize(-2)
             }
@@ -45,7 +47,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: root.session.pendingConfigOptionId ? "Applying…"
                     : root.modeOption ? root.choiceName(root.modeOption)
-                    : root.options.map(option => root.choiceName(option)).join(" · ")
+                    : root.options.length > 0 ? root.options.map(option => root.choiceName(option)).join(" · ")
+                    : root.session.autoModelSupported ? (root.autoModelActive ? "✓ On" : "Off") : ""
                 color: Colors.overSurface
                 font.pixelSize: Styling.fontSize(-1)
                 font.weight: Font.DemiBold
@@ -77,6 +80,70 @@ ColumnLayout {
             anchors.top: parent.top
             anchors.margins: 10
             spacing: 10
+            ColumnLayout {
+                id: autoModelGroup
+                Layout.fillWidth: true
+                visible: root.session.autoModelSupported
+                spacing: 4
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: "Auto model"
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-2)
+                        font.weight: Font.DemiBold
+                    }
+                    Button {
+                        id: autoModelChoice
+                        readonly property bool selected: root.autoModelActive
+                        padding: 8
+                        Accessible.name: "Auto model, " + (selected ? "on" : "off")
+                            + (root.session.autoModelOverridden ? ", manual override" : "")
+                        background: StyledRect {
+                            variant: autoModelChoice.selected ? "focus"
+                                : autoModelChoice.hovered || autoModelChoice.visualFocus ? "common" : "transparent"
+                            radius: Styling.radius(4)
+                            border.width: autoModelChoice.selected ? Config.controlBorderWidth : 0
+                            border.color: Qt.alpha(Colors.primary, 0.4)
+                        }
+                        contentItem: StyledText {
+                            text: autoModelChoice.selected ? "✓ On" : "Off"
+                            color: autoModelChoice.selected ? Colors.primary : Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-2)
+                            opacity: autoModelChoice.enabled ? 1 : 0.5
+                        }
+                        StyledToolTip {
+                            show: autoModelChoice.hovered
+                            tooltipText: "Pick the model per prompt to save subscription quota; a manual model pick turns it off for this session"
+                        }
+                        onClicked: {
+                            const enabled = !selected;
+                            Config.setAiAutoModel(root.session.currentAgentId, enabled);
+                            root.session.autoModel = enabled;
+                            if (enabled) root.session.autoModelOverridden = false;
+                        }
+                    }
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: root.session.autoModelOverridden
+                    text: "Manual override — turn on to resume"
+                    color: Colors.outline
+                    font.pixelSize: Styling.fontSize(-3)
+                    elide: Text.ElideRight
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: root.session.autoModelDecision.length > 0
+                    text: root.session.autoModelDecision
+                    color: Colors.outline
+                    font.pixelSize: Styling.fontSize(-3)
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+            }
             Repeater {
                 model: root.options
                 delegate: ColumnLayout {

@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.config
 import "AiQuestions.js" as Questions
 import "DweeboDefaults.js" as Defaults
+import "AutoModel.js" as AutoModel
 import qs.modules.services
 
 // ACP client and chat-state adapter for the assistant sidebar.
@@ -61,6 +62,10 @@ Scope {
         let preset = codexPresets.find(item => item.id === value);
         if (currentAgentId !== "codex" || !preset || switchingCodexPreset
             || switchingSessionModel || ((isBusy || waitingForCodexSignIn) && !duringSetup)) return;
+        // A preset chosen in the UI opts this session out of auto model;
+        // duringSetup callers (state restore, auto switches) do not.
+        if (duringSetup !== true)
+            autoModelOverridden = true;
         codexPresetError = "";
         if (!sessionReady) {
             codexPreset = value;
@@ -120,6 +125,12 @@ Scope {
         if (previous && !codexPresetMatches(previous)) codexPreset = "";
         codexPresetError = message;
         resolveCodexResumeWarning();
+        // An auto-initiated switch that failed still sends the queued prompt
+        // on the current preset instead of failing the whole turn.
+        if (queuedPrompt && autoModelSwitchPending !== "") {
+            autoModelSwitchFailed(message, true);
+            return;
+        }
         if (queuedPrompt) {
             queuedPrompt = null;
             turnWatchdog.stop();
@@ -421,6 +432,22 @@ Scope {
     property string currentSessionModelId: ""
     property string pendingSessionModelId: ""
     property string modelSwitchError: ""
+    // Opt-in auto model: classify each queued prompt, switch tier before the
+    // turn is sent. Live per-session values; a manual pick sets the override
+    // until the user turns auto model on again.
+    property bool autoModel: autoModelConfigured
+    property bool autoModelOverridden: false
+    property string autoModelDecision: ""
+    property var autoModelMix: ({})
+    property var modelTurnCounts: ({})
+    property int recentFailures: 0
+    property string autoModelSwitchPending: ""
+    property string lastFailedPromptText: ""
+    readonly property bool autoModelSupported: isClaude || currentAgentId === "codex"
+    readonly property bool autoModelConfigured: Config.ai
+        ? (isClaude ? !!Config.ai.autoModelClaude
+           : currentAgentId === "codex" ? !!Config.ai.autoModelCodex : false)
+        : false
     readonly property bool switchingSessionModel: pendingSessionModelId.length > 0 || switchingCodexPreset
     readonly property string sessionModelName: {
         for (let i = 0; i < sessionModels.length; i++) {
@@ -569,11 +596,13 @@ Scope {
             return;
         }
         if (showsContextUsage) {
+            let mixLine = modelMixLine();
             planUsageSummary = contextUsageSummary();
             planUsageDetails = contextUsageSummary() + (currentAgentId === "deepseek"
                 ? "\nDeepSeek bills per token; this shows the session's tracked context usage."
                 : isClaude ? "\nClaude Code context usage for this session. Send /compact to compact it."
-                : "\nLocal model; this shows the session's tracked context usage.");
+                : "\nLocal model; this shows the session's tracked context usage.")
+                + (mixLine ? "\n" + mixLine : "");
             if (showInChat)
                 Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
             return;
@@ -613,6 +642,8 @@ Scope {
                 }
             }
             planUsageSummary = summaries.length ? summaries.join(" · ") : "Plan usage unavailable";
+            let modelMix = modelMixLine();
+            if (modelMix) details.push(modelMix);
             details.push("Checked " + new Date(data.checkedAt * 1000).toLocaleString());
             planUsageDetails = details.join("\n");
         }
@@ -726,6 +757,8 @@ Scope {
         lines = lines.concat(statsLines("OpenCode today", data.today), statsLines("OpenCode last 7 days", data.week));
         if (openCodeRoutesText) lines.push("Modes\n  " + openCodeRoutesText.split("\n").join("\n  "));
         lines.push("Current mode: " + openCodeModeText + " · " + openCodeModeState);
+        let modelMix = modelMixLine();
+        if (modelMix) lines.push(modelMix);
         lines.push("Checked " + new Date((data.checkedAt || 0) * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + " · click to refresh");
         planUsageDetails = lines.join("\n");
         if (usageRequestedInChat) {
@@ -757,6 +790,8 @@ Scope {
                 + Math.round(contextUsed * 100 / contextSize) + "%)");
         if (openCodeRoutesText) lines.push("Modes\n  " + openCodeRoutesText.split("\n").join("\n  "));
         lines.push("Current mode: " + openCodeModeText + " · " + openCodeModeState);
+        let modelMix = modelMixLine();
+        if (modelMix) lines.push(modelMix);
         lines.push("Checked " + new Date((data.checkedAt || 0) * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + " · click to refresh");
         planUsageDetails = lines.join("\n");
         if (usageRequestedInChat) {
@@ -894,7 +929,7 @@ Scope {
         "activePromptRequestId", "pendingSessionAction", "queuedPrompt", "agentStderrTail",
         "instructionSessionId", "instructionModeGuidance", "deliveredSharedInstructionVersion",
         "turnFailureHandled", "taskOutcome", "outcomeVersion", "outcomeFinding", "backendEvidence", "sessionConfigOptions", "sessionModels", "currentSessionModelId",
-        "pendingSessionModelId", "modelSwitchError", "availableCommands", "currentModeId",
+        "pendingSessionModelId", "modelSwitchError", "autoModelOverridden", "modelTurnCounts", "availableCommands", "currentModeId",
         "codexPreset", "pendingCodexPreset", "codexPresetError", "pendingCodexResumeWarning",
         "contextUsed", "contextSize", "sessionCost", "sessionCostCurrency",
         "activeAssistantMessageId", "activeAssistantIndex", "pendingPermissions", "isLoading",
@@ -1392,13 +1427,16 @@ Scope {
         }
     }
 
-    function setSessionModel(modelId) {
+    function setSessionModel(modelId, manual) {
         if (waitingForCodexSignIn || !sessionReady || isBusy || switchingSessionModel || !modelId || modelId === currentSessionModelId)
             return;
         if (!sessionModels.some(model => model.modelId === modelId)) {
             modelSwitchError = "This model is no longer available. Reopen the model list.";
             return;
         }
+        // A manual pick opts this session out of auto model until re-enabled.
+        if (manual !== false)
+            autoModelOverridden = true;
         codexPresetError = "";
         modelSwitchError = "";
         pendingSessionModelId = modelId;
@@ -1433,12 +1471,22 @@ Scope {
         pendingSessionModelId = "";
         if (currentSessionModelId !== modelId) {
             modelSwitchError = "The backend did not confirm the selected model.";
+            // An auto-initiated switch that was not confirmed still sends the
+            // queued prompt on the current model.
+            if (autoModelSwitchPending !== "")
+                autoModelSwitchFailed(modelSwitchError, true);
             return;
         }
         codexPreset = "";
         modelSwitchError = "";
+        // An auto-initiated switch that was confirmed resumes dispatch.
+        let autoDispatch = autoModelSwitchPending !== ""
+            && autoModelSwitchPending === modelId && queuedPrompt !== null;
+        autoModelSwitchPending = "";
         saveCurrentChat();
         bridgeDirty = true;
+        if (autoDispatch)
+            dispatchQueuedPrompt();
     }
 
     function formatRpcError(error) {
@@ -1467,6 +1515,10 @@ Scope {
         if (entry && (entry.kind === "set_model" || (entry.kind === "set_config_option" && entry.context.modelId))) {
             pendingSessionModelId = "";
             modelSwitchError = "Could not switch models: " + message;
+            // An auto-initiated switch that errored still sends the queued
+            // prompt on the current model.
+            if (autoModelSwitchPending !== "")
+                autoModelSwitchFailed(modelSwitchError, true);
             return;
         }
         if (entry && entry.kind === "set_config_option") {
@@ -1491,6 +1543,9 @@ Scope {
         taskOutcome = "Negative";
         outcomeFinding = "The backend reported a request failure.";
         turnFailureHandled = true;
+        // Auto model escalates after failed turns.
+        recentFailures++;
+        lastFailedPromptText = lastUserText();
         isLoading = false;
         agentTurnActive = false;
         toolRunning = false;
@@ -1577,6 +1632,15 @@ Scope {
             outcomeFinding = taskOutcome === "Positive" ? "The assistant explicitly reported task success; this is not independent verification."
                 : taskOutcome === "Negative" ? "The task was reported incomplete or the backend ended without completing the turn."
                 : taskOutcome === "Stopped" ? "The turn was cancelled." : "The turn ended without an explicit task outcome.";
+            // Auto model: a clean turn clears the failure streak, a failed
+            // turn grows it so the next prompt can escalate.
+            if (taskOutcome === "Positive") {
+                recentFailures = 0;
+                lastFailedPromptText = "";
+            } else if (taskOutcome === "Negative") {
+                recentFailures++;
+                lastFailedPromptText = lastUserText();
+            }
             if (message.id === activePromptRequestId)
                 activePromptRequestId = -1;
             turnWatchdog.stop();
@@ -2525,6 +2589,9 @@ Scope {
             return;
         const finding = outcome === "Hung" ? investigateStall() : message;
         turnFailureHandled = true;
+        // Auto model escalates after failures; remember what was retried.
+        recentFailures++;
+        lastFailedPromptText = lastUserText();
         cancelGeneration(false);
         taskOutcome = outcome || "Negative";
         outcomeFinding = finding;
@@ -2733,6 +2800,123 @@ Scope {
         ensureConnection({kind: "new", cwd: currentChatCwd});
     }
 
+    // ============================================
+    // AUTO MODEL (opt-in, Claude Code and Codex)
+    // ============================================
+
+    function lastUserText() {
+        for (let i = currentChat.length - 1; i >= 0; i--) {
+            let message = currentChat[i];
+            if (message && message.role === "user")
+                return message.content || "";
+        }
+        return "";
+    }
+
+    function autoModelName(id, isCodex) {
+        if (isCodex) {
+            let preset = codexPresets.find(item => item.id === id);
+            return preset ? (preset.name || id) : (id || "Custom Codex");
+        }
+        for (let i = 0; i < sessionModels.length; i++)
+            if (sessionModels[i].modelId === id)
+                return sessionModels[i].name || id;
+        return id || "Agent default";
+    }
+
+    function autoModelMixLabel(key) {
+        for (let i = 0; i < sessionModels.length; i++)
+            if (sessionModels[i].modelId === key)
+                return sessionModels[i].name || key;
+        let preset = codexPresets.find(item => item.id === key);
+        return preset ? (preset.name || key) : key;
+    }
+
+    function modelMixLine() {
+        let parts = [];
+        let keys = Object.keys(modelTurnCounts);
+        for (let i = 0; i < keys.length; i++)
+            parts.push(autoModelMixLabel(keys[i]) + "×" + modelTurnCounts[keys[i]]);
+        return parts.length ? "Model mix this session: " + parts.join(" · ") : "";
+    }
+
+    function recordAutoModelDecision(id, isCodex, tier, reason) {
+        autoModelDecision = autoModelName(id, isCodex) + " · " + reason;
+        // Attach the decision to the user message so the chat can show it per turn.
+        let chat = Array.from(currentChat);
+        for (let i = chat.length - 1; i >= 0; i--) {
+            if (chat[i] && chat[i].role === "user") {
+                chat[i] = Object.assign({}, chat[i], {autoModel: {
+                    modelId: isCodex ? "" : (id || ""),
+                    presetId: isCodex ? (id || "") : "",
+                    tier: tier,
+                    reason: reason
+                }});
+                currentChat = chat;
+                break;
+            }
+        }
+    }
+
+    function autoModelSwitchFailed(reason, redispatch) {
+        // The auto-initiated switch failed: keep the turn going on the
+        // current model and surface why.
+        let isCodex = currentAgentId === "codex";
+        let currentId = isCodex ? codexPreset : currentSessionModelId;
+        autoModelSwitchPending = "";
+        recordAutoModelDecision(currentId, isCodex, "", "auto switch failed: " + reason);
+        pushSystemMessage("Auto model: staying on " + autoModelName(currentId, isCodex) + " — " + reason);
+        if (redispatch) {
+            if (queuedPrompt) dispatchQueuedPrompt();
+            saveCurrentChat();
+            bridgeDirty = true;
+        }
+    }
+
+    function autoModelImageCount(attachments) {
+        let list = attachments || [];
+        let count = 0;
+        for (let i = 0; i < list.length; i++)
+            if (list[i] && list[i].base64) count++;
+        return count;
+    }
+
+    // Returns false when a model switch was started and dispatch must wait for
+    // its confirmation (which re-enters dispatchQueuedPrompt).
+    function applyAutoModelPick() {
+        let queued = queuedPrompt;
+        if (!queued) return true;
+        let isCodex = currentAgentId === "codex";
+        let currentId = isCodex ? codexPreset : currentSessionModelId;
+        let classification = AutoModel.classifyPrompt({
+            text: queued.text || "",
+            attachmentCount: (queued.attachments || []).length,
+            imageCount: autoModelImageCount(queued.attachments),
+            recentFailures: recentFailures,
+            retry: lastFailedPromptText !== "" && (queued.text || "") === lastFailedPromptText
+        });
+        let pick = AutoModel.pickModel(classification.tier, isCodex ? "codex" : "claude",
+            sessionModels, codexPresets, currentId);
+        let targetId = isCodex ? pick.presetId : pick.modelId;
+        if (targetId && targetId !== currentId && !switchingSessionModel) {
+            // Mark the queued prompt first so the confirmation re-entry sends
+            // instead of classifying again; one attempt per prompt.
+            autoModelSwitchPending = targetId;
+            queuedPrompt = Object.assign({}, queued, {autoModelAttemptedFor: targetId});
+            if (isCodex) setCodexPreset(targetId, true);
+            else setSessionModel(targetId, false);
+            if (isCodex ? pendingCodexPreset !== null : pendingSessionModelId !== "") {
+                recordAutoModelDecision(targetId, isCodex, classification.tier, pick.reason);
+                return false;
+            }
+            autoModelSwitchFailed(modelSwitchError || codexPresetError
+                || "the model switch could not start", false);
+            return true;
+        }
+        recordAutoModelDecision(targetId || currentId, isCodex, classification.tier, pick.reason);
+        return true;
+    }
+
     function dispatchQueuedPrompt() {
         if (!queuedPrompt || !sessionReady) return;
         if (contextCompactionPending && usesContextUsage) {
@@ -2747,6 +2931,14 @@ Scope {
                 return;
             }
         }
+        // Auto model: classify the queued prompt and switch tier before the
+        // turn is sent. Never while a turn is actually running, and only one
+        // attempt per queued prompt. With the switch off this is dead code.
+        if (autoModel && !autoModelOverridden && autoModelSupported && !toolRunning
+                && activePromptRequestId < 0 && !switchingSessionModel
+                && queuedPrompt && queuedPrompt.autoModelAttemptedFor === undefined
+                && !applyAutoModelPick())
+            return;
         let queued = queuedPrompt;
         queuedPrompt = null;
         let prompt = [];
@@ -2799,6 +2991,17 @@ Scope {
         if (activePromptRequestId < 0) {
             failActiveTurn("Connection lost before the message could be sent. Try again after reconnecting.");
             return;
+        }
+        // Count the model mix for every sent turn (auto on or off) so runs
+        // can be compared; autoModelMix counts only auto turns.
+        let mixKey = currentAgentId === "codex" ? codexPreset : (currentSessionModelId || "agent default");
+        let counts = Object.assign({}, modelTurnCounts);
+        counts[mixKey] = (counts[mixKey] || 0) + 1;
+        modelTurnCounts = counts;
+        if (autoModel && !autoModelOverridden) {
+            let mix = Object.assign({}, autoModelMix);
+            mix[mixKey] = (mix[mixKey] || 0) + 1;
+            autoModelMix = mix;
         }
         instructionSessionId = currentSessionId;
         deliveredSharedInstructionVersion = sharedInstructionVersion;

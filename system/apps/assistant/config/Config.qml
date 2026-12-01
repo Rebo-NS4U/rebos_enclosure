@@ -728,6 +728,8 @@ Singleton {
             property string sidebarPosition: "right"
             property string sidebarStyle: ""
             property bool sidebarPinnedOnStartup: false
+            property bool autoModelClaude: false
+            property bool autoModelCodex: false
         }
     }
 
@@ -837,6 +839,15 @@ Singleton {
 
     function setAiWorkingDirectory(path) {
         aiLoader.adapter.workingDirectory = path || "";
+    }
+
+    // Per-backend "Auto model" opt-in. Claude Code and Claude+OpenCode share
+    // the Claude key; only Codex uses its own.
+    function setAiAutoModel(agentId, enabled) {
+        if (agentId === "codex")
+            aiLoader.adapter.autoModelCodex = !!enabled;
+        else
+            aiLoader.adapter.autoModelClaude = !!enabled;
     }
 
     // Color helpers

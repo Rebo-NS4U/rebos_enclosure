@@ -922,7 +922,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignTop
-                        visible: Ai.activeSession.isClaude && Ai.activeSession.extraConfigOptions.length > 0
+                        visible: Ai.activeSession.autoModelSupported
                     }
                     AssistantModelPicker {
                         id: modelPicker
@@ -1689,7 +1689,8 @@ Item {
                                                     id: bubbleArea
                                                     // Full row width so bubbles can use most of the sidebar (no avatar column).
                                                     width: parent.width
-                                                    height: Math.max(bubble.height, 32) + (modelIndicator.visible ? modelIndicator.implicitHeight + 4 : 0)
+                                                    height: Math.max(bubble.height, 32) + (modelIndicator.visible ? modelIndicator.implicitHeight + 4
+                                                        : autoModelIndicator.visible ? autoModelIndicator.implicitHeight + 4 : 0)
                                                     hoverEnabled: true
                                                     acceptedButtons: Qt.NoButton
                                                     // Action rail (edit / copy / regenerate):
@@ -2233,6 +2234,28 @@ Item {
                                                             interval: 5000
                                                             onTriggered: retryMode = false
                                                         }
+                                                    }
+
+                                                    StyledText {
+                                                        renderType: Text.NativeRendering
+                                                        font.hintingPreference: Font.PreferFullHinting
+                                                        id: autoModelIndicator
+                                                        visible: isUser && !!modelData.autoModel
+                                                        text: modelData.autoModel
+                                                            ? "Auto: " + (modelData.autoModel.modelId || modelData.autoModel.presetId || "agent default")
+                                                                + (modelData.autoModel.reason ? " — " + modelData.autoModel.reason : "")
+                                                            : ""
+                                                        color: Colors.outline
+                                                        font.family: Config.theme.font
+                                                        font.pixelSize: Styling.fontSize(-3)
+                                                        elide: Text.ElideRight
+                                                        horizontalAlignment: Text.AlignRight
+                                                        width: Math.max(0, bubble.width - 4)
+
+                                                        anchors.top: bubble.bottom
+                                                        anchors.topMargin: 4
+                                                        anchors.right: bubble.right
+                                                        anchors.rightMargin: 4
                                                     }
                                                 }
                                             }

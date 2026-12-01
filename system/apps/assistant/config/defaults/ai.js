@@ -17,5 +17,7 @@ var data = {
     "sidebarWidth": 400,
     "sidebarPosition": "right",
     "sidebarStyle": "",
-    "sidebarPinnedOnStartup": false
+    "sidebarPinnedOnStartup": false,
+    "autoModelClaude": false,
+    "autoModelCodex": false
 }
