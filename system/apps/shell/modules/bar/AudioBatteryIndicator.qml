@@ -167,13 +167,16 @@ Item {
         }
 
         Item {
-            // Battery bar across the top, full at 80% charge.
+            // Battery bar capping the volume ring, full at 80% charge.
             id: batteryBar
             visible: Battery.available
-            y: Styling.spacing(3)
+            // volumeRing strokes at Styling.spacing(6) around the mic badge
+            // centre, so a bar of that ring's diameter, centred on the
+            // ring's top edge, reads as one badge with the ring.
+            y: micBadge.y + micBadge.height / 2 - Styling.spacing(6) - height / 2
             anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width * 0.6
-            height: Styling.spacing(3)
+            width: Styling.spacing(12)
+            height: Styling.spacing(2)
 
             Rectangle {
                 id: batteryTrack
@@ -193,13 +196,11 @@ Item {
 
             Text {
                 visible: Battery.isCharging
-                anchors.left: batteryTrack.right
-                anchors.leftMargin: Styling.spacing(1)
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.centerIn: batteryTrack
                 text: Icons.lightning
                 font.family: Icons.font
-                font.pixelSize: Styling.fontSize(-5)
-                color: root.batteryColor
+                font.pixelSize: Styling.fontSize(-6)
+                color: BarAppearance.foregroundColor
                 renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferFullHinting
             }
