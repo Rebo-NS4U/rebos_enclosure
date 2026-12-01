@@ -1417,6 +1417,61 @@ Item {
                     }
                 }
 
+                // Hover halo: an expanding ripple plus three pixel motes circling the
+                // planet. Exists only while hovered, and reuses the shared pulse clock.
+                Item {
+                    objectName: "hover-halo"
+                    anchors.centerIn: parent
+                    // Cancel the parent's scale so the halo keeps true pixel size.
+                    scale: 1 / Math.max(0.05, planet.scale)
+                    z: 2
+                    visible: planet.hoverLevel > 0
+                    readonly property real edge: planet.surfaceRadius * (1 + 0.22 * planet.focusLevel)
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 2 * (parent.edge + 5 + 16 * planet.focusLevel)
+                        height: width
+                        radius: width / 2
+                        color: "transparent"
+                        border.color: orbit.visibleAccent
+                        border.width: 1
+                        opacity: 0.55 * (1 - planet.focusLevel)
+                    }
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 2 * (parent.edge + 7)
+                        height: width
+                        radius: width / 2
+                        color: "transparent"
+                        border.color: orbit.visibleAccent
+                        border.width: 1
+                        opacity: 0.35 * planet.focusLevel
+                    }
+
+                    Item {
+                        anchors.centerIn: parent
+                        rotation: orbit.pulse * 70 + planet.roll * 360
+
+                        Repeater {
+                            model: 3
+
+                            Rectangle {
+                                required property int index
+                                readonly property real angle: index * 2 * Math.PI / 3
+                                readonly property real reach: planet.surfaceRadius * (1 + 0.22 * planet.focusLevel) + 7
+                                width: 2
+                                height: 2
+                                x: Math.cos(angle) * reach - 1
+                                y: Math.sin(angle) * reach - 1
+                                color: orbit.visibleAccent
+                                opacity: planet.focusLevel * (0.65 + 0.35 * Math.cos(orbit.pulse * 5 + index * 2))
+                            }
+                        }
+                    }
+                }
+
                 Rectangle {
                     anchors.centerIn: parent
                     width: 46 + Math.sin(orbit.pulse * 3) * 1.6
