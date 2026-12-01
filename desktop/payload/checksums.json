@@ -180,7 +180,7 @@
   "system/apps/assistant/modules/globals/GlobalStates.qml": "65293ed189717ae4bd31be9b180b7c6bfed8b50660a9504641331a45cbb7b495",
   "system/apps/assistant/modules/services/Ai.qml": "4cf3e018e7783db46dad6d80761d3b8b137099e728950ae045a1ad93abec2c50",
   "system/apps/assistant/modules/services/AiQuestions.js": "a3cc7e2c78e43281cef6f2b54a0863b360714c5b50cd5273060c1f9e70984d8e",
-  "system/apps/assistant/modules/services/AiSession.qml": "8bb89513b1c926d62a82f57615fd8009db1ec6765a0186fe8a43a5110595acb1",
+  "system/apps/assistant/modules/services/AiSession.qml": "bbce970bf56955a6bdf4628d66aeb006baee40e5fbd5948517e9cb01037d0dfb",
   "system/apps/assistant/modules/services/AutoModel.js": "eed5e20d4f89caf6016a21a18a73fe6a3ae4fbffb4a072cdf87aa4ac9d6fcd84",
   "system/apps/assistant/modules/services/DeepSeekBalance.qml": "46962570084d987539860877285a1500c716d608fc0ba1c20c9e5c057aaa6c03",
   "system/apps/assistant/modules/services/DweeboDefaults.js": "ed5a403ff51d9b6ca485039cfdc6a1990fcfa5d22c317e3227460920eb66e1f1",

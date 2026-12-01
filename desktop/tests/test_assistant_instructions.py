@@ -36,7 +36,7 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "claude-opencode", "codex", "deepseek", "google", "ollama", "opencode"]), "registered backend list");
+            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "claude-opencode", "codex", "codex-opencode", "deepseek", "google", "ollama", "opencode"]), "registered backend list");
             let stock = session.builtInAgents.find(item => item.id === "codex");
             let oldCommand = ["sh", "-lc", "CODEX_PATH=\"$(command -v codex)\" exec npx -y @agentclientprotocol/codex-acp"];
             check(JSON.stringify(session.normalizeAgent({command: oldCommand}, stock).command) === JSON.stringify(stock.command), "older stock launch commands adopt the current network settings");

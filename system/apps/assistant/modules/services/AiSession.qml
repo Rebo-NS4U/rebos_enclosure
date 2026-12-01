@@ -20,9 +20,15 @@ Scope {
     readonly property bool isCodex: currentAgentId === "codex"
     // Claude + OpenCode reuses the Claude Code backend with a planner/executor workflow.
     readonly property bool isClaudeOpenCode: currentAgentId === "claude-opencode"
+    // Codex + OpenCode runs the same workflow on the Codex backend. Codex ACP
+    // has no system-prompt append, so the workflow text rides with the
+    // per-turn standing preferences instead (see dispatchQueuedPrompt).
+    readonly property bool isCodexOpenCode: currentAgentId === "codex-opencode"
     readonly property bool isOpenCode: currentAgentId === "opencode"
+    // Both planner backends (Claude or Codex + OpenCode) share the workflow.
+    readonly property bool isPlannerOpenCode: isClaudeOpenCode || isCodexOpenCode
     // Both OpenCode backends share the planner/executor workflow and mode tracking.
-    readonly property bool usesOpenCodeModes: isClaudeOpenCode || isOpenCode
+    readonly property bool usesOpenCodeModes: isPlannerOpenCode || isOpenCode
     // Prompt Writer is a per-chat role on Claude Code, Codex or DeepSeek.
     property bool promptWriter: false
     readonly property var promptWriterEngines: ["claude", "codex", "deepseek"]
@@ -175,6 +181,14 @@ Scope {
 
     readonly property string claudeOpenCodeWorkflow: "Claude + OpenCode workflow: You are the planner, reviewer and debugger. OpenCode, running cheaper open models on the user's OpenCode Go plan, does the bulk work. Claude usage is the scarce budget, so delegate by default. Make only trivial edits yourself (about ten lines in one or two files); hand every larger change to OpenCode. Do not read widely yourself: for broad investigation (tracing code across many files, digging through logs, surveying a codebase) run opencode run --standalone --agent research \"Investigate <question> in <path>; do not edit files. Write findings with file:line references to /tmp/investigate-<topic>.md\", then read the report and verify only the lines your plan depends on. Otherwise investigate with grep and targeted line ranges. Keep plans compact (goal, files, steps, Done-when), keep replies short, and answer questions and explain yourself. Escalate to Opus only when the task needs it: for hard architecture or multi-component plans, a bug still unexplained after one investigation, an executor that failed two review rounds, or security-sensitive review, use the Agent tool with model \"opus\" (this delegation is authorized) and give it a focused brief and the relevant paths and reports; it returns the plan, diagnosis or review and you continue the workflow. Do routine planning, review and answers yourself. Choose the OpenCode mode yourself, without asking: executor for general code; ui for frontend work (components, layout, styling, QML/HTML/CSS); quick for mechanical work (renames, docs, config, boilerplate); research for web research needing more than two lookups. In plans, tag steps (hard) for difficult logic and (design) for visually demanding UI; OpenCode routes those steps to stronger models. For a larger code change in a git repository: 1) Write .plans/<short-task-name>.md in the repo root following ~/.claude/commands/handoff.md, including its Mode line (add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent <mode> \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: run the plan's Done-when checks first, then review the executor's commits with git diff --stat and read only the hunks that carry risk, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the same mode, at most two rounds. Then report what shipped, the mode used and the verification. For research: run opencode run --standalone --agent research \"<question>. Write the report to /tmp/research-<topic>.md\", read the report, spot-check the claims your answer depends on, and answer with its sources. If OpenCode is missing, signed out or out of allowance, say so and ask before doing the work yourself."
 
+    // Codex variant of the workflow above: Codex replaces Claude as the
+    // scarce-budget planner, and the Claude-only Opus escalation is dropped
+    // (Codex has no Agent tool with a model "opus" option).
+    readonly property string codexOpenCodeWorkflow: claudeOpenCodeWorkflow
+        .replace("Claude + OpenCode workflow:", "Codex + OpenCode workflow:")
+        .replace("Claude usage is the scarce budget", "Codex usage is the scarce budget")
+        .replace(" Escalate to Opus only when the task needs it: for hard architecture or multi-component plans, a bug still unexplained after one investigation, an executor that failed two review rounds, or security-sensitive review, use the Agent tool with model \"opus\" (this delegation is authorized) and give it a focused brief and the relevant paths and reports; it returns the plan, diagnosis or review and you continue the workflow.", "")
+
     readonly property string promptWriterWorkflow: "Prompt Writer: Your main job is to interview the user so their rough idea becomes a detailed, vivid prompt for another AI agent (such as the Dweebo backends Codex, Claude Code or OpenCode). Do this by asking questions first, and write the prompt only once the idea is sharp. Never carry out the task yourself: do not edit or create files, run commands that change anything, commit, or install. You may briefly read files or search the codebase only to ground your questions and the final prompt in real paths, names and constraints. Interview style: ask 3 to 5 short, concrete, numbered questions per round, one topic each, and offer a suggested answer or two where that helps the user decide quickly. Probe for the goal and why it matters, who or what it is for, the concrete look, feel, behaviour and examples, current state and relevant context, constraints, scope and non-goals, edge cases, and how success will be checked. Build on earlier answers, do not repeat questions, and skip anything the user already made clear. Ask the user's first round straight away, even for a detailed request, to pin down what is still fuzzy. After one to three rounds, or sooner if the user says to go ahead, write the prompt: it states the goal and why, vivid specifics drawn from the answers, relevant context, scope and non-goals, and concrete done-when checks. Describe outcomes, not step-by-step implementation, and leave design choices to the agent unless the user fixed them. Reply with the prompt in a single fenced code block, followed by at most two short lines of assumptions or open questions. When the user gives feedback on the prompt, ask a follow-up question if something is unclear, otherwise reply with the full revised prompt."
     // The native OpenCode ACP server takes no system-prompt append, so the
     // opencode agent's launch command passes the standing instructions and the
@@ -219,6 +233,15 @@ Scope {
             authMethod: "",
             installHint: "Sign in to Claude Code with `claude` and /login, install OpenCode and sign in with `opencode auth login`, and define an `executor` agent in ~/.config/opencode/opencode.json.",
             provider: "acp", api_format: "ACP", model: "claude"
+        },
+        {
+            id: "codex-opencode", name: "Codex + OpenCode",
+            description: "Codex plans and reviews; OpenCode Go models write the code",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/openai.svg"),
+            command: Defaults.data.codexCommand,
+            authMethod: "chat-gpt",
+            installHint: "Install Codex and Node.js, sign in with Codex, install OpenCode and run `opencode auth login`.",
+            provider: "acp", api_format: "ACP", model: "codex"
         },
         {
             id: "opencode", name: "OpenCode",
@@ -311,6 +334,17 @@ Scope {
             currentModel = restored;
             currentAgentId = restored.id;
         }
+    }
+
+    readonly property string plannerName: isCodexOpenCode ? "Codex" : "Claude"
+
+    // Switch the planner half of the Planner + OpenCode backend. Switching
+    // cancels any running turn and starts a fresh chat, like setModel.
+    function setPlanner(planner) {
+        if (!isPlannerOpenCode) return;
+        let id = planner === "codex" ? "codex-opencode" : "claude-opencode";
+        if (id === currentAgentId) return;
+        setModel(id);
     }
 
     function findAgent(value) {
@@ -481,7 +515,7 @@ Scope {
     readonly property int compactionThresholdPercent: 70
     property bool contextCompactionPending: false
     property string contextCompactionSummary: ""
-    readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : currentAgentId === "opencode" ? "OpenCode" : isClaude ? "Claude Code" : "Codex"
+    readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : currentAgentId === "opencode" ? "OpenCode" : currentAgentId === "codex-opencode" ? "Codex + OpenCode" : isClaude ? "Claude Code" : "Codex"
     function contextUsageSummary() {
         if (contextSize > 0)
             return usageBackendLabel + ": " + contextUsed + " / " + contextSize + " tokens (" + Math.round(contextUsed * 100 / contextSize) + "%)";
@@ -542,11 +576,11 @@ Scope {
         // guaranteed to be refreshed inside this change handler.
         let gemini = currentAgentId === "google" || currentAgentId === "gemini";
         let opencode = currentAgentId === "opencode";
-        let context = currentAgentId === "deepseek" || currentAgentId === "ollama" || isClaude || opencode;
+        let context = currentAgentId === "deepseek" || currentAgentId === "ollama" || isClaude || opencode || isCodexOpenCode;
         if (gemini)
             planUsageSummary = "Gemini: Ready";
         else if (context)
-            planUsageSummary = (currentAgentId === "deepseek" ? "DeepSeek" : isClaude ? "Claude Code" : opencode ? "OpenCode" : "Ollama") + ": connected";
+            planUsageSummary = (currentAgentId === "deepseek" ? "DeepSeek" : isCodexOpenCode ? "Codex + OpenCode" : isClaude ? "Claude Code" : opencode ? "OpenCode" : "Ollama") + ": connected";
         else
             planUsageSummary = "Codex remaining: not checked";
     }
@@ -598,11 +632,13 @@ Scope {
     readonly property string toolsScript: Qt.resolvedUrl("../../scripts/dweebo_tools.py").toString().replace(/^file:\/\//, "")
 
     function refreshPlanUsage(showInChat, fresh) {
-        if (isClaudeOpenCode || currentAgentId === "opencode") {
+        // Both planner backends share the usage chip; codex-opencode passes
+        // --opencode so it shows OpenCode Go usage and never starts Claude Code.
+        if (isPlannerOpenCode || currentAgentId === "opencode") {
             usageRequestedInChat = usageRequestedInChat || !!showInChat;
             if (!planUsageProcess.running) {
                 planUsageProcess.command = ["python3", claudeOpenCodeUsageScript]
-                    .concat(currentAgentId === "opencode" ? ["--opencode"] : [])
+                    .concat(isCodexOpenCode || currentAgentId === "opencode" ? ["--opencode"] : [])
                     .concat(showInChat || fresh ? ["--fresh"] : []);
                 planUsageProcess.running = true;
             }
@@ -711,7 +747,7 @@ Scope {
     Connections {
         target: root
         function onSessionReadyChanged() {
-            if (root.sessionReady && (root.isClaudeOpenCode || root.currentAgentId === "opencode")) Qt.callLater(() => root.refreshPlanUsage(false));
+            if (root.sessionReady && (root.isPlannerOpenCode || root.currentAgentId === "opencode")) Qt.callLater(() => root.refreshPlanUsage(false));
         }
     }
 
@@ -3043,6 +3079,10 @@ Scope {
         // session: Claude as a system-prompt append, Prompt Writer with its
         // workflow text, OpenCode through the launch instructions file.
         prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama" || isClaude || isOpenCode || isPromptWriter) ? [] : standingInstructions(mode, false);
+        // Codex ACP has no system-prompt append, so the codex-opencode
+        // workflow rides with the standing preferences on every turn.
+        if (isCodexOpenCode)
+            prompt.push({type: "text", text: codexOpenCodeWorkflow});
         if (prompt.length > 0) {
             let preferences = prompt.map(item => item.text || "").join("\n\n");
             prompt = [{type: "text", text: "Standing preferences (context only, not the current task):\n"
