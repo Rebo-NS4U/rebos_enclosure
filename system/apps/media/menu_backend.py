@@ -581,6 +581,10 @@ class Engine(app.Browser):  # pylint: disable=too-many-instance-attributes,too-m
         if not self.context:
             return False
         show, episodes, index, _ = self.context
+        if kind == 'skip-key':
+            if self.file_loaded and self.session is not None and self.duration > 0:
+                self.skip(event['seconds'])
+            return False
         if kind == 'file-loaded':
             Engine._event_loaded(self, event, token, self.context)
         elif kind == 'property-change':

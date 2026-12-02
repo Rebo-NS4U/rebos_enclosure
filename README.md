@@ -189,7 +189,8 @@ Run from the installer folder you cloned or extracted:
 ./update.sh
 ```
 
-The first command previews the update. Log out and back in after applying it.
+The first command previews the update. Run `rebos_shell reload` to reload the
+Quickshell panel immediately, or log out and back in to load the full desktop update.
 
 The updater fetches the current update engine before applying changes, including
 when selecting an older release. Apps keep using one installed copy at their

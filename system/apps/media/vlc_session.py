@@ -150,6 +150,7 @@ class VlcSession:  # pylint: disable=too-many-instance-attributes,too-many-publi
         self.logpath.parent.mkdir(parents=True, exist_ok=True)
         args = ['vlc', '--ignore-config', '--no-one-instance', '--no-media-library', '--no-loop', '--no-repeat',
                 '--qt-continue=0', '--no-qt-video-autoresize',
+                '--key-nav-left=', '--key-nav-right=',
                 '--no-video-title-show', '--osd', '--no-qt-privacy-ask', '--no-metadata-network-access', '--verbose=2',
                 '--extraintf=luaintf', '--lua-intf=media_browser',
                 '--http-host=127.0.0.1', '--http-port=' + str(port),
@@ -539,6 +540,8 @@ class VlcSession:  # pylint: disable=too-many-instance-attributes,too-many-publi
         self._poll_subtitles(state)
         whisper_active = self._publish_properties(state)
         self._render_caption(state, whisper_active)
+        if state.get('skip') in (-10, 10):
+            self.emit({'event': 'skip-key', 'seconds': state['skip']})
 
     def _wait_for_api(self):
         for _ in range(100):
@@ -570,7 +573,7 @@ class VlcSession:  # pylint: disable=too-many-instance-attributes,too-many-publi
                 if INPUT_ERROR.search(lines):
                     self.input_error = True
                 try:
-                    state = self.api()
+                    state = self.api('poll')
                 except (OSError, ValueError):
                     poll_failures += 1
                     if poll_failures >= 3:

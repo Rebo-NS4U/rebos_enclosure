@@ -70,6 +70,8 @@ PanelWindow {
             || (nextEpisodeAvailable && /Media Browser EOF/.test(playbackClient?.title ?? "")))
     readonly property bool nextOverlayVisible: ready && nextEpisodeAvailable && playbackWindowFocused
         && !opened && !GlobalStates.lockscreenVisible && !NiriService.overviewOpen
+    readonly property bool seekOverlayVisible: ready && seekAvailable && playbackWindowFocused
+        && !opened && !GlobalStates.lockscreenVisible && !NiriService.overviewOpen
     readonly property bool introOverlayVisible: ready && introAvailable && playbackWindowFocused
         && !opened && !GlobalStates.lockscreenVisible && !NiriService.overviewOpen
     onPlayerWindowPresentChanged: { if (playerWindowPresent) backendStarted = true; }
@@ -600,6 +602,8 @@ PanelWindow {
         id: nextOverlay
         offered: root.nextOverlayVisible
         introAvailable: root.introOverlayVisible
+        seekAvailable: root.seekOverlayVisible
+        seekTargetText: root.seekTargetText
         buttonLabel: root.nextEpisodeLabel
         destination: root.nextEpisodeTitle
         outputName: root.playbackClient?.monitor ?? ""

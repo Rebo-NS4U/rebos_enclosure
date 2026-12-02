@@ -20,6 +20,8 @@ PanelWindow {
     property var playerSize: [0, 0]
     property bool fullscreen: true
     property bool introAvailable: false
+    property bool seekAvailable: false
+    property string seekTargetText: ""
     signal skipIntro()
     signal activated()
 
@@ -59,6 +61,26 @@ PanelWindow {
             radius: Styling.radius(8)
         }
         onClicked: overlay.skipIntro()
+    }
+
+    StyledRect {
+        visible: overlay.seekAvailable && overlay.seekTargetText.length > 0
+        anchors {
+            horizontalCenter: parent.horizontalCenter
+            bottom: introButton.visible ? introButton.top : parent.bottom
+            bottomMargin: introButton.visible ? 6 : 90
+        }
+        implicitWidth: seekLabel.implicitWidth + 24
+        implicitHeight: seekLabel.implicitHeight + 14
+        variant: "bg"
+        radius: Styling.radius(8)
+        StyledText {
+            id: seekLabel
+            anchors.centerIn: parent
+            text: overlay.seekTargetText
+            font.bold: true
+            font.pixelSize: Styling.fontSize(4)
+        }
     }
 
     StyledRect {

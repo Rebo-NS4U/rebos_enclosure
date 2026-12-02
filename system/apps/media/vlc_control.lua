@@ -7,6 +7,15 @@ local marker = ""
 local channel = nil
 local fullscreen_pending = false
 local whisper_only = true
+-- VLC's unmodified Left and Right key codes (vlc_actions.h).
+local skip_keys = {[0x00210000]=-10, [0x00220000]=10}
+
+local function take_skip_key()
+    local core = vlc.object.libvlc()
+    local seconds = skip_keys[vlc.var.get(core, "key-pressed")]
+    if seconds then vlc.var.set(core, "key-pressed", 0) end
+    return seconds
+end
 
 local function input_value(name, default)
     local input = vlc.object.input()
@@ -65,8 +74,12 @@ local function handle(_, query)
         args[vlc.strings.decode_uri(key)] = vlc.strings.decode_uri(value:gsub("+", " "))
     end
     local command = args.command
+    local skip
     local ok, error_text = pcall(function()
-        if command == "load" then
+        if command == "poll" then
+            skip = take_skip_key()
+        elseif command == "load" then
+            take_skip_key()
             local data = json.decode(args.data or "{}")
             whisper_only = data.whisper_only ~= false
             fullscreen_pending = settings.fullscreen == true
@@ -133,6 +146,7 @@ local function handle(_, query)
         end
     end
     local data = status()
+    data.skip = skip
     data.ok = ok
     if not ok then data.error = "VLC could not apply the player command." end
     local encoded = json.encode(data)
