@@ -21,6 +21,7 @@
     ".config/gtk-4.0",
     ".config/kdeglobals",
     ".config/kitty",
+    ".config/lniri",
     ".config/niri",
     ".config/nvim",
     ".config/qt5ct",
@@ -50,7 +51,6 @@
     ".config/systemd/user/greeter-sync.path",
     ".config/systemd/user/greeter-sync.service",
     ".config/systemd/user/greeter-sync.timer",
-    ".config/systemd/user/wl-gammarelay.service",
     ".config/themes",
     ".config/vesktop/themes/rebos_shell.css",
     ".config/xdg-desktop-portal/niri-portals.conf",
@@ -92,28 +92,56 @@
     ".local/share/applications/rebos-shell-network.desktop",
     ".local/share/applications/rebos-shell-notes.desktop",
     ".local/share/applications/rebos-shell-notifications.desktop",
+    ".local/share/applications/rebos-shell-office.desktop",
+    ".local/share/applications/rebos-shell-office.desktop",
     ".local/share/applications/rebos-shell-power.desktop",
     ".local/share/applications/rebos-shell-projects.desktop",
     ".local/share/applications/rebos-shell-settings.desktop",
     ".local/share/applications/rebos-shell-sound.desktop",
+    ".local/share/applications/rebos-shell-scratchpad.desktop",
+    ".local/share/applications/rebos-shell-resource-monitor.desktop",
     ".local/share/applications/rebos-shell-system-monitor.desktop",
     ".local/share/applications/rebos-shell-wallpapers.desktop",
     ".local/share/applications/rebos-shell-weather.desktop",
     ".local/share/applications/thinkpad-fan-control.desktop",
     ".local/share/applications/wallpaper-switcher.desktop",
     ".local/share/applications/zotify-gui.desktop",
-    ".local/share/dbus-1/services/rs.wl-gammarelay.service",
     ".local/share/fonts/opendyslexic",
     ".local/share/fonts/phosphor",
     ".local/share/fonts/rebos_shell",
     ".local/share/icons/GoogleDot-Black",
+    ".local/share/wallpapers/Night Rail.png",
     ".local/share/wallpapers/Ismail Inceoglu - Seventeenth",
     ".local/share/wallpapers/Cycle Circle - Zombie012",
     ".local/share/wallpapers/My Wolpapors - Shared Album",
     "code/anime-streamer",
     "code/rebos-assistant",
     ".local/share/applications/rebos-shell-mousedash.desktop",
-    ".config/systemd/user/rebos-equalizer.service"
+    ".config/systemd/user/rebos-equalizer.service",
+    ".config/enclosure/orbit-wallpaper/Decode.frag",
+    ".config/enclosure/orbit-wallpaper/Decode.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/DepartureMono-LICENSE.txt",
+    ".config/enclosure/orbit-wallpaper/DepartureMono-Regular.otf",
+    ".config/enclosure/orbit-wallpaper/Dither.frag",
+    ".config/enclosure/orbit-wallpaper/Dither.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/Halftone.frag",
+    ".config/enclosure/orbit-wallpaper/Halftone.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/Orbit.qml",
+    ".config/enclosure/orbit-wallpaper/OrbitColors.js",
+    ".config/enclosure/orbit-wallpaper/OrbitPreferences.qml",
+    ".config/enclosure/orbit-wallpaper/OrbitStars.js",
+    ".config/enclosure/orbit-wallpaper/Planet.frag",
+    ".config/enclosure/orbit-wallpaper/Planet.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/PlanetFamilies.js",
+    ".config/enclosure/orbit-wallpaper/PlanetMesh.js",
+    ".config/enclosure/orbit-wallpaper/Ring.frag",
+    ".config/enclosure/orbit-wallpaper/Ring.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/Stars.frag",
+    ".config/enclosure/orbit-wallpaper/Stars.frag.qsb",
+    ".config/enclosure/orbit-wallpaper/focus-workspace.py",
+    ".config/enclosure/orbit-wallpaper/recolor-fallback.py",
+    ".config/enclosure/orbit-wallpaper/shell.qml",
+    ".local/share/wallpapers/Orbit.png"
   ],
   "layout": 2,
   "sources": {
@@ -183,6 +211,10 @@
     },
     ".config/kitty": {
       "source": "config/kitty",
+      "kind": "personal"
+    },
+    ".config/lniri": {
+      "source": "config/lniri",
       "kind": "personal"
     },
     ".config/niri": {
@@ -299,10 +331,6 @@
     },
     ".config/systemd/user/greeter-sync.timer": {
       "source": "system/services/user/greeter-sync.timer",
-      "kind": "managed"
-    },
-    ".config/systemd/user/wl-gammarelay.service": {
-      "source": "system/services/user/wl-gammarelay.service",
       "kind": "managed"
     },
     ".config/themes": {
@@ -465,6 +493,10 @@
       "source": "system/share/applications/rebos-shell-notes.desktop",
       "kind": "managed"
     },
+    ".local/share/applications/rebos-shell-office.desktop": {
+      "source": "system/share/applications/rebos-shell-office.desktop",
+      "kind": "managed"
+    },
     ".local/share/applications/rebos-shell-notifications.desktop": {
       "source": "system/share/applications/rebos-shell-notifications.desktop",
       "kind": "managed"
@@ -509,10 +541,6 @@
       "source": "system/share/applications/zotify-gui.desktop",
       "kind": "managed"
     },
-    ".local/share/dbus-1/services/rs.wl-gammarelay.service": {
-      "source": "system/share/dbus-1/services/rs.wl-gammarelay.service",
-      "kind": "managed"
-    },
     ".local/share/fonts/opendyslexic": {
       "source": "system/share/fonts/opendyslexic",
       "kind": "managed"
@@ -527,6 +555,10 @@
     },
     ".local/share/icons/GoogleDot-Black": {
       "source": "system/share/icons/GoogleDot-Black",
+      "kind": "managed"
+    },
+    ".local/share/wallpapers/Night Rail.png": {
+      "source": "system/share/wallpapers/Night Rail.png",
       "kind": "managed"
     },
     ".local/share/wallpapers/Ismail Inceoglu - Seventeenth": {
@@ -555,6 +587,110 @@
     },
     ".config/systemd/user/rebos-equalizer.service": {
       "source": "system/services/user/rebos-equalizer.service",
+      "kind": "managed"
+    },
+    ".local/share/applications/rebos-shell-scratchpad.desktop": {
+      "source": "system/share/applications/rebos-shell-scratchpad.desktop",
+      "kind": "managed"
+    },
+    ".local/share/applications/rebos-shell-resource-monitor.desktop": {
+      "source": "system/share/applications/rebos-shell-resource-monitor.desktop",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Decode.frag": {
+      "source": "system/apps/orbit-wallpaper/Decode.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Decode.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Decode.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/DepartureMono-LICENSE.txt": {
+      "source": "system/apps/orbit-wallpaper/DepartureMono-LICENSE.txt",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/DepartureMono-Regular.otf": {
+      "source": "system/apps/orbit-wallpaper/DepartureMono-Regular.otf",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Dither.frag": {
+      "source": "system/apps/orbit-wallpaper/Dither.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Dither.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Dither.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Halftone.frag": {
+      "source": "system/apps/orbit-wallpaper/Halftone.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Halftone.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Halftone.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Orbit.qml": {
+      "source": "system/apps/orbit-wallpaper/Orbit.qml",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/OrbitColors.js": {
+      "source": "system/apps/orbit-wallpaper/OrbitColors.js",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/OrbitPreferences.qml": {
+      "source": "system/apps/orbit-wallpaper/OrbitPreferences.qml",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/OrbitStars.js": {
+      "source": "system/apps/orbit-wallpaper/OrbitStars.js",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Planet.frag": {
+      "source": "system/apps/orbit-wallpaper/Planet.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Planet.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Planet.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/PlanetFamilies.js": {
+      "source": "system/apps/orbit-wallpaper/PlanetFamilies.js",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/PlanetMesh.js": {
+      "source": "system/apps/orbit-wallpaper/PlanetMesh.js",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Ring.frag": {
+      "source": "system/apps/orbit-wallpaper/Ring.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Ring.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Ring.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Stars.frag": {
+      "source": "system/apps/orbit-wallpaper/Stars.frag",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/Stars.frag.qsb": {
+      "source": "system/apps/orbit-wallpaper/Stars.frag.qsb",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/focus-workspace.py": {
+      "source": "system/apps/orbit-wallpaper/focus-workspace.py",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/recolor-fallback.py": {
+      "source": "system/apps/orbit-wallpaper/recolor-fallback.py",
+      "kind": "managed"
+    },
+    ".config/enclosure/orbit-wallpaper/shell.qml": {
+      "source": "system/apps/orbit-wallpaper/shell.qml",
+      "kind": "managed"
+    },
+    ".local/share/wallpapers/Orbit.png": {
+      "source": "system/share/wallpapers/Orbit.png",
       "kind": "managed"
     }
   }

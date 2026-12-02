@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.config
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
@@ -21,7 +22,6 @@ PanelWindow {
     property bool introAvailable: false
     property bool seekAvailable: false
     property string seekTargetText: ""
-    signal skip(string direction)
     signal skipIntro()
     signal activated()
 
@@ -33,7 +33,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "rebos_shell-playback-next"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: offered ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {
         item: overlay.offered ? nextCard : null
         regions: [Region { item: overlay.introAvailable ? introButton : null }]
@@ -86,22 +86,6 @@ PanelWindow {
     StyledRect {
         id: nextCard
         visible: overlay.offered
-        focus: overlay.offered
-        Keys.onLeftPressed: event => {
-            if (overlay.seekAvailable && event.modifiers === Qt.NoModifier) overlay.skip("back");
-            else event.accepted = false;
-        }
-        Keys.onRightPressed: event => {
-            if (overlay.seekAvailable && event.modifiers === Qt.NoModifier) overlay.skip("forward");
-            else event.accepted = false;
-        }
-        Keys.onPressed: event => {
-            if (overlay.offered && !event.isAutoRepeat
-                    && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
-                overlay.activated();
-                event.accepted = true;
-            }
-        }
         width: Math.min(360, overlay.width - 48)
         height: content.implicitHeight + 28
         x: Math.max(12, overlay.width - width - 24)
@@ -109,7 +93,7 @@ PanelWindow {
         variant: pointer.containsMouse ? "primary" : "bg"
         backgroundOpacity: 0.96
         radius: Styling.radius(12)
-        border.width: 1
+        border.width: Config.controlBorderWidth
         border.color: Colors.primary
         Accessible.role: Accessible.Button
         Accessible.name: overlay.buttonLabel + ": " + overlay.destination

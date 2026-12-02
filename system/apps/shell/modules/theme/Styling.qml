@@ -1,12 +1,19 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import qs.modules.globals
 import qs.config
 import qs.modules.theme
 import "ShellStyles.js" as ShellStyles
 
 Singleton {
     id: root
+    readonly property FontLoader dotTypeface: FontLoader {
+        source: root.shellStyle === "glyph" ? Qt.resolvedUrl("fonts/Doto.ttf") : ""
+    }
+    readonly property string displayFont: (shellStyle === "orbital" || orbit) ? "Departure Mono"
+        : dotTypeface.status === FontLoader.Ready ? dotTypeface.name : Config.theme.font
+    readonly property string titleFont: Config.theme.titleFont || displayFont
     readonly property string defaultFont: Config.defaultFont
 
     // Pipeline defaults for crisp UI text. QtRendering (distance-field) gives
@@ -19,7 +26,8 @@ Singleton {
         return Qt.rgba(value.r, value.g, value.b, opacity);
     }
 
-    readonly property string shellStyle: Config.theme?.shellStyle === "dithered" ? "quiet" : (Config.theme?.shellStyle ?? "glass")
+    readonly property var orbit: GlobalStates.wallpaperManager?.orbitSelected ? GlobalStates.wallpaperManager.orbitAppearance : null
+    readonly property string shellStyle: orbit ? "orbit-wallpaper" : Config.theme?.shellStyle === "dithered" ? "quiet" : (Config.theme?.shellStyle ?? "glass")
     readonly property bool unifiedStyle: shellStyle !== "custom"
     readonly property real ditherCellSize: ShellStyles.ditherCellSize(Config.theme.ditherStrength)
     readonly property real ditherEdgeWidth: Math.max(1, Math.round(ditherCellSize * 0.75))
@@ -47,15 +55,18 @@ Singleton {
         return styleConfig(shellStyle, variant);
     }
 
-    function styleConfig(style: string, variant: string): var {
+    function styleConfig(style, variant, buttonSurface, inputSurface) {
         const result = style === "custom" ? customRectConfig(variant) : ShellStyles.surface(style, variant, {
             background: Colors.background.toString(), foreground: Colors.overBackground.toString(),
             primary: Colors.primary.toString(), onPrimary: Colors.overPrimary.toString(),
             secondary: Colors.secondary.toString(), onSecondary: Colors.overSecondary.toString(),
             tertiary: Colors.tertiary.toString(), onTertiary: Colors.overTertiary.toString(),
             error: Colors.error.toString(), onError: Colors.overError.toString()
-        }, Config.theme.ditherStrength);
-        if ((variant === "bg" || variant === "popup") && Config.theme.shellTransparency >= 0)
+        }, Config.theme.ditherStrength, buttonSurface, inputSurface);
+        if (style === "orbit-wallpaper" && ["bar", "bg", "popup"].includes(variant))
+            // Translucent so the compositor's liquid glass shows through.
+            result.opacity = 0.55;
+        else if ((variant === "bg" || variant === "popup") && Config.theme.shellTransparency >= 0)
             result.opacity = 1 - Config.theme.shellTransparency / 100;
         return result;
     }

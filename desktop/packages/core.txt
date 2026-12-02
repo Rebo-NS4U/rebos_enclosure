@@ -49,6 +49,7 @@ grim
 slurp
 brightnessctl
 ddcutil
+gammastep
 matugen
 imagemagick
 python

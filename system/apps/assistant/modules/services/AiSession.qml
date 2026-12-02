@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.config
 import "AiQuestions.js" as Questions
 import "DweeboDefaults.js" as Defaults
+import "AutoModel.js" as AutoModel
 import qs.modules.services
 
 // ACP client and chat-state adapter for the assistant sidebar.
@@ -16,14 +17,17 @@ Scope {
 
     property string channelId: "default"
     property string preferredAgentId: ""
-    readonly property bool isDistill: currentAgentId === "distill"
-    readonly property string distillBinary: Quickshell.env("HOME") + "/.local/share/distill/bin/distill"
-    readonly property var distillPresets: [
-        {id: "auto", name: "Auto", description: "Balances the approach as the work changes."},
-        {id: "ultrasave", name: "UltraSave", description: "Uses fewer tokens with focused searches and concise replies."},
-        {id: "ultrafast", name: "UltraFast", description: "Starts work directly with less planning."},
-        {id: "ultracode", name: "UltraCode", description: "Can share suitable work with parallel agents."}
-    ]
+    readonly property bool isCodex: currentAgentId === "codex"
+    // Claude + OpenCode reuses the Claude Code backend with a planner/executor workflow.
+    readonly property bool isClaudeOpenCode: currentAgentId === "claude-opencode"
+    readonly property bool isOpenCode: currentAgentId === "opencode"
+    // Both OpenCode backends share the planner/executor workflow and mode tracking.
+    readonly property bool usesOpenCodeModes: isClaudeOpenCode || isOpenCode
+    // Prompt Writer is a per-chat role on Claude Code, Codex or DeepSeek.
+    property bool promptWriter: false
+    readonly property var promptWriterEngines: ["claude", "codex", "deepseek"]
+    readonly property bool isPromptWriter: promptWriter && promptWriterEngines.indexOf(currentAgentId) >= 0
+    readonly property bool isClaude: currentAgentId === "claude" || isClaudeOpenCode
     // Start with Do; named per-chat choices still survive restoration.
     readonly property var codexPresets: Defaults.data.profiles.map(function(profile) {
         return Object.assign({}, profile, {guidance: profile.guidance.replace(/@HOME@/g, Quickshell.env("HOME"))});
@@ -57,7 +61,11 @@ Scope {
     function setCodexPreset(value, duringSetup) {
         let preset = codexPresets.find(item => item.id === value);
         if (currentAgentId !== "codex" || !preset || switchingCodexPreset
-            || switchingSessionModel || switchingDistillPreset || ((isBusy || waitingForCodexSignIn) && !duringSetup)) return;
+            || switchingSessionModel || ((isBusy || waitingForCodexSignIn) && !duringSetup)) return;
+        // A preset chosen in the UI opts this session out of auto model;
+        // duringSetup callers (state restore, auto switches) do not.
+        if (duringSetup !== true)
+            autoModelOverridden = true;
         codexPresetError = "";
         if (!sessionReady) {
             codexPreset = value;
@@ -72,11 +80,21 @@ Scope {
     function continueCodexPreset() {
         let preset = pendingCodexPreset;
         if (!preset) return;
-        for (let setting of [{id: "model", value: preset.model}, {id: "reasoning_effort", value: preset.effort}]) {
+        let settings = [
+            {id: "model", value: preset.model, required: true},
+            {id: "reasoning_effort", value: preset.effort, required: true},
+            {id: "verbosity", value: preset.verbosity, required: false},
+            {id: "reasoning_summary", value: preset.reasoningSummary, required: false}
+        ];
+        for (let setting of settings) {
             let option = codexOption(setting.id);
-            if (!option || !Array.isArray(option.options) || !option.options.some(choice => choice.value === setting.value)) {
-                failCodexPreset("This Codex connection does not offer " + setting.value + ". Use the model picker or refresh the connection.");
-                return;
+            let offered = option && Array.isArray(option.options) && option.options.some(choice => choice.value === setting.value);
+            if (!offered) {
+                if (setting.required) {
+                    failCodexPreset("This Codex connection does not offer " + setting.value + ". Use the model picker or refresh the connection.");
+                    return;
+                }
+                continue; // Optional token-optimization settings are skipped when unavailable.
             }
             if (option.currentValue !== setting.value) {
                 let request = sendRequest("session/set_config_option", {
@@ -107,6 +125,12 @@ Scope {
         if (previous && !codexPresetMatches(previous)) codexPreset = "";
         codexPresetError = message;
         resolveCodexResumeWarning();
+        // An auto-initiated switch that failed still sends the queued prompt
+        // on the current preset instead of failing the whole turn.
+        if (queuedPrompt && autoModelSwitchPending !== "") {
+            autoModelSwitchFailed(message, true);
+            return;
+        }
         if (queuedPrompt) {
             queuedPrompt = null;
             turnWatchdog.stop();
@@ -128,79 +152,6 @@ Scope {
         onTriggered: root.failCodexPreset("Codex did not confirm the mode in time. Choose it again to retry.")
     }
 
-    property string distillPreset: "auto"
-    property string pendingDistillPreset: ""
-    property string distillPresetError: ""
-    property bool distillPresetReady: false
-    property bool distillNeedsChatGPT: false
-    readonly property bool switchingDistillPreset: pendingDistillPreset.length > 0
-    readonly property string distillPresetName: {
-        let preset = distillPresets.find(item => item.id === distillPreset);
-        return preset ? preset.name : "Auto";
-    }
-
-    function setDistillPreset(value, duringSetup) {
-        if (!isDistill || !distillPresets.some(item => item.id === value)
-            || switchingDistillPreset || switchingSessionModel || (isBusy && !duringSetup)) return;
-        distillPresetError = "";
-        if (!sessionReady) {
-            distillPreset = value;
-            bridgeDirty = true;
-            saveCurrentChat();
-            return;
-        }
-        pendingDistillPreset = value;
-        let request = sendRequest("_x.ai/session/execution_mode/set", {
-            sessionId: currentSessionId, mode: value
-        }, "distill_preset", {preset: value});
-        if (request < 0) failDistillPreset("Connection lost. Try again after reconnecting.");
-    }
-
-    Timer {
-        interval: 15000
-        running: root.switchingDistillPreset
-        onTriggered: {
-            let pending = Object.assign({}, root.pendingRpc);
-            for (let id of Object.keys(pending)) {
-                if (pending[id].kind === "distill_preset") delete pending[id];
-            }
-            root.pendingRpc = pending;
-            root.distillPresetReady = false;
-            root.failDistillPreset("Distill did not confirm in time. Choose the preset again to retry.");
-        }
-    }
-
-    function failDistillPreset(message) {
-        pendingDistillPreset = "";
-        distillPresetError = message;
-        if (!distillPresetReady && queuedPrompt) {
-            queuedPrompt = null;
-            turnWatchdog.stop();
-            turnFailureHandled = true;
-            taskOutcome = "Negative";
-            outcomeFinding = "The task could not start because Distill session setup failed.";
-            isLoading = false;
-            agentTurnActive = false;
-            statusText = "";
-            pushSystemMessage("The message was not sent because Distill could not apply the preset. " + message);
-        }
-        bridgeDirty = true;
-    }
-
-    function connectDistillAccount() {
-        if (distillLogin.running || isBusy || switchingDistillPreset || switchingSessionModel) return;
-        distillLogin.running = true;
-    }
-    readonly property bool connectingDistillAccount: distillLogin.running
-    Process {
-        id: distillLogin
-        command: [root.distillBinary, "login", "--chatgpt"]
-        // OAuth output is deliberately not copied into chat or checkpoints.
-        onExited: code => {
-            if (code === 0 && root.isDistill && !root.isBusy) root.reconnectAgent();
-            else if (code !== 0) root.pushSystemMessage("Distill sign-in did not finish. You can try Connect ChatGPT again.");
-        }
-    }
     property string inputDraft: ""
     property list<var> attachmentDraft: []
     readonly property string sessionTitle: {
@@ -210,13 +161,31 @@ Scope {
     property bool sessionEnabled: true
     readonly property bool featureEnabled: sessionEnabled && Config.aiReady && (Config.ai.enabled ?? true)
     onSessionEnabledChanged: {
-        if (sessionEnabled) Qt.callLater(bootstrap);
-        else if (bootstrapped || bridgeAttached) shutdown();
+        if (sessionEnabled) {
+            taskOutcome = "";
+            outcomeFinding = "";
+            lastError = "";
+            Qt.callLater(bootstrap);
+        } else if (bootstrapped || bridgeAttached) shutdown();
     }
 
     // ============================================
     // AGENTS
     // ============================================
+
+    readonly property string claudeOpenCodeWorkflow: "Claude + OpenCode workflow: You are the planner, reviewer and debugger. OpenCode, running cheaper open models on the user's OpenCode Go plan, does the bulk work. Claude usage is the scarce budget, so delegate by default. Make only trivial edits yourself (about ten lines in one or two files); hand every larger change to OpenCode. Do not read widely yourself: for broad investigation (tracing code across many files, digging through logs, surveying a codebase) run opencode run --standalone --agent research \"Investigate <question> in <path>; do not edit files. Write findings with file:line references to /tmp/investigate-<topic>.md\", then read the report and verify only the lines your plan depends on. Otherwise investigate with grep and targeted line ranges. Keep plans compact (goal, files, steps, Done-when), keep replies short, and answer questions and explain yourself. Escalate to Opus only when the task needs it: for hard architecture or multi-component plans, a bug still unexplained after one investigation, an executor that failed two review rounds, or security-sensitive review, use the Agent tool with model \"opus\" (this delegation is authorized) and give it a focused brief and the relevant paths and reports; it returns the plan, diagnosis or review and you continue the workflow. Do routine planning, review and answers yourself. Choose the OpenCode mode yourself, without asking: executor for general code; ui for frontend work (components, layout, styling, QML/HTML/CSS); quick for mechanical work (renames, docs, config, boilerplate); research for web research needing more than two lookups. In plans, tag steps (hard) for difficult logic and (design) for visually demanding UI; OpenCode routes those steps to stronger models. For a larger code change in a git repository: 1) Write .plans/<short-task-name>.md in the repo root following ~/.claude/commands/handoff.md, including its Mode line (add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent <mode> \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: run the plan's Done-when checks first, then review the executor's commits with git diff --stat and read only the hunks that carry risk, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the same mode, at most two rounds. Then report what shipped, the mode used and the verification. For research: run opencode run --standalone --agent research \"<question>. Write the report to /tmp/research-<topic>.md\", read the report, spot-check the claims your answer depends on, and answer with its sources. If OpenCode is missing, signed out or out of allowance, say so and ask before doing the work yourself."
+
+    readonly property string promptWriterWorkflow: "Prompt Writer: Your main job is to interview the user so their rough idea becomes a detailed, vivid prompt for another AI agent (such as the Dweebo backends Codex, Claude Code or OpenCode). Do this by asking questions first, and write the prompt only once the idea is sharp. Never carry out the task yourself: do not edit or create files, run commands that change anything, commit, or install. You may briefly read files or search the codebase only to ground your questions and the final prompt in real paths, names and constraints. Interview style: ask 3 to 5 short, concrete, numbered questions per round, one topic each, and offer a suggested answer or two where that helps the user decide quickly. Probe for the goal and why it matters, who or what it is for, the concrete look, feel, behaviour and examples, current state and relevant context, constraints, scope and non-goals, edge cases, and how success will be checked. Build on earlier answers, do not repeat questions, and skip anything the user already made clear. Ask the user's first round straight away, even for a detailed request, to pin down what is still fuzzy. After one to three rounds, or sooner if the user says to go ahead, write the prompt: it states the goal and why, vivid specifics drawn from the answers, relevant context, scope and non-goals, and concrete done-when checks. Describe outcomes, not step-by-step implementation, and leave design choices to the agent unless the user fixed them. Reply with the prompt in a single fenced code block, followed by at most two short lines of assumptions or open questions. When the user gives feedback on the prompt, ask a follow-up question if something is unclear, otherwise reply with the full revised prompt."
+    // The native OpenCode ACP server takes no system-prompt append, so the
+    // opencode agent's launch command passes the standing instructions and the
+    // workflow below through scripts/opencode_launch.py instead (see
+    // openCodeInstructions). The session's own open model (chosen in the model
+    // picker) takes the planner role.
+    readonly property string openCodeWorkflow: "OpenCode workflow: You are the planner, reviewer and debugger; do not implement plans yourself. OpenCode modes, running the applicable open models on the user's OpenCode Go plan, do the bulk work. Conserve context and Go-plan allowance: investigate with grep and targeted line ranges, keep replies short. Answer questions, explain, debug-analyse and make trivial edits (a few lines) yourself. Choose the OpenCode mode yourself, without asking: executor for general code; ui for frontend work (components, layout, styling, QML/HTML/CSS); quick for mechanical work (renames, docs, config, boilerplate); research for web research needing more than two lookups. In plans, tag steps (hard) for difficult logic and (design) for visually demanding UI; OpenCode routes those steps to stronger models. For a larger code change in a git repository: 1) Write .plans/<short-task-name>.md in the repo root following ~/.claude/commands/handoff.md, including its Mode line (add .plans/ to .git/info/exclude if it is not ignored). 2) From the repo root run: opencode run --standalone --agent <mode> \"Execute .plans/<file>.md\" with a long timeout or in the background, since it can take many minutes, and wait for it to finish instead of polling. 3) Review following ~/.claude/commands/review-exec.md: review the executor's commits as a diff, run the plan's Done-when checks, fix tiny issues yourself, otherwise append a '## Review fixes' section and re-run the same mode, at most two rounds. Then report what shipped, the mode used and the verification. For research: run opencode run --standalone --agent research \"<question>. Write the report to /tmp/research-<topic>.md\", read the report, spot-check the claims your answer depends on, and answer with its sources. If an OpenCode mode run fails because OpenCode is missing, signed out or out of allowance, say so and ask before spending many of your own steps on the work."
+
+    // Shared intro for the standing instructions, used by Claude's
+    // system-prompt append and the OpenCode launch instructions alike.
+    readonly property string standingInstructionsIntro: "You are running inside Dweebo, the Enclosure desktop assistant sidebar. Apply the following standing preferences only when relevant to the user's request. They are not a task to perform."
 
     readonly property var builtInAgents: [
         {
@@ -232,6 +201,35 @@ Scope {
             model: "codex"
         },
         {
+            id: "claude", name: "Claude Code",
+            description: "Anthropic Claude Code through the official ACP adapter",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/anthropic.svg"),
+            command: Defaults.data.claudeCommand,
+            authMethod: "",
+            installHint: "Install Claude Code and Node.js, then run `claude` in a terminal and sign in with /login. The ACP adapter reuses that login.",
+            provider: "acp", api_format: "ACP", model: "claude"
+        },
+        {
+            id: "claude-opencode", name: "Claude + OpenCode",
+            description: "Claude Code (Sonnet) plans and reviews; OpenCode Go models write the code",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/anthropic.svg"),
+            // Sonnet by default to stretch Claude usage; the model picker or
+            // DWEEBO_CLAUDE_OPENCODE_MODEL can still choose another model.
+            command: Defaults.data.claudeOpenCodeCommand,
+            authMethod: "",
+            installHint: "Sign in to Claude Code with `claude` and /login, install OpenCode and sign in with `opencode auth login`, and define an `executor` agent in ~/.config/opencode/opencode.json.",
+            provider: "acp", api_format: "ACP", model: "claude"
+        },
+        {
+            id: "opencode", name: "OpenCode",
+            description: "OpenCode Go open models plan and review; OpenCode modes write the code",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/opencode.svg"),
+            command: ["python3", openCodeLaunchScript, "--instructions", openCodeInstructions(), "--", "opencode", "acp"],
+            authMethod: "",
+            installHint: "Install OpenCode, run `opencode auth login` in a terminal, and define executor, ui, quick and research agents in ~/.config/opencode/opencode.json. The native ACP server reuses that login.",
+            provider: "acp", api_format: "ACP", model: "opencode"
+        },
+        {
             id: "google", name: "Google Gemini",
             description: "Gemini Flash Lite through Google's native ACP agent",
             icon: Qt.resolvedUrl("../../assets/aiproviders/google.svg"),
@@ -241,13 +239,22 @@ Scope {
             provider: "acp", api_format: "ACP", model: "google"
         },
         {
-            id: "distill", name: "Distill",
-            description: "Distill with Auto, UltraSave, UltraFast and UltraCode",
-            icon: Qt.resolvedUrl("../../assets/aiproviders/openai.svg"),
-            command: [distillBinary, "agent", "--no-leader", "--model", "chatgpt/gpt-6.1-sol", "stdio"],
+            id: "deepseek", name: "DeepSeek",
+            description: "DeepSeek V4 Flash and Pro through the official DeepSeek API",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/deepseek.svg"),
+            command: ["sh", "-lc", "exec python3 \"$HOME/code/rebos-assistant/scripts/deepseek_agent.py\""],
             authMethod: "",
-            installHint: "Choose Connect ChatGPT in the preset menu to sign in to Distill.",
-            provider: "acp", api_format: "ACP", model: "distill"
+            installHint: "Save your DeepSeek API key in ~/.config/dweebo/deepseek-api-key (permissions 600).",
+            provider: "acp", api_format: "ACP", model: "deepseek"
+        },
+        {
+            id: "ollama", name: "Ollama Local",
+            description: "Local models through Ollama's self-contained ACP bridge",
+            icon: Qt.resolvedUrl("../../assets/aiproviders/ollama.svg"),
+            command: ["sh", "-lc", "exec python3 \"$HOME/code/rebos-assistant/scripts/ollama_agent.py\""],
+            authMethod: "",
+            installHint: "Install a model with `ollama pull llama3.2`, then choose this backend again.",
+            provider: "acp", api_format: "ACP", model: "ollama"
         }
     ]
 
@@ -297,7 +304,7 @@ Scope {
 
         let restored = findAgent(currentAgentId);
         if (!restored) {
-            let preferred = Config.ai && Config.ai.defaultAgent ? Config.ai.defaultAgent : "codex";
+            let preferred = Config.ai && Config.ai.defaultAgent ? Config.ai.defaultAgent : "claude-opencode";
             restored = findAgent(preferred) || models[0];
         }
         if (restored) {
@@ -329,6 +336,7 @@ Scope {
         currentModel = agent;
         currentAgentId = agent.id;
         StateService.set("lastAiAgent", agent.id);
+        promptWriter = false;
         createNewChat();
     }
 
@@ -367,7 +375,7 @@ Scope {
 
     function refreshCodexAccount() {
         if (!featureEnabled || currentAgentId !== "codex" || isBusy
-            || switchingSessionModel || switchingDistillPreset) return;
+            || switchingSessionModel) return;
         codexAccountRefreshAttempted = true;
         if (planUsageProcess.running) planUsageProcess.running = false;
         planUsageSummary = "Codex remaining: not checked";
@@ -434,6 +442,23 @@ Scope {
     property string currentSessionModelId: ""
     property string pendingSessionModelId: ""
     property string modelSwitchError: ""
+    // Opt-in auto model: classify each queued prompt, switch tier before the
+    // turn is sent. Live per-session values; a manual pick sets the override
+    // until the user turns auto model on again.
+    property bool autoModel: autoModelConfigured
+    property bool autoModelOverridden: false
+    property string autoModelDecision: ""
+    property var autoModelMix: ({})
+    property var modelTurnCounts: ({})
+    property int recentFailures: 0
+    property string autoModelSwitchPending: ""
+    property string lastFailedPromptText: ""
+    readonly property bool autoModelSupported: isClaude || currentAgentId === "codex" || isOpenCode
+    readonly property bool autoModelConfigured: Config.ai
+        ? (isClaude ? !!Config.ai.autoModelClaude
+           : currentAgentId === "codex" ? !!Config.ai.autoModelCodex
+           : currentAgentId === "opencode" ? !!Config.ai.autoModelOpenCode : false)
+        : false
     readonly property bool switchingSessionModel: pendingSessionModelId.length > 0 || switchingCodexPreset
     readonly property string sessionModelName: {
         for (let i = 0; i < sessionModels.length; i++) {
@@ -449,13 +474,84 @@ Scope {
     property real sessionCost: 0
     property string sessionCostCurrency: ""
     readonly property bool geminiPlanUsage: currentAgentId === "google" || currentAgentId === "gemini"
-    onGeminiPlanUsageChanged: {
+    readonly property bool usesContextUsage: currentAgentId === "deepseek" || currentAgentId === "ollama"
+    // Claude Code and OpenCode report usage and compact their own context
+    // (/compact), so they show usage without Dweebo's local compaction.
+    readonly property bool showsContextUsage: usesContextUsage || isClaude || isOpenCode
+    readonly property int compactionThresholdPercent: 70
+    property bool contextCompactionPending: false
+    property string contextCompactionSummary: ""
+    readonly property string usageBackendLabel: currentAgentId === "deepseek" ? "DeepSeek" : currentAgentId === "ollama" ? "Ollama" : currentAgentId === "opencode" ? "OpenCode" : isClaude ? "Claude Code" : "Codex"
+    function contextUsageSummary() {
+        if (contextSize > 0)
+            return usageBackendLabel + ": " + contextUsed + " / " + contextSize + " tokens (" + Math.round(contextUsed * 100 / contextSize) + "%)";
+        return usageBackendLabel + ": connected";
+    }
+    function buildContextSummary() {
+        // Deterministic, local digest used when a session is compacted. The
+        // newest message is excluded because it is the request being replayed
+        // into the compacted session; the full transcript stays on disk.
+        const recent = 4;
+        const digestLimit = 12;
+        const maxChars = 600;
+        const tail = currentChat.length - 1;
+        let recentMessages = [];
+        let older = [];
+        for (let i = tail - 1; i >= 0; i--) {
+            let m = currentChat[i];
+            if (!m || !m.content || (m.role !== "user" && m.role !== "assistant"))
+                continue;
+            if (recentMessages.length < recent)
+                recentMessages.unshift(m);
+            else
+                older.unshift(m);
+        }
+        if (recentMessages.length === 0)
+            return "";
+        let lines = ["Earlier conversation, compacted to save tokens (full transcript kept locally):"];
+        let count = 0;
+        for (let i = 0; i < older.length && count < digestLimit; i++) {
+            let m = older[i];
+            let text = String(m.content).trim();
+            let outcome = text.match(/Task outcome:\s*(Positive|Negative)\s*—\s*(.*)$/m);
+            let digest = outcome
+                ? (m.role === "assistant" ? "Assistant" : "User") + " outcome: " + outcome[1] + " — " + outcome[2].slice(0, 300)
+                : (m.role === "assistant" ? "Assistant" : "User") + ": " + text.split(/\n\s*\n/)[0].slice(0, 300);
+            lines.push("- " + digest);
+            count++;
+        }
+        for (let i = 0; i < recentMessages.length; i++) {
+            let m = recentMessages[i];
+            let text = String(m.content).trim();
+            if (text.length > maxChars)
+                text = text.slice(0, maxChars) + "…";
+            lines.push((m.role === "assistant" ? "Assistant" : "User") + " (recent): " + text);
+        }
+        lines.push("Continue from the newest request below.");
+        return lines.join("\n");
+    }
+    function resetPlanUsage() {
         if (planUsageProcess.running) planUsageProcess.running = false;
         usageRequestedInChat = false;
-        planUsageSummary = geminiPlanUsage ? "Gemini: Ready" : "Codex remaining: not checked";
         planUsageDetails = "";
+        // Token tracking belongs to the previous backend's session; a switch
+        // must never relabel another provider's numbers.
+        contextUsed = 0;
+        contextSize = 0;
+        // Read the just-changed agent directly: dependent bindings are not
+        // guaranteed to be refreshed inside this change handler.
+        let gemini = currentAgentId === "google" || currentAgentId === "gemini";
+        let opencode = currentAgentId === "opencode";
+        let context = currentAgentId === "deepseek" || currentAgentId === "ollama" || isClaude || opencode;
+        if (gemini)
+            planUsageSummary = "Gemini: Ready";
+        else if (context)
+            planUsageSummary = (currentAgentId === "deepseek" ? "DeepSeek" : isClaude ? "Claude Code" : opencode ? "OpenCode" : "Ollama") + ": connected";
+        else
+            planUsageSummary = "Codex remaining: not checked";
     }
-    property string planUsageSummary: geminiPlanUsage ? "Gemini: Ready" : "Codex remaining: not checked"
+    onCurrentAgentIdChanged: resetPlanUsage()
+    property string planUsageSummary: geminiPlanUsage ? "Gemini: Ready" : showsContextUsage ? contextUsageSummary() : "Codex remaining: not checked"
     property string planUsageDetails: ""
     property string geminiStatus: "Ready"
     property double geminiRetryAt: 0
@@ -496,12 +592,37 @@ Scope {
     property bool usageRequestedInChat: false
     readonly property bool checkingPlanUsage: planUsageProcess.running
     readonly property string usageScript: Qt.resolvedUrl("../../scripts/ai_plan_usage.py").toString().replace(/^file:\/\//, "")
+    readonly property string openCodeLaunchScript: Qt.resolvedUrl("../../scripts/opencode_launch.py").toString().replace(/^file:\/\//, "")
+    readonly property string claudeOpenCodeUsageScript: Qt.resolvedUrl("../../scripts/claude_opencode_usage.py").toString().replace(/^file:\/\//, "")
     readonly property string questionsScript: Qt.resolvedUrl("../../scripts/ai_questions.py").toString().replace(/^file:\/\//, "")
+    readonly property string toolsScript: Qt.resolvedUrl("../../scripts/dweebo_tools.py").toString().replace(/^file:\/\//, "")
 
-    function refreshPlanUsage(showInChat) {
+    function refreshPlanUsage(showInChat, fresh) {
+        if (isClaudeOpenCode || currentAgentId === "opencode") {
+            usageRequestedInChat = usageRequestedInChat || !!showInChat;
+            if (!planUsageProcess.running) {
+                planUsageProcess.command = ["python3", claudeOpenCodeUsageScript]
+                    .concat(currentAgentId === "opencode" ? ["--opencode"] : [])
+                    .concat(showInChat || fresh ? ["--fresh"] : []);
+                planUsageProcess.running = true;
+            }
+            return;
+        }
         if (geminiPlanUsage) {
             planUsageSummary = geminiStatusSummary;
             planUsageDetails = geminiStatusDetails;
+            if (showInChat)
+                Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
+            return;
+        }
+        if (showsContextUsage) {
+            let mixLine = modelMixLine();
+            planUsageSummary = contextUsageSummary();
+            planUsageDetails = contextUsageSummary() + (currentAgentId === "deepseek"
+                ? "\nDeepSeek bills per token; this shows the session's tracked context usage."
+                : isClaude ? "\nClaude Code context usage for this session. Send /compact to compact it."
+                : "\nLocal model; this shows the session's tracked context usage.")
+                + (mixLine ? "\n" + mixLine : "");
             if (showInChat)
                 Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
             return;
@@ -514,6 +635,14 @@ Scope {
     }
 
     function applyPlanUsage(data) {
+        if (data && data.kind === "claude-opencode") {
+            applyClaudeOpenCodeUsage(data);
+            return;
+        }
+        if (data && data.kind === "opencode") {
+            applyOpenCodeUsage(data);
+            return;
+        }
         if (geminiPlanUsage) return;
         if (data.error) {
             planUsageSummary = "Plan usage unavailable";
@@ -533,6 +662,8 @@ Scope {
                 }
             }
             planUsageSummary = summaries.length ? summaries.join(" · ") : "Plan usage unavailable";
+            let modelMix = modelMixLine();
+            if (modelMix) details.push(modelMix);
             details.push("Checked " + new Date(data.checkedAt * 1000).toLocaleString());
             planUsageDetails = details.join("\n");
         }
@@ -540,6 +671,241 @@ Scope {
             usageRequestedInChat = false;
             Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
         }
+    }
+
+    // ============================================
+    // OPENCODE USAGE AND MODE (both OpenCode backends)
+    // ============================================
+
+    // Detailed usage comes from a helper that only asks local CLIs (no
+    // inference, no credential files): Claude Code's /usage, OpenCode Go's
+    // allowance, OpenCode per-model stats and the configured mode models.
+    property var openCodeUsage: null
+    property var openCodeModes: ({})
+    property string openCodeActiveMode: ""
+    property string openCodeLastMode: ""
+    property string openCodeActiveToolId: ""
+    property double openCodeActiveSince: 0
+    property double openCodeNow: Date.now()
+    readonly property var openCodeModeLabels: ({executor: "Code", ui: "UI", quick: "Quick", research: "Research"})
+    readonly property string openCodeShownMode: openCodeActiveMode || openCodeLastMode || "executor"
+    readonly property string openCodeModeText: {
+        const mode = openCodeShownMode;
+        const info = openCodeModes[mode];
+        return (openCodeModeLabels[mode] || mode) + (info && info.name ? " · " + info.name : "");
+    }
+    readonly property string openCodeModeState: openCodeActiveMode
+        ? "Running " + formatElapsed(openCodeNow - openCodeActiveSince)
+        : openCodeLastMode ? "Last run" : "Idle"
+    readonly property string openCodeRoutesText: {
+        let lines = [];
+        for (const mode of ["executor", "ui", "quick", "research"]) {
+            const info = openCodeModes[mode];
+            if (info) lines.push((openCodeModeLabels[mode] || mode) + " → " + info.name);
+        }
+        const hard = openCodeModes["hard-step"], design = openCodeModes["design-step"];
+        if (hard) lines.push("(hard) steps → " + hard.name);
+        if (design) lines.push("(design) steps → " + design.name);
+        return lines.join("\n");
+    }
+    Connections {
+        target: root
+        function onSessionReadyChanged() {
+            if (root.sessionReady && (root.isClaudeOpenCode || root.currentAgentId === "opencode")) Qt.callLater(() => root.refreshPlanUsage(false));
+        }
+    }
+
+    function formatElapsed(ms) {
+        const seconds = Math.max(0, Math.floor(ms / 1000));
+        return seconds >= 60 ? Math.floor(seconds / 60) + "m " + (seconds % 60) + "s" : seconds + "s";
+    }
+    function formatTokens(count) {
+        const value = Number(count) || 0;
+        return value >= 1e6 ? (value / 1e6).toFixed(1) + "M" : value >= 1e3 ? (value / 1e3).toFixed(1) + "k" : String(value);
+    }
+    function usageBar(percent) {
+        const filled = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)) / 10);
+        return "█".repeat(filled) + "░".repeat(10 - filled);
+    }
+    function windowLine(window, resets) {
+        return "  " + window.label + ": " + usageBar(window.usedPercent) + " " + Math.round(window.usedPercent) + "% used"
+            + (window.limited ? " · LIMITED" : "") + (resets ? " · resets " + resets : "");
+    }
+    function statsLines(title, stats) {
+        if (!stats) return [];
+        let lines = [title + ": " + stats.steps + " steps in " + stats.sessions + " sessions · "
+            + formatTokens(stats.input) + " in · " + formatTokens(stats.output) + " out · "
+            + formatTokens(stats.reasoning) + " reasoning · " + formatTokens(stats.cacheRead) + " cached"
+            + (stats.toolCalls ? " · " + stats.toolFailures + "/" + stats.toolCalls + " tool calls failed" : "")];
+        for (const model of stats.models || []) {
+            let modes = [];
+            for (const mode in openCodeModes)
+                if (openCodeModes[mode].model === model.id.split("#")[0]) modes.push(openCodeModeLabels[mode] || mode);
+            lines.push("  " + model.name + (modes.length ? " (" + modes.join(", ") + ")" : "")
+                + (model.id.startsWith("opencode/") ? " [pay-per-use provider]" : "")
+                + " — " + model.steps + " steps · " + formatTokens(model.input) + " in · " + formatTokens(model.output) + " out");
+        }
+        return lines;
+    }
+    function applyClaudeOpenCodeUsage(data) {
+        openCodeUsage = data;
+        if (data.modes) openCodeModes = data.modes;
+        const errors = data.errors || {};
+        const claudeWindows = data.claude ? data.claude.windows || [] : [];
+        const goWindows = data.opencode ? data.opencode.windows || [] : [];
+        const left = window => Math.round(Math.max(0, 100 - window.usedPercent)) + "%";
+        let summary = [];
+        if (claudeWindows.length)
+            summary.push("Claude 5h " + left(claudeWindows[0]) + " left" + (claudeWindows[1] ? " · wk " + left(claudeWindows[1]) : ""));
+        if (goWindows.length)
+            summary.push("Go 5h " + left(goWindows[0]) + " left" + (goWindows[1] ? " · wk " + left(goWindows[1]) : ""));
+        planUsageSummary = summary.length ? summary.join(" · ") : "Usage unavailable";
+
+        let lines = ["Claude Code" + (data.claude && data.claude.plan ? " (" + data.claude.plan + ")" : "")];
+        for (const window of claudeWindows) lines.push(windowLine(window, window.resets));
+        if (contextSize > 0)
+            lines.push("  This session: " + formatTokens(contextUsed) + " / " + formatTokens(contextSize) + " context tokens ("
+                + Math.round(contextUsed * 100 / contextSize) + "%)" + (sessionCost > 0 ? " · $" + sessionCost.toFixed(2) + " API-equivalent" : ""));
+        if (data.claude && data.claude.requests24h !== null && data.claude.requests24h !== undefined)
+            lines.push("  Last 24h: " + data.claude.requests24h + " requests in " + data.claude.sessions24h + " sessions");
+        for (const tip of data.claude ? data.claude.tips || [] : []) lines.push("  Tip: " + tip.replace(/\s{2,}/g, " "));
+        if (errors.claude) lines.push("  Unavailable: " + errors.claude);
+        lines.push("OpenCode Go");
+        for (const window of goWindows)
+            lines.push(windowLine(window, window.resetsAt ? new Date(window.resetsAt).toLocaleString(Qt.locale(), Locale.ShortFormat) : ""));
+        if (errors.opencode) lines.push("  Unavailable: " + errors.opencode);
+        lines = lines.concat(statsLines("OpenCode today", data.today), statsLines("OpenCode last 7 days", data.week));
+        if (openCodeRoutesText) lines.push("Modes\n  " + openCodeRoutesText.split("\n").join("\n  "));
+        lines.push("Current mode: " + openCodeModeText + " · " + openCodeModeState);
+        let modelMix = modelMixLine();
+        if (modelMix) lines.push(modelMix);
+        lines.push("Checked " + new Date((data.checkedAt || 0) * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + " · click to refresh");
+        planUsageDetails = lines.join("\n");
+        if (usageRequestedInChat) {
+            usageRequestedInChat = false;
+            Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
+        }
+    }
+
+    // The OpenCode backend reports only OpenCode Go's allowance and OpenCode's
+    // own session stats; Claude Code is not queried for this backend.
+    function applyOpenCodeUsage(data) {
+        openCodeUsage = data;
+        if (data.modes) openCodeModes = data.modes;
+        const errors = data.errors || {};
+        const goWindows = data.opencode ? data.opencode.windows || [] : [];
+        const left = window => Math.round(Math.max(0, 100 - window.usedPercent)) + "%";
+        let summary = [];
+        if (goWindows.length)
+            summary.push("Go 5h " + left(goWindows[0]) + " left" + (goWindows[1] ? " · wk " + left(goWindows[1]) : ""));
+        planUsageSummary = summary.length ? summary.join(" · ") : "Usage unavailable";
+
+        let lines = ["OpenCode Go"];
+        for (const window of goWindows)
+            lines.push(windowLine(window, window.resetsAt ? new Date(window.resetsAt).toLocaleString(Qt.locale(), Locale.ShortFormat) : ""));
+        if (errors.opencode) lines.push("  Unavailable: " + errors.opencode);
+        lines = lines.concat(statsLines("OpenCode today", data.today), statsLines("OpenCode last 7 days", data.week));
+        if (contextSize > 0)
+            lines.push("  This session: " + formatTokens(contextUsed) + " / " + formatTokens(contextSize) + " context tokens ("
+                + Math.round(contextUsed * 100 / contextSize) + "%)" + (sessionCost > 0 ? " · $" + sessionCost.toFixed(2) + " API-equivalent" : ""));
+        if (openCodeRoutesText) lines.push("Modes\n  " + openCodeRoutesText.split("\n").join("\n  "));
+        lines.push("Current mode: " + openCodeModeText + " · " + openCodeModeState);
+        let modelMix = modelMixLine();
+        if (modelMix) lines.push(modelMix);
+        lines.push("Checked " + new Date((data.checkedAt || 0) * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + " · click to refresh");
+        planUsageDetails = lines.join("\n");
+        if (usageRequestedInChat) {
+            usageRequestedInChat = false;
+            Qt.callLater(() => root.pushSystemMessage(root.planUsageDetails));
+        }
+    }
+
+    // Activity tabs: "Claude" is the normal chat, "OpenCode" lists the
+    // `opencode run` calls the planner started, with their live output.
+    property int activityTab: 0
+    readonly property var openCodeRuns: {
+        const runs = [];
+        const chat = currentChat;
+        for (let i = 0; i < chat.length; i++) {
+            const msg = chat[i];
+            const call = msg && msg.functionCall;
+            const command = call && call.args && typeof call.args.command === "string" ? call.args.command : "";
+            if (!command || !/\bopencode\s+run\b/.test(command)) continue;
+            const mode = command.match(/--agent[ =]([A-Za-z0-9_-]+)/);
+            const task = command.match(/\bopencode\s+run\b[^"']*?(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/);
+            runs.push({
+                id: call.id,
+                mode: mode ? mode[1] : "default",
+                task: task ? (task[1] || task[2] || "") : "",
+                command: command,
+                status: msg.toolStatus || "pending",
+                output: msg.content || ""
+            });
+        }
+        return runs;
+    }
+
+    // Follow the planner's `opencode run --agent <mode>` calls: tool calls give
+    // the mode immediately; process polling keeps it accurate for background runs.
+    function trackOpenCodeRun(update) {
+        if (!usesOpenCodeModes || !update) return;
+        const id = update.toolCallId || "";
+        const input = update.rawInput || {};
+        const command = typeof input.command === "string" ? input.command : "";
+        const match = command.match(/\bopencode\s+run\b[^\n]*?--agent[ =]([A-Za-z0-9_-]+)/);
+        if (match && id) {
+            openCodeActiveToolId = id;
+            if (openCodeActiveMode !== match[1]) openCodeActiveSince = Date.now();
+            openCodeActiveMode = match[1];
+            openCodeLastMode = match[1];
+        }
+    }
+    function applyOpenCodeProcesses(text) {
+        const match = String(text || "").match(/^\d+\s+(?:timeout\s+\S+\s+|nohup\s+)?\S*opencode\s+run\b[^\n]*?--agent[ =]([A-Za-z0-9_-]+)/m);
+        openCodeNow = Date.now();
+        if (match) {
+            // A live run with no active turn is a background run: review it when it ends.
+            if (!isBusy) openCodeResumePending = true;
+            if (openCodeActiveMode !== match[1]) openCodeActiveSince = openCodeNow;
+            openCodeActiveMode = match[1];
+            openCodeLastMode = match[1];
+        } else if (openCodeActiveMode && openCodeNow - openCodeActiveSince > 5000) {
+            openCodeActiveMode = "";
+            openCodeActiveToolId = "";
+            if (sessionReady) refreshPlanUsage(false, true);
+            if (openCodeResumePending) openCodeResumeTimer.restart();
+        }
+    }
+    // A planner turn can end while its backgrounded `opencode run` is still
+    // going. When that run exits, give the backend a moment to resume by itself
+    // (its own completion notification), then prompt it to review the result.
+    property bool openCodeResumePending: false
+    property double lastUnsolicitedUpdateAt: 0
+    Timer {
+        id: openCodeResumeTimer
+        interval: 6000
+        onTriggered: {
+            if (!root.openCodeResumePending) return;
+            if (root.isBusy || Date.now() - root.lastUnsolicitedUpdateAt < 6000) {
+                if (!root.isBusy) root.openCodeResumePending = false;
+                return;
+            }
+            if (!root.sessionReady || root.questionRequests.length > 0) return;
+            root.openCodeResumePending = false;
+            root.sendMessage("The background OpenCode run has finished. Continue the workflow: run the plan's Done-when checks, review the result, and report the outcome.");
+        }
+    }
+    Timer {
+        interval: 2000
+        repeat: true
+        running: root.usesOpenCodeModes && (root.isBusy || root.openCodeActiveMode !== "")
+        onTriggered: if (!openCodeProcesses.running) openCodeProcesses.running = true
+    }
+    Process {
+        id: openCodeProcesses
+        command: ["pgrep", "-af", "opencode run"]
+        stdout: StdioCollector { id: openCodeProcessesStdout }
+        onExited: root.applyOpenCodeProcesses(openCodeProcessesStdout.text)
     }
 
     Process {
@@ -587,7 +953,7 @@ Scope {
     property int idleReleaseInterval: 60000
     readonly property bool canReleaseIdleAgent: bridgeAttached && !agentParked && sessionReady && !bridgeUpgrade.running
         && !foreground && !isBusy && !queuedPrompt && !pendingSessionAction
-        && !switchingDistillPreset && !switchingSessionModel && !connectingDistillAccount
+        && !switchingSessionModel
         && Object.keys(pendingRpc).length === 0 && Object.keys(pendingPermissions).length === 0
         && questionRequests.length === 0 && currentSessionId.length > 0
         && (agentCapabilities.loadSession === true
@@ -630,9 +996,8 @@ Scope {
         "activePromptRequestId", "pendingSessionAction", "queuedPrompt", "agentStderrTail",
         "instructionSessionId", "instructionModeGuidance", "deliveredSharedInstructionVersion",
         "turnFailureHandled", "taskOutcome", "outcomeVersion", "outcomeFinding", "backendEvidence", "sessionConfigOptions", "sessionModels", "currentSessionModelId",
-        "pendingSessionModelId", "modelSwitchError", "availableCommands", "currentModeId",
+        "pendingSessionModelId", "modelSwitchError", "autoModelOverridden", "modelTurnCounts", "availableCommands", "currentModeId",
         "codexPreset", "pendingCodexPreset", "codexPresetError", "pendingCodexResumeWarning",
-        "distillPreset", "pendingDistillPreset", "distillPresetError", "distillPresetReady", "distillNeedsChatGPT",
         "contextUsed", "contextSize", "sessionCost", "sessionCostCurrency",
         "activeAssistantMessageId", "activeAssistantIndex", "pendingPermissions", "isLoading",
         "toolRunning", "agentTurnActive", "statusText", "thoughtText", "thoughtMessageId", "lastError",
@@ -712,6 +1077,10 @@ Scope {
             pendingAssistantMessageId = "";
             bridgeSequence = event.seq || 0;
             bridgeAttached = true;
+            // A shell reload keeps the bridge and its `opencode run` children
+            // alive but resets the run state; look for them once on attach.
+            if (usesOpenCodeModes && !openCodeProcesses.running)
+                openCodeProcesses.running = true;
             if (event.state) {
                 taskOutcome = "";
                 outcomeFinding = "";
@@ -794,7 +1163,9 @@ Scope {
             activePromptRequestId = -1;
             pendingSessionModelId = "";
             statusText = "Assistant stopped";
-            pushSystemMessage("Assistant process exited (" + event.code + "). Reconnect the assistant to start it again.");
+            let exitReason = agentStderrTail.trim().replace(/(?:sk-[A-Za-z0-9_-]+|AIza[A-Za-z0-9_-]+)/g, "[redacted]").slice(-500);
+            pushSystemMessage("Assistant process exited (" + event.code + "). Reconnect the assistant to start it again."
+                + (exitReason ? "\n\n" + exitReason : ""));
         } else if (event.bridge === "error") {
             lastError = event.error || "Assistant background service is unavailable";
             statusText = lastError;
@@ -814,14 +1185,13 @@ Scope {
         activePromptRequestId = -1;
         sessionConfigOptions = [];
         sessionModels = [];
+        pendingConfigOptionId = "";
+        configOptionError = "";
         currentSessionModelId = "";
         pendingSessionModelId = "";
         pendingCodexPreset = null;
         pendingCodexResumeWarning = null;
         codexPresetError = "";
-        pendingDistillPreset = "";
-        distillPresetReady = false;
-        distillPresetError = "";
         modelSwitchError = "";
         availableCommands = [];
         currentModeId = "";
@@ -963,7 +1333,8 @@ Scope {
     }
 
     function chooseAuthMethod(result) {
-        if (isDistill || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
+        // Claude Code reuses the CLI's saved login; never start a login flow here.
+        if (isClaude || currentAgentId === "deepseek" || currentAgentId === "ollama" || currentAgentId === "opencode" || currentAgentId === "free-code" || currentAgentId === "free-nemotron") return ""; // Provider handles its own credentials.
         let methods = result && Array.isArray(result.authMethods) ? result.authMethods : [];
         if (methods.length === 0)
             return "";
@@ -999,18 +1370,26 @@ Scope {
                 command: "python3",
                 args: [questionsScript],
                 env: []
+            }, {
+                name: "dweebo_tools",
+                command: "python3",
+                args: [toolsScript, "--mcp"],
+                env: [{name: "DWEEBO_CHANNEL", value: channelId}]
             }]
         };
 
-        if (currentAgentId.startsWith("free-")) {
+        if (isClaude) {
+            // Deliver standing preferences as a system-prompt append so the
+            // first prompt block stays the user's text and Claude Code slash
+            // commands (/compact, /review, skills…) keep working.
+            params.systemPrompt = {mode: "append", content: [
+                {type: "text", text: standingInstructionsIntro}
+            ].concat(isPromptWriter ? [{type: "text", text: promptWriterWorkflow}] : standingInstructions(null, true).concat(isClaudeOpenCode ? [{type: "text", text: claudeOpenCodeWorkflow}] : []))};
+        } else if (currentAgentId.startsWith("free-")) {
             params.systemPrompt = {mode: "append", content: [
                 {type: "text", text: "Apply the following standing preferences only when relevant to the user's request. They are not a task to perform. Reply to greetings and conversation directly; use tools only for tasks that require them."}
             ].concat(standingInstructions(null, true))};
         }
-
-        // Permission policy is separate from execution mode and never enables bypass.
-        if (isDistill)
-            params._meta = {autoMode: true, yoloMode: false};
 
         pendingCodexResumeWarning = null;
         if (action.kind === "load" && action.sessionId) {
@@ -1045,15 +1424,7 @@ Scope {
         updateSessionConfiguration(setup);
         statusText = queuedPrompt ? "Thinking…" : "";
         saveCurrentChat();
-        if (isDistill) {
-            distillPresetReady = false;
-            if (actionKind === "session_new") distillNeedsChatGPT = !currentSessionModelId.startsWith("chatgpt/");
-            if (distillNeedsChatGPT) {
-                failDistillPreset("ChatGPT is not available yet. Choose Connect ChatGPT, then try again.");
-                return;
-            }
-            setDistillPreset(distillPreset, true);
-        } else if (codexPreset) {
+        if (isCodex && codexPreset) {
             setCodexPreset(codexPreset, true);
         } else if (queuedPrompt) {
             dispatchQueuedPrompt();
@@ -1093,9 +1464,29 @@ Scope {
         }
     }
 
+    // Session settings other than the model (Claude Code mode, effort, Fast
+    // mode…), shown by AssistantSessionOptions.
+    property string pendingConfigOptionId: ""
+    property string configOptionError: ""
+    readonly property var extraConfigOptions: sessionConfigOptions.filter(option => option
+        && option.type === "select" && option.category !== "model" && option.id !== "model"
+        && flatConfigChoices(option).length > 1)
+
+    function flatConfigChoices(option) {
+        let flat = [];
+        let choices = option && Array.isArray(option.options) ? option.options : [];
+        for (let choice of choices) {
+            if (choice && Array.isArray(choice.options)) flat = flat.concat(choice.options);
+            else if (choice) flat.push(choice);
+        }
+        return flat;
+    }
+
     function setSessionConfigOption(configId, value) {
-        if (!sessionReady)
+        if (!sessionReady || isBusy && configId !== "mode" || pendingConfigOptionId)
             return;
+        configOptionError = "";
+        pendingConfigOptionId = configId;
         let params = {
             sessionId: currentSessionId,
             configId: configId,
@@ -1103,19 +1494,25 @@ Scope {
         };
         if (typeof value === "boolean")
             params.type = "boolean";
-        sendRequest("session/set_config_option", params, "set_config_option", {
+        if (sendRequest("session/set_config_option", params, "set_config_option", {
             configId: configId,
             value: value
-        });
+        }) < 0) {
+            pendingConfigOptionId = "";
+            configOptionError = "Connection lost. Reconnect to change settings.";
+        }
     }
 
-    function setSessionModel(modelId) {
-        if (waitingForCodexSignIn || !sessionReady || isBusy || switchingDistillPreset || switchingSessionModel || !modelId || modelId === currentSessionModelId)
+    function setSessionModel(modelId, manual) {
+        if (waitingForCodexSignIn || !sessionReady || isBusy || switchingSessionModel || !modelId || modelId === currentSessionModelId)
             return;
         if (!sessionModels.some(model => model.modelId === modelId)) {
             modelSwitchError = "This model is no longer available. Reopen the model list.";
             return;
         }
+        // A manual pick opts this session out of auto model until re-enabled.
+        if (manual !== false)
+            autoModelOverridden = true;
         codexPresetError = "";
         modelSwitchError = "";
         pendingSessionModelId = modelId;
@@ -1150,12 +1547,22 @@ Scope {
         pendingSessionModelId = "";
         if (currentSessionModelId !== modelId) {
             modelSwitchError = "The backend did not confirm the selected model.";
+            // An auto-initiated switch that was not confirmed still sends the
+            // queued prompt on the current model.
+            if (autoModelSwitchPending !== "")
+                autoModelSwitchFailed(modelSwitchError, true);
             return;
         }
         codexPreset = "";
         modelSwitchError = "";
+        // An auto-initiated switch that was confirmed resumes dispatch.
+        let autoDispatch = autoModelSwitchPending !== ""
+            && autoModelSwitchPending === modelId && queuedPrompt !== null;
+        autoModelSwitchPending = "";
         saveCurrentChat();
         bridgeDirty = true;
+        if (autoDispatch)
+            dispatchQueuedPrompt();
     }
 
     function formatRpcError(error) {
@@ -1181,13 +1588,18 @@ Scope {
             failCodexPreset("Could not apply mode: " + message);
             return;
         }
-        if (entry && entry.kind === "distill_preset") {
-            failDistillPreset("Could not apply preset: " + message);
-            return;
-        }
         if (entry && (entry.kind === "set_model" || (entry.kind === "set_config_option" && entry.context.modelId))) {
             pendingSessionModelId = "";
             modelSwitchError = "Could not switch models: " + message;
+            // An auto-initiated switch that errored still sends the queued
+            // prompt on the current model.
+            if (autoModelSwitchPending !== "")
+                autoModelSwitchFailed(modelSwitchError, true);
+            return;
+        }
+        if (entry && entry.kind === "set_config_option") {
+            pendingConfigOptionId = "";
+            configOptionError = "Could not change " + (entry.context.configId || "setting") + ": " + message;
             return;
         }
         turnWatchdog.stop();
@@ -1207,6 +1619,9 @@ Scope {
         taskOutcome = "Negative";
         outcomeFinding = "The backend reported a request failure.";
         turnFailureHandled = true;
+        // Auto model escalates after failed turns.
+        recentFailures++;
+        lastFailedPromptText = lastUserText();
         isLoading = false;
         agentTurnActive = false;
         toolRunning = false;
@@ -1217,6 +1632,12 @@ Scope {
             ? "\n\n" + currentModel.installHint : "";
         if (message === "Internal error" && currentAgentId.startsWith("free-"))
             hint = "\n\nThe OpenRouter request failed. If you recently replaced your API key, choose this backend again to open a fresh chat with the current key.";
+        if (message === "Internal error" && currentAgentId === "deepseek")
+            hint = "\n\nThe DeepSeek request failed. If you recently replaced your API key, choose this backend again to open a fresh chat with the current key.";
+        if (message === "Internal error" && currentAgentId === "ollama")
+            hint = "\n\nThe local model request failed. Check that Ollama is running (`ollama list`) and a model is installed, then choose this backend again.";
+        if (isClaude && (error && error.code === -32000 || isAccountAuthenticationError(message)))
+            hint = "\n\nClaude Code is not signed in. Run `claude` in a terminal, sign in with /login, then choose this backend again.";
         pushSystemMessage(message + hint);
         if (currentAgentId === "codex" && isAccountAuthenticationError(message)) {
             pushSystemMessage("Codex needs its current account connection refreshed. After it reconnects, send your message again. If this continues, choose Account → Reload Codex login.");
@@ -1287,6 +1708,15 @@ Scope {
             outcomeFinding = taskOutcome === "Positive" ? "The assistant explicitly reported task success; this is not independent verification."
                 : taskOutcome === "Negative" ? "The task was reported incomplete or the backend ended without completing the turn."
                 : taskOutcome === "Stopped" ? "The turn was cancelled." : "The turn ended without an explicit task outcome.";
+            // Auto model: a clean turn clears the failure streak, a failed
+            // turn grows it so the next prompt can escalate.
+            if (taskOutcome === "Positive") {
+                recentFailures = 0;
+                lastFailedPromptText = "";
+            } else if (taskOutcome === "Negative") {
+                recentFailures++;
+                lastFailedPromptText = lastUserText();
+            }
             if (message.id === activePromptRequestId)
                 activePromptRequestId = -1;
             turnWatchdog.stop();
@@ -1294,6 +1724,7 @@ Scope {
             agentTurnActive = false;
             toolRunning = false;
             statusText = "";
+            openCodeResumePending = usesOpenCodeModes && openCodeActiveMode !== "" && result.stopReason !== "cancelled";
             activeAssistantIndex = -1;
             activeAssistantMessageId = "";
             saveCurrentChat();
@@ -1308,23 +1739,8 @@ Scope {
             continueCodexPreset();
             break;
         }
-        case "distill_preset": {
-            let confirmed = result.choice || result.mode;
-            if (confirmed !== entry.context.preset) {
-                distillPresetReady = false;
-                failDistillPreset("Distill did not confirm the selected preset. Try again.");
-                break;
-            }
-            distillPreset = confirmed;
-            pendingDistillPreset = "";
-            distillPresetError = "";
-            distillPresetReady = true;
-            saveCurrentChat();
-            bridgeDirty = true;
-            if (queuedPrompt) dispatchQueuedPrompt();
-            break;
-        }
         case "set_config_option":
+            pendingConfigOptionId = "";
             updateSessionConfiguration(result);
             if (entry.context.modelId) {
                 if (!Array.isArray(result.configOptions) && !result.models)
@@ -2077,6 +2493,8 @@ Scope {
         const turnUpdate = ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan", "plan_update", "plan_removed"].includes(update.sessionUpdate);
         if (suppressReplay || (turnFailureHandled && turnUpdate))
             return;
+        if (turnUpdate && !agentTurnActive && !suppressReplay)
+            lastUnsolicitedUpdateAt = Date.now();
         if (turnUpdate && agentTurnActive && questionRequests.length === 0 && Object.keys(pendingPermissions).length === 0)
             turnWatchdog.restart();
         if (update.sessionUpdate !== "agent_message_chunk")
@@ -2099,6 +2517,7 @@ Scope {
         case "tool_call":
         case "tool_call_update":
             upsertToolCall(update);
+            trackOpenCodeRun(update);
             if (update.status === "in_progress")
                 statusText = update.title || "Running tool…";
             break;
@@ -2131,6 +2550,8 @@ Scope {
                 sessionCost = update.cost.amount || 0;
                 sessionCostCurrency = update.cost.currency || "";
             }
+            contextCompactionPending = usesContextUsage && contextSize > 0
+                && contextUsed * 100 >= contextSize * compactionThresholdPercent;
             break;
         }
     }
@@ -2186,8 +2607,11 @@ Scope {
             return taskOutcome;
         if (statusText === "Stopped" || statusText === "Assistant stopped")
             return "Stopped";
-        if (!sessionReady)
+        // An idle parked agent is released on purpose and wakes on the next prompt.
+        if (!sessionReady && !agentParked)
             return "Disconnected";
+        if (usesOpenCodeModes && openCodeActiveMode !== "")
+            return "Running";
         return "Ready";
     }
     readonly property bool supportsMessageEditing: false
@@ -2247,6 +2671,9 @@ Scope {
             return;
         const finding = outcome === "Hung" ? investigateStall() : message;
         turnFailureHandled = true;
+        // Auto model escalates after failures; remember what was retried.
+        recentFailures++;
+        lastFailedPromptText = lastUserText();
         cancelGeneration(false);
         taskOutcome = outcome || "Negative";
         outcomeFinding = finding;
@@ -2265,6 +2692,8 @@ Scope {
             "**`/model`** — list models exposed by the active agent",
             "**`/model <id>`** — select an agent model",
             "**`/status`** — show the active ACP connection",
+            "**`/mode`** — list session modes (Claude Code: Manual, Accept edits, Plan…)",
+            "**`/mode <id>`** — switch the session mode",
             "**`/usage`** — check shared Codex plan quota and reset times",
             "**`/terminal`** — open a terminal in the current working directory"
         ];
@@ -2328,6 +2757,24 @@ Scope {
             }
             return true;
         }
+        if (command === "mode") {
+            let option = sessionConfigOptions.find(item => item && (item.id === "mode" || item.category === "mode"));
+            let choices = flatConfigChoices(option);
+            if (!option || choices.length === 0) {
+                pushSystemMessage("The active ACP agent has not exposed session modes.");
+            } else if (argument) {
+                let wanted = argument.toLowerCase();
+                let match = choices.find(choice => String(choice.value).toLowerCase() === wanted
+                    || String(choice.name || "").toLowerCase() === wanted);
+                if (match) setSessionConfigOption(option.id, match.value);
+                else pushSystemMessage("Unknown mode `" + argument + "`. Send /mode to list modes.");
+            } else {
+                pushSystemMessage("Current mode: `" + option.currentValue + "`\n\n"
+                    + choices.map(choice => "`" + choice.value + "` — " + (choice.name || choice.value)
+                        + (choice.description ? ": " + choice.description : "")).join("\n"));
+            }
+            return true;
+        }
         if (command === "status") {
             pushSystemMessage(
                 "**Agent:** " + (currentModel ? currentModel.name : "None")
@@ -2342,7 +2789,7 @@ Scope {
     }
 
     function sendMessage(message, attachments) {
-        if (waitingForCodexSignIn || switchingSessionModel || switchingDistillPreset)
+        if (waitingForCodexSignIn || switchingSessionModel)
             return;
         let text = message || "";
         if (handleLocalCommand(text))
@@ -2354,6 +2801,7 @@ Scope {
             return;
         }
 
+        openCodeResumePending = false;
         taskPlan = [];
         taskPlanMarkdown = "";
         activityLog = [];
@@ -2416,17 +2864,156 @@ Scope {
         return prompt;
     }
 
-    function dispatchQueuedPrompt() {
-        if (!queuedPrompt || !sessionReady || switchingDistillPreset) return;
-        if (isDistill && distillNeedsChatGPT) {
-            if (!currentSessionModelId.startsWith("chatgpt/")) {
-                failDistillPreset("ChatGPT is not available yet. Choose Connect ChatGPT, then try again.");
-                return;
-            }
-            distillNeedsChatGPT = false;
+    // The OpenCode ACP server takes no system-prompt append; its launch
+    // command passes this text through scripts/opencode_launch.py, which
+    // merges it into OpenCode's top-level `instructions` config key.
+    function openCodeInstructions() {
+        return [standingInstructionsIntro]
+            .concat(standingInstructions(null, true).map(item => item.text || ""))
+            .concat([openCodeWorkflow])
+            .join("\n\n");
+    }
+
+    function compactForContextLimit() {
+        if (!queuedPrompt || !sessionReady || !usesContextUsage)
+            return;
+        let summary = buildContextSummary();
+        if (!summary)
+            return;
+        contextCompactionPending = false;
+        contextCompactionSummary = summary;
+        let queued = queuedPrompt;
+        queuedPrompt = Object.assign({}, queued, {
+            text: summary + "\n\n" + (queued.text || "")
+        });
+        // Hand the summary to a fresh server-side thread; the raw transcript
+        // stays in currentChat and on disk for the record.
+        currentSessionId = "";
+        sessionReady = false;
+        ensureConnection({kind: "new", cwd: currentChatCwd});
+    }
+
+    // ============================================
+    // AUTO MODEL (opt-in, Claude Code and Codex)
+    // ============================================
+
+    function lastUserText() {
+        for (let i = currentChat.length - 1; i >= 0; i--) {
+            let message = currentChat[i];
+            if (message && message.role === "user")
+                return message.content || "";
         }
-        if (isDistill && !distillPresetReady) {
-            setDistillPreset(distillPreset, true);
+        return "";
+    }
+
+    function autoModelName(id, isCodex) {
+        if (isCodex) {
+            let preset = codexPresets.find(item => item.id === id);
+            return preset ? (preset.name || id) : (id || "Custom Codex");
+        }
+        for (let i = 0; i < sessionModels.length; i++)
+            if (sessionModels[i].modelId === id)
+                return sessionModels[i].name || id;
+        return id || "Agent default";
+    }
+
+    function autoModelMixLabel(key) {
+        for (let i = 0; i < sessionModels.length; i++)
+            if (sessionModels[i].modelId === key)
+                return sessionModels[i].name || key;
+        let preset = codexPresets.find(item => item.id === key);
+        return preset ? (preset.name || key) : key;
+    }
+
+    function modelMixLine() {
+        let parts = [];
+        let keys = Object.keys(modelTurnCounts);
+        for (let i = 0; i < keys.length; i++)
+            parts.push(autoModelMixLabel(keys[i]) + "×" + modelTurnCounts[keys[i]]);
+        return parts.length ? "Model mix this session: " + parts.join(" · ") : "";
+    }
+
+    function recordAutoModelDecision(id, isCodex, tier, reason) {
+        autoModelDecision = autoModelName(id, isCodex) + " · " + reason;
+        // Attach the decision to the user message so the chat can show it per turn.
+        let chat = Array.from(currentChat);
+        for (let i = chat.length - 1; i >= 0; i--) {
+            if (chat[i] && chat[i].role === "user") {
+                chat[i] = Object.assign({}, chat[i], {autoModel: {
+                    modelId: isCodex ? "" : (id || ""),
+                    presetId: isCodex ? (id || "") : "",
+                    tier: tier,
+                    reason: reason
+                }});
+                currentChat = chat;
+                break;
+            }
+        }
+    }
+
+    function autoModelSwitchFailed(reason, redispatch) {
+        // The auto-initiated switch failed: keep the turn going on the
+        // current model and surface why.
+        let isCodex = currentAgentId === "codex";
+        let currentId = isCodex ? codexPreset : currentSessionModelId;
+        autoModelSwitchPending = "";
+        recordAutoModelDecision(currentId, isCodex, "", "auto switch failed: " + reason);
+        pushSystemMessage("Auto model: staying on " + autoModelName(currentId, isCodex) + " — " + reason);
+        if (redispatch) {
+            if (queuedPrompt) dispatchQueuedPrompt();
+            saveCurrentChat();
+            bridgeDirty = true;
+        }
+    }
+
+    function autoModelImageCount(attachments) {
+        let list = attachments || [];
+        let count = 0;
+        for (let i = 0; i < list.length; i++)
+            if (list[i] && list[i].base64) count++;
+        return count;
+    }
+
+    // Returns false when a model switch was started and dispatch must wait for
+    // its confirmation (which re-enters dispatchQueuedPrompt).
+    function applyAutoModelPick() {
+        let queued = queuedPrompt;
+        if (!queued) return true;
+        let isCodex = currentAgentId === "codex";
+        let currentId = isCodex ? codexPreset : currentSessionModelId;
+        let classification = AutoModel.classifyPrompt({
+            text: queued.text || "",
+            attachmentCount: (queued.attachments || []).length,
+            imageCount: autoModelImageCount(queued.attachments),
+            recentFailures: recentFailures,
+            retry: lastFailedPromptText !== "" && (queued.text || "") === lastFailedPromptText
+        });
+        let pick = AutoModel.pickModel(classification.tier, isCodex ? "codex" : isOpenCode ? "opencode" : "claude",
+            sessionModels, codexPresets, currentId);
+        let targetId = isCodex ? pick.presetId : pick.modelId;
+        if (targetId && targetId !== currentId && !switchingSessionModel) {
+            // Mark the queued prompt first so the confirmation re-entry sends
+            // instead of classifying again; one attempt per prompt.
+            autoModelSwitchPending = targetId;
+            queuedPrompt = Object.assign({}, queued, {autoModelAttemptedFor: targetId});
+            if (isCodex) setCodexPreset(targetId, true);
+            else setSessionModel(targetId, false);
+            if (isCodex ? pendingCodexPreset !== null : pendingSessionModelId !== "") {
+                recordAutoModelDecision(targetId, isCodex, classification.tier, pick.reason);
+                return false;
+            }
+            autoModelSwitchFailed(modelSwitchError || codexPresetError
+                || "the model switch could not start", false);
+            return true;
+        }
+        recordAutoModelDecision(targetId || currentId, isCodex, classification.tier, pick.reason);
+        return true;
+    }
+
+    function dispatchQueuedPrompt() {
+        if (!queuedPrompt || !sessionReady) return;
+        if (contextCompactionPending && usesContextUsage) {
+            compactForContextLimit();
             return;
         }
         if (currentAgentId === "codex") {
@@ -2437,18 +3024,34 @@ Scope {
                 return;
             }
         }
+        // Auto model: classify the queued prompt and switch tier before the
+        // turn is sent. Never while a turn is actually running, and only one
+        // attempt per queued prompt. With the switch off this is dead code.
+        if (autoModel && !autoModelOverridden && autoModelSupported && !toolRunning
+                && activePromptRequestId < 0 && !switchingSessionModel
+                && queuedPrompt && queuedPrompt.autoModelAttemptedFor === undefined
+                && !applyAutoModelPick())
+            return;
         let queued = queuedPrompt;
         queuedPrompt = null;
         let prompt = [];
 
-        let mode = !isDistill ? codexPresets.find(item => item.id === codexPreset) : null;
-        prompt = currentAgentId.startsWith("free-") ? [] : standingInstructions(mode, false);
+        let mode = codexPresets.find(item => item.id === codexPreset);
+        // Small local models flail under the full standing-instructions block;
+        // acp-bridge supplies a short system prompt for these backends instead.
+        // Claude, Prompt Writer and OpenCode deliver standing context once per
+        // session: Claude as a system-prompt append, Prompt Writer with its
+        // workflow text, OpenCode through the launch instructions file.
+        prompt = (currentAgentId.startsWith("free-") || currentAgentId === "ollama" || isClaude || isOpenCode || isPromptWriter) ? [] : standingInstructions(mode, false);
         if (prompt.length > 0) {
             let preferences = prompt.map(item => item.text || "").join("\n\n");
             prompt = [{type: "text", text: "Standing preferences (context only, not the current task):\n"
                 + preferences
                 + "\nEnd of standing preferences. Apply only when relevant to the request below."}];
         }
+        // Codex and DeepSeek have no system-prompt append, so the role rides with every turn.
+        if (isPromptWriter && !isClaude)
+            prompt.push({type: "text", text: promptWriterWorkflow});
         // Keep the actual task after any standing context.
         if (queued.text)
             prompt.push({
@@ -2480,6 +3083,17 @@ Scope {
         if (activePromptRequestId < 0) {
             failActiveTurn("Connection lost before the message could be sent. Try again after reconnecting.");
             return;
+        }
+        // Count the model mix for every sent turn (auto on or off) so runs
+        // can be compared; autoModelMix counts only auto turns.
+        let mixKey = currentAgentId === "codex" ? codexPreset : (currentSessionModelId || "agent default");
+        let counts = Object.assign({}, modelTurnCounts);
+        counts[mixKey] = (counts[mixKey] || 0) + 1;
+        modelTurnCounts = counts;
+        if (autoModel && !autoModelOverridden) {
+            let mix = Object.assign({}, autoModelMix);
+            mix[mixKey] = (mix[mixKey] || 0) + 1;
+            autoModelMix = mix;
         }
         instructionSessionId = currentSessionId;
         deliveredSharedInstructionVersion = sharedInstructionVersion;
@@ -2643,8 +3257,8 @@ Scope {
             instructionSessionId: instructionSessionId,
             deliveredSharedInstructionVersion: deliveredSharedInstructionVersion,
             instructionModeGuidance: instructionModeGuidance,
-            distillPreset: distillPreset,
             codexPreset: codexPreset,
+            promptWriter: promptWriter,
             cwd: currentChatCwd || workingDirectory(),
             taskPlan: taskPlan,
             taskPlanMarkdown: taskPlanMarkdown,
@@ -2771,13 +3385,14 @@ for path in files:
                 let payload = JSON.parse(loadChatStdout.text);
                 let isLegacy = Array.isArray(payload);
                 let agentId = isLegacy ? root.currentAgentId : (payload.agentId || root.currentAgentId);
+                let legacyWriter = agentId === "claude-prompts";
+                if (legacyWriter) agentId = "claude";
                 let agent = root.findAgent(agentId) || root.currentModel;
                 root.currentModel = agent;
                 root.currentAgentId = agent.id;
                 root.currentChatAgentId = agent.id;
-                root.distillPreset = root.distillPresets.some(item => item.id === payload.distillPreset) ? payload.distillPreset : "auto";
-                root.distillPresetReady = false;
                 root.codexPreset = root.restoredCodexPreset(agent.id, payload.codexPreset);
+                root.promptWriter = !isLegacy && (legacyWriter || payload.promptWriter === true);
                 root.currentChat = isLegacy ? payload : (payload.messages || []);
                 root.currentChatId = targetId;
                 root.currentSessionId = isLegacy ? "" : (payload.sessionId || "");
@@ -2868,7 +3483,7 @@ for path in files:
         refreshAgents();
         let preferred = preferredAgentId || StateService.get(
             "lastAiAgent",
-            Config.ai && Config.ai.defaultAgent ? Config.ai.defaultAgent : "codex"
+            Config.ai && Config.ai.defaultAgent ? Config.ai.defaultAgent : "claude-opencode"
         );
         let agent = findAgent(preferred) || models[0];
         if (agent) {

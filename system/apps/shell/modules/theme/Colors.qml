@@ -73,7 +73,7 @@ FileView {
     readonly property bool writersSucceeded: qtCtGenerator.writer.succeeded && gtkGenerator.writerProcess.succeeded
         && pywalGenerator.writerProcess.succeeded && kittyGenerator.writerProcess.succeeded
         && nvChadGenerator.writerProcess.succeeded && discordGenerator.writerProcess.succeeded
-    readonly property string appStyle: Config.theme?.shellStyle ?? "glass"
+    readonly property string appStyle: Styling.orbit ? "orbit-wallpaper" : (Config.theme?.shellStyle ?? "glass")
     readonly property real appOpacity: Config.theme?.srBg?.opacity ?? 1
     onAppStyleChanged: generationTimer.restart()
     onAppOpacityChanged: generationTimer.restart()
@@ -264,7 +264,25 @@ FileView {
     // OLED only forces pure black for the deepest background. Every other role
     // comes straight from matugen/wallust so chrome tracks the wallpaper hue
     // instead of being crushed into a near-black tint of background.
-    readonly property var curatedPalette: ShellStyles.themePalette(Config.theme.shellStyle)
+    readonly property var curatedPalette: {
+        const scene = Styling.orbit;
+        if (!scene) return ShellStyles.themePalette(Config.theme.shellStyle);
+        function readable(bg, fg) {
+            if (ShellStyles.contrast(bg, fg) >= 4.5) return fg;
+            return ShellStyles.contrast(bg, "#ffffff") > ShellStyles.contrast(bg, "#000000") ? "#ffffff" : "#000000";
+        }
+        const ink = readable(scene.paper, scene.ink);
+        const tone = amount => ShellStyles.mix(scene.paper, ink, amount);
+        return {background: scene.paper, surface: scene.paper, primary: scene.accent,
+            surfaceDim: scene.paper, surfaceBright: tone(0.14), surfaceVariant: tone(0.08),
+            surfaceContainerLowest: scene.paper, surfaceContainerLow: tone(0.025),
+            surfaceContainer: tone(0.045), surfaceContainerHigh: tone(0.08),
+            surfaceContainerHighest: tone(0.12), overSurfaceVariant: readable(tone(0.12), ink),
+            outline: tone(0.60), outlineVariant: tone(0.35),
+            overPrimary: readable(scene.accent, ink), secondary: ink, overSecondary: scene.paper,
+            overSurface: ink, overBackground: ink};
+    }
+    onCuratedPaletteChanged: generationTimer.restart()
     property color background: curatedPalette && curatedPalette.background !== undefined ? curatedPalette.background : (Config.oledMode ? "#000000" : adapter.background)
 
     property color surface: curatedPalette && curatedPalette.surface !== undefined ? curatedPalette.surface : (Config.oledMode ? Qt.rgba(0.06, 0.06, 0.06, 1) : adapter.surface)

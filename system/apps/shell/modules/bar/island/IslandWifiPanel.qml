@@ -14,8 +14,8 @@ import qs.config
 Item {
     id: root
 
-    implicitWidth: Styling.spacing(440)
-    implicitHeight: Styling.spacing(400)
+    implicitWidth: Styling.spacing(480)
+    implicitHeight: Styling.spacing(360)
 
     signal backRequested()
 
@@ -127,7 +127,7 @@ Item {
                     radius: height / 2
                     color: NetworkService.wifiEnabled ? Styling.srItem("overprimary") : Colors.surfaceBright
                     border.color: NetworkService.wifiEnabled ? Styling.srItem("overprimary") : Colors.outline
-                    border.width: 1
+                    border.width: Config.controlBorderWidth
 
                     Behavior on color {
                         enabled: Config.animDuration > 0

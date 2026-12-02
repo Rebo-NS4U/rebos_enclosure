@@ -29,13 +29,13 @@ Screenshots show a customized desktop; new installs start with the bundled defau
 | Area | Included |
 | --- | --- |
 | Desktop shell | Unified island bar, launcher, dashboard, notification history, system tray, power menu, lock screen and on-demand popouts. |
-| Windows and workspaces | Niri tiling, named workspaces, monitor navigation, edge window controls, configurable shortcuts, window rules and shared corner-radius controls. |
+| Windows and workspaces | Niri tiling, named workspaces, monitor navigation, edge window controls, configurable shortcuts, window rules and shared corner-radius controls. Optional Lniri liquid-glass compositor profile with live Settings controls. |
 | System controls | Wi-Fi, Bluetooth, output devices and mixer, microphone, brightness, night light, battery, power profiles, guarded keyboard/touchscreen toggles and a process-tree resource monitor. |
 | Clock and dashboard | Calendar, weather, countdown/Pomodoro timer, quick controls and playback controls. |
 | Appearance | Twelve rendered material styles, matching app/terminal surfaces, wallpaper-driven palettes, OLED mode, custom font names and font previews, borders, transparency, blur and reduced-motion controls. |
 | Wallpapers | Separate artist/shared-album collections, larger choosers, search, artist and dominant-color sorting, per-screen choices and saved wallpaper/color presets. Optional video backgrounds use mpvpaper. |
 | Settings | Category sidebar, top tabs and overview cards, page shortcuts, search with phrase matching, grouped advanced controls and keyboard-accessible fields. |
-| Everyday tools | File shelf with drag and drop, quick notes, project picker, clipboard history, resident screenshot editor, annotation/redaction, confidence-aware OCR and emoji picker. |
+| Everyday tools | File shelf with drag and drop, Notepad, project picker, clipboard history, resident screenshot editor, annotation/redaction, confidence-aware OCR and emoji picker. |
 | Music | Local library and folder playlists, favorites, shuffle/repeat, playback queue, spotDL downloads, cached lyrics, current/next bar lyrics and an output-audio visualizer. |
 | Books and typing | Imported reading/typing library, continuous/fullscreen typing, reading progress, word lookup, searchable categorized notes and optional offline Kokoro narration with word highlighting. |
 | Video | Anime/movie/TV/YouTube browser, early-opening VLC player, continuing episodes/playlists, subtitle source selection and optional local Whisper captions. |
@@ -95,6 +95,10 @@ narration playing; media controls can reopen, pause or stop it. See the
 [reader and narration guide](desktop/README.md) for setup, storage and limits.
 
 ### Video, YouTube and subtitles
+
+[Rebos Streamer](system/apps/media/README.md) is developed and released as part
+of Enclosure. Open it with **Mod+Shift+A** or `anime-streamer`. Rebos Streamer
+Server is a separate household streaming project.
 
 The media browser combines Anime, Movies, TV and YouTube, fills the visible
 catalogue automatically and keeps manual Refresh/Load more controls. Playback

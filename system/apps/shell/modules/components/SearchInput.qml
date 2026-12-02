@@ -6,10 +6,12 @@ import qs.config
 
 StyledRect {
     id: root
-    variant: "pane"
+    variant: Styling.shellStyle === "orbital" ? "internalbg" : "pane"
+    inputSurface: true
 
     property alias text: textField.text
     property alias placeholderText: textField.placeholderText
+    property string completionText: ""
     property string iconText: ""
     property string prefixText: ""  // Prefix indicator (e.g., "clip ")
     property string prefixIcon: ""  // Prefix icon (e.g., Icons.clipboard)
@@ -52,9 +54,9 @@ StyledRect {
     }
 
     implicitHeight: Styling.spacing(48)
-    border.width: inputActiveFocus ? 2 : (enableBorder ? (borderData?.[1] ?? 0) : 0)
+    border.width: inputActiveFocus || (enableBorder && borderData?.[1] > 0) ? Config.controlBorderWidth : 0
     border.color: inputActiveFocus ? Colors.primary : Config.resolveColor(borderData?.[0] ?? "transparent")
-    radius: Styling.radius(4)
+    radius: Styling.radius(0)
 
     RowLayout {
         anchors.fill: parent
@@ -105,6 +107,20 @@ StyledRect {
             background: null
             echoMode: root.passwordMode ? TextInput.Password : TextInput.Normal
             horizontalAlignment: root.centerText ? TextInput.AlignHCenter : TextInput.AlignLeft
+
+            Text {
+                visible: root.completionText.length > 0 && !textField.inputMethodComposing
+                         && textField.cursorPosition === textField.length
+                         && textField.selectionStart === textField.selectionEnd
+                x: textField.cursorRectangle.x + textField.cursorRectangle.width
+                anchors.baseline: textField.baseline
+                width: Math.max(0, textField.width - textField.rightPadding - x)
+                text: root.completionText
+                textFormat: Text.PlainText
+                font: textField.font
+                color: Colors.overSurfaceVariant
+                elide: Text.ElideRight
+            }
 
             onTextChanged: {
                 root.searchTextChanged(text);

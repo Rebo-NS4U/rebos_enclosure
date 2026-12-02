@@ -18,6 +18,7 @@ from gi.repository import GLib
 DATA = Path.home() / '.local/share/anime-streamer'
 BINARY = DATA / 'vendor/whisper.cpp-1.9.5/build/bin/whisper-cli'
 MODEL = DATA / 'models/ggml-base.en.bin'
+SMALL_ENGLISH_MODEL = DATA / 'models/ggml-small.en-q5_1.bin'
 MULTILINGUAL_MODEL = DATA / 'models/ggml-base.bin'
 FRENCH_GERMAN_MODEL = DATA / 'models/ggml-medium-q5_0.bin'
 TRANSLATION_LANGUAGES = {'es': 'Spanish', 'fr': 'French', 'de': 'German'}
@@ -29,6 +30,29 @@ LOOKAHEAD = 40
 LINE_WIDTH = 42
 MAX_CUE_SECONDS = 6
 SPEECH_BREAK = 1.0
+
+# Carry the standard downmix and isolated center in a two-channel PCM file.
+CAPTION_AUDIO_FILTER = (
+    'asplit[default][center];'
+    '[default]aresample=16000:out_chlayout=mono:out_sample_fmt=s16[mix];'
+    '[center]pan=mono|c0=FC,aresample=16000:out_sample_fmt=s16[dialogue];'
+    '[mix][dialogue]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR'
+)
+
+
+def boost_quiet_pcm(pcm):
+    """Boost quiet 16-bit mono PCM before speech detection. Empty output means silence."""
+    sample_count = len(pcm) // 2
+    samples = struct.unpack(f'<{sample_count}h', pcm)
+    peak = max(map(abs, samples), default=0)
+    if peak == 0:
+        return b''
+    rms = math.sqrt(sum(value * value for value in samples) / sample_count)
+    # Aim for about -30 dBFS RMS, with at most 24 dB of gain and no clipping.
+    gain = min(1000 / rms, 16, 32767 / peak)
+    if gain <= 1:
+        return pcm
+    return struct.pack(f'<{sample_count}h', *(round(value * gain) for value in samples))
 
 
 def srt_time(seconds):
@@ -178,9 +202,43 @@ def speech_spans(output, language, *, group_translation=False):
     return phrases
 
 
+def blend_center(mixed, center, spans, rate):
+    output = list(mixed)
+    fade = rate // 50
+    for start, end in spans:
+        first = max(0, round(start * rate))
+        last = min(len(mixed), round(end * rate))
+        for index in range(first, last):
+            weight = 0.8 * min(1, (index - first) / fade, (last - 1 - index) / fade)
+            output[index] = round(mixed[index] + weight * (center[index] - mixed[index]))
+    return output
+
+
+def caption_mix(pcm, params, scratch, run):
+    if params.nchannels == 1:
+        return pcm
+    frame_count = len(pcm) // 4
+    samples = struct.unpack(f'<{frame_count * 2}h', pcm)
+    mixed, center = samples[::2], samples[1::2]
+    if mixed != center and any(center):
+        with wave.open(str(scratch), 'wb') as output:
+            output.setparams(params._replace(nchannels=1))
+            output.writeframes(boost_quiet_pcm(struct.pack(f'<{frame_count}h', *center)))
+        try:
+            result = run([str(VAD_BINARY), '-np', '-vm', str(VAD_MODEL), '-f', str(scratch),
+                          '-vt', '0.65', '-vspd', '180', '-vp', '160'],
+                         timeout=20, capture_output=True)
+        except (RuntimeError, subprocess.SubprocessError):
+            # The regular mix remains usable if the optional probe fails.
+            return struct.pack(f'<{frame_count}h', *mixed)
+        if not result.returncode:
+            mixed = blend_center(mixed, center, speech_spans(result.stdout, 'auto'), params.framerate)
+    return struct.pack(f'<{frame_count}h', *mixed)
+
+
 def caption_model(language):
     if language == 'en':
-        return MODEL
+        return SMALL_ENGLISH_MODEL if SMALL_ENGLISH_MODEL.is_file() else MODEL
     if language in ('fr', 'de') and FRENCH_GERMAN_MODEL.is_file():
         return FRENCH_GERMAN_MODEL
     return MULTILINGUAL_MODEL
@@ -192,7 +250,12 @@ def decoding_options(model, duration):
         # padding beyond the speech, within the model's 30-second window.
         context = min(1500, max(384, round(duration * 50) + 100))
         return ['-bs', '5', '-bo', '5', '-ac', str(context), '-oj']
-    return ['-bs', '1', '-bo', '1', '-sns', '-ml', '64', '-sow', '-ojf']
+    options = ['-bs', '1', '-bo', '1', '-sns', '-ml', '64', '-sow', '-ojf']
+    if model == SMALL_ENGLISH_MODEL:
+        # Use 50 context tokens per second plus padding for the speech clip.
+        context = min(1500, max(384, round(duration * 50) + 100))
+        options += ['-ac', str(context)]
+    return options
 
 
 def speech_audio(source, start, end, padding=0):
@@ -211,8 +274,14 @@ def recognize(wav, output, run=subprocess.run, language='en', on_progress=None):
     model = caption_model(language)
     # Keep speech spans on the original timeline. Whisper's built-in VAD
     # reports token times on compressed audio, which loses silent gaps.
-    result = run([str(VAD_BINARY), '-np', '-vm', str(VAD_MODEL), '-f', str(wav),
-                  '-vsd', '400', '-vp', '120', '-vmsd', '8'], timeout=20, capture_output=True)
+    vad_command = [str(VAD_BINARY), '-np', '-vm', str(VAD_MODEL), '-f', str(wav),
+                   '-vsd', '400', '-vmsd', '8']
+    if model == SMALL_ENGLISH_MODEL:
+        # Keep brief replies and give the decoder more context around speech edges.
+        vad_command += ['-vspd', '150', '-vp', '240']
+    else:
+        vad_command += ['-vp', '120']
+    result = run(vad_command, timeout=20, capture_output=True)
     if result.returncode:
         raise RuntimeError('Local speech detection failed')
     spans = speech_spans(result.stdout, language, group_translation=model == FRENCH_GERMAN_MODEL)
@@ -401,17 +470,23 @@ class LiveSubtitles:  # pylint: disable=too-many-instance-attributes
             if self.referer:
                 args += ['-referer', self.referer]
         args += ['-ss', str(start), '-i', self.source, '-t', str(CHUNK),
-                 '-map', self.audio_map, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(wav)]
+                 '-map', self.audio_map, '-vn', '-af', CAPTION_AUDIO_FILTER,
+                 '-c:a', 'pcm_s16le', str(wav)]
+        center_probe = wav.with_name(f'center-{block}.wav')
         try:
             self.run(args, 40)
             with wave.open(str(wav), 'rb') as audio:
+                params = audio.getparams()
                 pcm = audio.readframes(audio.getnframes())
-            if len(pcm) < 3200:
+            if len(pcm) < 3200 * params.nchannels:
                 return []
-            samples = struct.unpack('<' + 'h' * (len(pcm) // 2), pcm)
-            rms = math.sqrt(sum(value * value for value in samples) / len(samples))
-            if rms < 45:
+            boosted = boost_quiet_pcm(caption_mix(pcm, params, center_probe, self.run))
+            if not boosted:
                 return []
+            if boosted is not pcm:
+                with wave.open(str(wav), 'wb') as audio:
+                    audio.setparams(params._replace(nchannels=1))
+                    audio.writeframes(boosted)
             def progress(data):
                 with self.condition:
                     self.partial[block] = cues_from_whisper(data, start)
@@ -420,6 +495,7 @@ class LiveSubtitles:  # pylint: disable=too-many-instance-attributes
             return cues_from_whisper(data, start)
         finally:
             wav.unlink(missing_ok=True)
+            center_probe.unlink(missing_ok=True)
             output.with_suffix('.json').unlink(missing_ok=True)
 
     def work(self):

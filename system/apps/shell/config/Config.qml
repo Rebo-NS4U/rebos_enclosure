@@ -109,6 +109,27 @@ Singleton {
                 if (root.themeReady) font = ShellStyles.fontForStyle(shellStyle, font);
             }
             property string shellStyle: "frosted"
+            property string cmykSampling: "center"
+            property bool cmykOverlap: true
+            property real cmykGooeyness: 0
+            property real cmykDotSize: 6
+            property real cmykGridNoise: 0
+            property real cmykSoftness: 0.35
+            property real cmykContrast: 1
+            property real cmykStrength: 1
+            property string cmykInks: "digital"
+            property bool cmykFollowWallpaper: true
+            property string cmykStock: "dark"
+            property real cmykGrain: 0
+            property real cmykGrainOverlay: 0
+            property real cmykGainC: 0
+            property real cmykGainM: 0
+            property real cmykGainY: 0
+            property real cmykGainK: 0
+            property real cmykFloodC: 0
+            property real cmykFloodM: 0
+            property real cmykFloodY: 0
+            property real cmykFloodK: 0
             property string buttonFinish: "default"
             property string backgroundFinish: "default"
             property int shellTransparency: -1
@@ -119,9 +140,11 @@ Singleton {
             property int ditherStrength: 20
             property bool oledMode: false
             property bool lightMode: false
-            property int roundness: 4
+            property int controlBorderWidth: 2
+            property int roundness: 16
             property string font: "JetBrains Mono"
             property int fontSize: 14
+            property string titleFont: ""
             property string monoFont: "JetBrains Mono"
             property int monoFontSize: 14
             property bool tintIcons: false
@@ -525,6 +548,8 @@ Singleton {
         adapter: JsonAdapter {
             property string position: "top"
             property string style: "island"
+            property bool nebulaLayout: false
+            property list<string> nebulaPins: []
             property list<string> screenList: []
             property bool enableFirefoxPlayer: false
             property bool use12hFormat: false
@@ -579,6 +604,12 @@ Singleton {
             property bool rotateCoverArt: true
             property bool dashboardPersistTabs: false
             property int dashboardMaxPersistentTabs: 2
+            property bool liquidGlass: false
+            property string liquidGlassMode: "liquid"
+            property real liquidGlassLiquidity: 0.8
+            property real liquidGlassRefraction: 4.0
+            property real liquidGlassEdgeLighting: 0.5
+            property real liquidGlassFringing: 0.4
         }
     }
 
@@ -804,6 +835,7 @@ Singleton {
     property bool oledMode: lightMode ? false : theme.oledMode
     property bool lightMode: theme.lightMode
 
+    readonly property int controlBorderWidth: Math.max(0, Math.min(6, theme.controlBorderWidth))
     readonly property int roundness: Math.max(0, theme.roundness)
     property string defaultFont: theme.font
     property int animDuration: 160

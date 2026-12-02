@@ -1,11 +1,14 @@
 #!/usr/bin/python3
 """Publish the current desktop wallpaper and effective palette for the Quickshell greeter."""
+import configparser
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import tempfile
 
@@ -14,6 +17,20 @@ from PIL import Image, ImageOps
 HOME = Path.home()
 CACHE = HOME / '.cache/rebos_shell'
 TARGET = Path('/var/lib/rebos-greeter/theme')
+ORBIT_SCENE = Path('/usr/local/lib/rebos-greeter/orbit/Orbit.qml')
+ORBIT_APPEARANCE = HOME / '.config/enclosure/orbit-wallpaper/appearance.ini'
+ORBIT_TEXT = {'renderMode': ('dither', 'cmyk'),
+              'halftoneSampling': ('center', 'pixel'),
+              'halftoneStock': ('vivid', 'light', 'dark'),
+              'halftoneInks': ('press', 'digital')}
+ORBIT_NUMBERS = {'halftoneDotSize': (1, 64), 'orbitSpeed': (0, 10), 'starCount': (0, 6000),
+                 'halftoneGooeyness': (0, 10), 'halftoneSmoothing': (0, 10),
+                 'halftoneSoftness': (0, 10), 'halftoneGridNoise': (0, 10),
+                 'halftoneContrast': (0, 10), 'halftoneGrain': (0, 10),
+                 'halftoneGrainOverlay': (0, 10)}
+ORBIT_BOOLS = ('halftoneOverlap',)
+ORBIT_COLORS = ('paper', 'ink', 'accent')
+VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mkv', '.mov', '.avi', '.m4v'}
 
 
 def atomic_write(path, data):
@@ -25,6 +42,97 @@ def atomic_write(path, data):
         os.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
+
+
+def publish_video(wallpaper, target):
+    fd, temporary = tempfile.mkstemp(prefix='.background-', dir=target.parent)
+    os.close(fd)
+    try:
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y',
+                        '-protocol_whitelist', 'file', '-i', str(wallpaper),
+                        '-map', '0:V:0', '-map_metadata', '-1', '-map_chapters', '-1',
+                        '-c:v', 'copy', '-f', 'matroska', temporary],
+                       check=True, timeout=20)
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, target)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f'Could not export greeter video, using still frame: {error}', flush=True)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def unescape_variant_bytes(escaped):
+    """Undo the byte escaping QSettings applies inside @Variant(...)."""
+    blob = bytearray()
+    index = 0
+    while index < len(escaped):
+        char = escaped[index]
+        index += 1
+        if char != '\\':
+            blob.append(ord(char) & 0xff)
+            continue
+        if index >= len(escaped):
+            break
+        char = escaped[index]
+        index += 1
+        if char == 'x':
+            digits = ''
+            while index < len(escaped) and len(digits) < 2 \
+                    and escaped[index] in '0123456789abcdefABCDEF':
+                digits += escaped[index]
+                index += 1
+            if digits:
+                blob.append(int(digits, 16))
+        elif char == '0':
+            blob.append(0)
+        else:
+            blob.append(ord(char) & 0xff)
+    return bytes(blob)
+
+
+def decode_orbit_color(value):
+    """Decode a QSettings @Variant blob holding an Rgb QColor into #rrggbb."""
+    if not (isinstance(value, str) and value.startswith('@Variant(') and value.endswith(')')):
+        return None
+    blob = unescape_variant_bytes(value[len('@Variant('):-1])
+    # QVariant type 0x43 (QColor), Rgb spec, then big-endian A16 R16 G16 B16.
+    if len(blob) < 13 or blob[:4] != b'\x00\x00\x00\x43' or blob[4] != 1:
+        return None
+    _, red, green, blue = struct.unpack('>4H', blob[5:13])
+    return '#%02x%02x%02x' % tuple(round(channel / 257) for channel in (red, green, blue))
+
+
+def read_orbit_appearance():
+    """Read the live Orbit wallpaper's appearance settings as validated data."""
+    try:
+        settings = configparser.ConfigParser(interpolation=None, strict=False)
+        settings.optionxform = str
+        with ORBIT_APPEARANCE.open() as stream:
+            settings.read_file(stream)
+        raw = dict(settings['General'])
+    except (OSError, ValueError, configparser.Error, KeyError):
+        return {}
+    orbit = {}
+    for key, allowed in ORBIT_TEXT.items():
+        if raw.get(key) in allowed:
+            orbit[key] = raw[key]
+    for key, (low, high) in ORBIT_NUMBERS.items():
+        try:
+            value = float(raw[key])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not math.isfinite(value):
+            continue
+        value = max(low, min(high, value))
+        orbit[key] = int(value) if key == 'starCount' else value
+    for key in ORBIT_BOOLS:
+        if raw.get(key) in ('true', 'false'):
+            orbit[key] = raw[key] == 'true'
+    for key in ORBIT_COLORS:
+        color = decode_orbit_color(raw.get(key))
+        if color:
+            orbit[key] = color
+    return orbit
 
 
 def main():
@@ -119,14 +227,18 @@ def main():
                     surface[field] = value
         material[key] = surface
     exported['material'] = material
-    appearance = json.dumps(exported).encode()
-    signature = {'image': image_signature,
-                 'quickshell': hashlib.sha256(appearance).hexdigest()}
+    if wallpaper == HOME / '.local/share/wallpapers/Orbit.png' and ORBIT_SCENE.is_file():
+        exported['display']['orbitWallpaper'] = True
+        orbit = read_orbit_appearance()
+        if orbit:
+            exported['display']['orbit'] = orbit
     stamp = CACHE / 'greeter-sync.json'
     previous = json.loads(stamp.read_text()) if stamp.exists() else {}
+    is_video = wallpaper.suffix.lower() in VIDEO_EXTENSIONS
     if previous.get('image') != image_signature or not (TARGET / 'background.png').exists():
-        if wallpaper.suffix.lower() in {'.mp4', '.webm', '.mkv', '.mov', '.avi', '.m4v'}:
-            frame = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(wallpaper),
+        if is_video:
+            frame = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error',
+                                    '-protocol_whitelist', 'file', '-i', str(wallpaper),
                                     '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', '-'],
                                    check=True, capture_output=True, timeout=60).stdout
             source = io.BytesIO(frame)
@@ -138,8 +250,23 @@ def main():
             output = io.BytesIO()
             image.save(output, format='PNG')
         atomic_write(TARGET / 'background.png', output.getvalue())
+    video_name = None
+    if is_video:
+        digest = hashlib.sha256(json.dumps(image_signature).encode()).hexdigest()
+        video = TARGET / f'background-{digest}.mkv'
+        if not video.exists():
+            publish_video(wallpaper, video)
+        if video.exists():
+            video_name = video.name
+            exported['display']['wallpaperVideo'] = video_name
+    appearance = json.dumps(exported).encode()
+    signature = {'image': image_signature,
+                 'quickshell': hashlib.sha256(appearance).hexdigest()}
     if previous.get('quickshell') != signature['quickshell'] or not (TARGET / 'quickshell.json').exists():
         atomic_write(TARGET / 'quickshell.json', appearance)
+    for video in TARGET.glob('background-*.mkv'):
+        if video.name != video_name and re.fullmatch(r'background-[a-f0-9]{64}\.mkv', video.name):
+            video.unlink(missing_ok=True)
     if previous != signature:
         atomic_write(stamp, json.dumps(signature).encode())
         print('Quickshell greeter wallpaper and colors synchronized', flush=True)

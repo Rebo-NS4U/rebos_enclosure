@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import qs.config
 import QtQuick.Layouts
 import qs.modules.components
 import qs.modules.theme
@@ -39,7 +40,7 @@ StyledRect {
     implicitHeight: column.implicitHeight + (collapsible ? 24 : 32)
     variant: "common"
     radius: Styling.radius(-2)
-    border.width: 1
+    border.width: Config.controlBorderWidth
     border.color: Qt.alpha(Colors.outline, 0.3)
     ColumnLayout {
         id: column
@@ -48,12 +49,12 @@ StyledRect {
         anchors.top: parent.top
         anchors.margins: root.collapsible ? 12 : 16
         spacing: Styling.spacing(root.collapsible ? 10 : 12)
-        StyledText { visible: !root.collapsible && root.title.length > 0; text: root.title; font.bold: true; font.pixelSize: Styling.fontSize(1); Layout.fillWidth: true; wrapMode: Text.WordWrap }
+        StyledText { visible: !root.collapsible && root.title.length > 0; text: root.title; font.family: Config.theme.titleFont || Config.theme.font; font.bold: true; font.pixelSize: Styling.fontSize(1); Layout.fillWidth: true; wrapMode: Text.WordWrap }
         SettingsButton {
             id: expandButton
             background: StyledRect {
                 variant: expandButton.hovered ? "focus" : "transparent"
-                border.width: expandButton.activeFocus ? 2 : 0
+                border.width: expandButton.activeFocus ? Config.controlBorderWidth : 0
                 border.color: Colors.primary
                 radius: Styling.radius(-4)
             }
@@ -65,6 +66,7 @@ StyledRect {
             }
             objectName: root.objectName + "-expand"
             visible: root.collapsible
+            font.family: Config.theme.titleFont || Config.theme.font
             Layout.fillWidth: true
             text: (root.expanded ? "▾  " : "▸  ") + root.title
             Accessible.name: root.title

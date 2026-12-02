@@ -77,7 +77,7 @@ QtObject {
                 root.busy = false; root.release(); return;
             }
             if (!root.sent) {
-                if (!client.sessionReady || client.switchingSessionModel || client.switchingDistillPreset) return;
+                if (!client.sessionReady || client.switchingSessionModel) return;
                 if (!root.modelSelected) {
                     root.modelSelected = true;
                     if (root.desiredModel && root.desiredModel !== client.currentSessionModelId) {

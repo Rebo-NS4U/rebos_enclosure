@@ -223,7 +223,7 @@ Item {
                     radius: width / 2
                     color: "transparent"
                     border.color: Styling.withOpacity(Colors.scrim, 0.45)
-                    border.width: 3
+                    border.width: Config.controlBorderWidth
                 }
 
                 // Rotating Vinyl Disc body
@@ -246,7 +246,7 @@ Item {
                         radius: width / 2
                         color: Colors.surfaceContainerLowest
                         border.color: Colors.outlineVariant
-                        border.width: 1.5
+                        border.width: Config.controlBorderWidth
 
                         // Concentric vinyl microgrooves
                         Rectangle {
@@ -256,7 +256,7 @@ Item {
                             radius: width / 2
                             color: "transparent"
                             border.color: Styling.withOpacity(Colors.outline, 0.07)
-                            border.width: 1
+                            border.width: Config.controlBorderWidth
                         }
 
                         Rectangle {
@@ -266,7 +266,7 @@ Item {
                             radius: width / 2
                             color: "transparent"
                             border.color: Styling.withOpacity(Colors.outline, 0.06)
-                            border.width: 1
+                            border.width: Config.controlBorderWidth
                         }
 
                         Rectangle {
@@ -276,7 +276,7 @@ Item {
                             radius: width / 2
                             color: "transparent"
                             border.color: Styling.withOpacity(Colors.outline, 0.05)
-                            border.width: 1
+                            border.width: Config.controlBorderWidth
                         }
 
                         // Vinyl specular reflection cones (dual opposing highlights)
@@ -352,7 +352,7 @@ Item {
                                 radius: 5
                                 color: Colors.surfaceContainerLowest
                                 border.color: Colors.overSurface
-                                border.width: 1.5
+                                border.width: Config.controlBorderWidth
                             }
                         }
                     }
@@ -435,6 +435,17 @@ Item {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignHCenter
             spacing: Styling.spacing(12)
+
+            ThemeButton {
+                implicitWidth: Styling.spacing(36)
+                implicitHeight: implicitWidth
+                padding: 0
+                glyph: Icons.heart
+                Accessible.name: MprisController.liked ? "Unlike track" : "Like track"
+                enabled: !!MprisController.trackKey && StateService.initialized
+                emphasized: MprisController.liked
+                onClicked: MprisController.toggleLike()
+            }
 
             // Shuffle button
             ThemeButton {

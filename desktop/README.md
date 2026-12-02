@@ -322,7 +322,16 @@ refresh its theme immediately; the next login displays the result. The first
 update may request administrator approval to grant the desktop user ownership of
 `/var/lib/rebos-greeter/theme` only. It does not restart greetd or the desktop.
 The appearance exporter and sync units are managed code refreshed by updates; wallpaper
-and color preferences remain preserved. Animated wallpapers use a still frame.
+and color preferences remain preserved. Video wallpapers loop silently at login,
+with a still frame available if video playback fails.
+The privileged installer refreshes the greeter's Orbit scene under
+`/usr/local/lib/rebos-greeter/orbit` from the live wallpaper in
+`~/.config/enclosure/orbit-wallpaper/`, copying only the scene file, its color,
+star, planet and mesh scripts, the compiled shaders and the Departure Mono font,
+and skipping silently when no live wallpaper exists. Selecting Orbit generates
+three to five planets with fresh terrain and starting positions each time the
+login screen opens, and the greeter follows the wallpaper's appearance settings.
+Keep the scene and its assets administrator-owned and readable by the greeter.
 Setup disables the legacy `rebos-greeter-sync.path` watcher and stops its service
 before enabling the replacement, so both exporters cannot compete.
 
@@ -363,8 +372,9 @@ The launcher preserves existing workspace/network and approval settings.
 
 ### Dweebo backends
 
-The backend selector offers Codex, Distill, and Google Gemini. Each backend
-manages its own authentication and usage limits.
+The backend selector offers Codex, Claude Code, Claude + OpenCode, OpenCode,
+Google Gemini, DeepSeek, and Ollama Local. Each backend manages its own
+authentication and usage limits.
 
 ### Google Gemini backend
 

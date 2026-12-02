@@ -22,6 +22,7 @@ ShellRoot {
 
 
     DesktopDialogs {}
+    Office {}
 
     // Keep the inherited wallpaper owner: it also provides the wallpaper
     // manager used by the lockscreen.
@@ -63,6 +64,17 @@ ShellRoot {
                 barOuterMargin: unifiedPanel.barOuterMargin
                 barPosition: Config.bar?.position ?? "top"
 
+            }
+
+            // Orbit-style accent rings drawn around windows instead of the
+            // disabled solid niri border. One overlay per screen.
+            WindowRings {
+                screen: screenShellContainer.modelData
+
+                barEnabled: unifiedPanel.barEnabled
+                barSize: unifiedPanel.barTargetHeight
+                barOuterMargin: unifiedPanel.barOuterMargin
+                barPosition: Config.bar?.position ?? "top"
             }
 
             // Volume / mic / brightness OSD for keyboard media keys (standard bar only; island bar embeds its own OSD)
@@ -133,6 +145,7 @@ ShellRoot {
                 // Keep compositor + OSD services hot for overview hide and media keys.
                 _ = NiriService.overviewOpen;
                 _ = DesktopBlur.appliedMode;
+                _ = DesktopLiquidGlass.error;
                 _ = Audio.value;
                 _ = AudioEqualizer.initialized;
                 _ = AudioFormat.connected;

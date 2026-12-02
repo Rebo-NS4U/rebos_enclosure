@@ -27,6 +27,13 @@ ShellRoot {
    anchors.fill: parent
    TestCase { id: tester; when: false }
    property int clicks: 0
+   QtObject {
+    id: wallpaperManager
+    property bool orbitSelected: false
+    property var wallpaperModes: []
+    property var wallpaperPaths: []
+    function setOrbitEnabled(enabled) { orbitSelected = enabled; }
+   }
    ColumnLayout {
     id: samples; width: 300
     SettingsToggleRow { id: sharedToggle; label: "Shared toggle"; checked: true; onToggled: value => checked = value }
@@ -170,6 +177,16 @@ ShellRoot {
         fixture.check(fixture.find(page, "shell-group-weather").expanded, "Weather search opens its dropdown");
        }
        if (name === "ThemePanel") {
+        const titleFont = fixture.find(page, "theme-title-font");
+        const heading = fixture.find(page, "settings-page-title");
+        const originalTitleFont = heading.font.family;
+        const titleChoice = titleFont.model.findIndex((family, index) => index > 0 && family !== originalTitleFont);
+        fixture.check(titleFont.currentIndex === 0 && titleChoice > 0, "Title font starts with the theme default");
+        titleFont.activated(titleChoice);
+        fixture.check(Config.theme.titleFont === titleFont.textAt(titleChoice)
+                      && heading.font.family === Config.theme.titleFont, "Title font updates the page heading");
+        titleFont.activated(0);
+        fixture.check(Config.theme.titleFont === "" && heading.font.family === originalTitleFont, "Title font can follow the theme again");
         const advancedGrid = fixture.find(page, "theme-advanced-grid");
         fixture.check(advancedGrid.columns === 1, "Advanced theme options use a vertical accordion");
         let styleCards = [];
@@ -397,6 +414,72 @@ ShellRoot {
       settings.searchQuery = "";
       tester.wait(50);
       fixture.check(settings.currentSection === 4 && settings.selectedIndex === 0 && settings.filteredSections.length === 4, "Clearing search preserves page and category");
+      GlobalStates.wallpaperManager = wallpaperManager;
+      settings.searchQuery = "orbit wallpaper";
+      const wallpaperGroup = fixture.find(loader.item, "wallpaper-settings");
+      tester.tryVerify(() => settings.currentSection === 4 && settings.appearanceTab === "wallpaper" &&
+       wallpaperGroup?.visible, 3000, "Orbit search opens Wallpaper");
+      const orbit = fixture.find(wallpaperGroup, "orbit-wallpaper-settings");
+      const regular = fixture.find(wallpaperGroup, "regular-wallpaper-settings");
+      const orbitToggle = fixture.find(fixture.find(wallpaperGroup, "wallpaper-live-toggle"), "settings-toggle-control");
+      categoryScroller.contentY = Math.max(0, orbitToggle.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      fixture.check(regular.visible && !orbit.visible, "Regular mode shows regular controls");
+      tester.mouseClick(orbitToggle);
+      tester.tryVerify(() => wallpaperManager.orbitSelected && orbit.visible &&
+       !regular.visible && orbit.saved?.paper === "#000000", 3000, "Orbit mode shows its accent controls");
+      const accent = fixture.find(orbit, "orbit-accent");
+      categoryScroller.contentY = Math.max(0, accent.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(accent);
+      const picker = tester.findChild(orbit, "orbit-picker");
+      tester.tryVerify(() => picker.visible, 2000, "Gravity well accent opens the color picker");
+      picker.selectedColor = "#ff69a5";
+      picker.accepted();
+      picker.close();
+      tester.tryVerify(() => orbit.saved?.accent === "#ff69a5", 3000, "Selected accent is saved");
+      fixture.check(orbit.saved.paper === "#000000" && orbit.saved.ink === "#f2f2f2", "Other colors are preserved");
+      const wellAction = fixture.find(orbit, "orbit-well-action");
+      fixture.check(wellAction.currentValue === "", "Gravity well starts with animation only");
+      categoryScroller.contentY = Math.max(0, wellAction.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(wellAction);
+      const launcherOption = () => wellAction.popup.contentItem.itemAtIndex(1);
+      tester.tryVerify(() => wellAction.popup.opened && launcherOption(), 2000, "Gravity well options open");
+      tester.mouseClick(launcherOption());
+      tester.tryVerify(() => orbit.saved?.wellAction === "launcher" &&
+       wellAction.currentValue === "launcher", 3000, "Gravity well click saves App launcher");
+      const halftone = fixture.find(orbit, "orbit-halftone-controls");
+      fixture.check(!halftone.visible, "Halftone controls stay hidden in dither mode");
+      const cmyk = fixture.find(orbit, "orbit-renderMode-cmyk");
+      categoryScroller.contentY = Math.max(0, cmyk.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(cmyk);
+      tester.tryVerify(() => orbit.saved?.renderMode === "cmyk" && halftone.visible, 3000, "CMYK halftone render is saved");
+      const pixel = fixture.find(orbit, "orbit-halftoneSampling-pixel");
+      categoryScroller.contentY = Math.max(0, pixel.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(pixel);
+      tester.tryVerify(() => orbit.saved?.halftoneSampling === "pixel" && pixel.checked, 3000, "Per-pixel sampling is saved");
+      const vividStock = fixture.find(orbit, "orbit-halftoneStock-vivid");
+      fixture.check(vividStock.checked, "Vivid stock is the default");
+      fixture.check(Math.abs(fixture.find(orbit, "orbit-halftoneSmoothing").value - 1) < 0.01, "Tone smoothing starts at full");
+      const darkStock = fixture.find(orbit, "orbit-halftoneStock-dark");
+      categoryScroller.contentY = Math.max(0, darkStock.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(darkStock);
+      tester.tryVerify(() => orbit.saved?.halftoneStock === "dark" && darkStock.checked, 3000, "Dark print stock is saved");
+      const dither = fixture.find(orbit, "orbit-renderMode-dither");
+      categoryScroller.contentY = Math.max(0, dither.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(dither);
+      tester.tryVerify(() => orbit.saved?.renderMode === "dither" && !halftone.visible, 3000, "Dither render can be restored");
+      categoryScroller.contentY = Math.max(0, orbitToggle.mapToItem(categoryScroller.contentItem, 0, 0).y - 100);
+      tester.wait(50);
+      tester.mouseClick(orbitToggle);
+      tester.tryVerify(() => !wallpaperManager.orbitSelected && regular.visible && !orbit.visible,
+       2000, "Turning Orbit off restores the regular controls");
+      settings.searchQuery = "";
       settings.width = 850;
       settings.openSection(4, "colors"); tester.wait(150);
       fixture.check(!fixture.find(loader.item, "palette-open-palette"), "Color controls have no extra menu");
@@ -428,6 +511,10 @@ ShellRoot {
        let group = fixture.find(settings, "shell-group-" + section);
        fixture.check(group.parent === sharedGrid && group.visible, "Shell dropdown joins Theme dropdowns: " + section);
       }
+      const weatherGroup = fixture.find(settings, "shell-group-weather");
+      fixture.check(!fixture.find(weatherGroup, "wallpaper-live-toggle") &&
+       !fixture.find(weatherGroup, "orbit-wallpaper-settings") &&
+       !fixture.find(weatherGroup, "wallpaper-folder"), "Weather contains no wallpaper controls");
       let barGroup = fixture.find(settings, "shell-group-bar");
       fixture.check(settings.appearanceTab === "panels" && !barGroup.collapsible, "Shell links show direct panel controls");
       const expectedTabs = [
@@ -486,6 +573,7 @@ ShellRoot {
       fixture.check(settings.appearanceTab === "style", "Appearance opens the Style tab by default");
       fixture.check(fixture.find(settings, "theme-preview-grid").columns === 6, "Fullscreen theme previews fit in one row");
       fixture.check(scroll.contentHeight <= scroll.height, "Style page does not include hidden settings groups");
+      fixture.check(!fixture.find(settings, "shell-style-glyph"), "Glyph is absent from the style picker");
       settings.openSection(6, "bar"); tester.wait(80);
       let fullscreenBar = fixture.find(settings, "shell-group-bar");
       fixture.check(!fullscreenBar.collapsible && fullscreenBar.visible && Math.abs(fullscreenBar.width - sharedGrid.width) < 1, "Panel controls use the available width");
@@ -564,7 +652,31 @@ class SettingsClickTests(unittest.TestCase):
                 env.pop(key, None)
             for key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME'):
                 env[key] = str(root / key)
-            result = subprocess.run(['qs', '-p', temporary, '--no-color'], env=env,
+            # Isolate wallpaper IPC from any desktop session running the test.
+            mock_bin = root / 'bin'
+            mock_bin.mkdir()
+            mock_qs = mock_bin / 'qs'
+            mock_qs.write_text(
+                '#!/usr/bin/env python3\n'
+                'import json, sys\n'
+                'from pathlib import Path\n'
+                'state = Path("orbit-appearance.json")\n'
+                'values = json.loads(state.read_text()) if state.exists() else dict(\n'
+                '    paper="#000000", ink="#f2f2f2", accent="#d71921",\n'
+                '    orbitSpeed=1, starCount=560, showLabels=True, wellAction="",\n'
+                '    renderMode="dither", halftoneDotSize=12, halftoneSampling="center",\n'
+                '    halftoneOverlap=True, halftoneGooeyness=0, halftoneInks="digital",\n'
+                '    halftoneStock="vivid", halftoneSoftness=0.5, halftoneGridNoise=0,\n'
+                '    halftoneContrast=1, halftoneGrain=0, halftoneGrainOverlay=0,\n'
+                '    halftoneSmoothing=1)\n'
+                'assert sys.argv[1:3] == ["ipc", "-p"]\n'
+                'assert sys.argv[4:7] == ["call", "settings", "appearance"]\n'
+                'values.update(json.loads(sys.argv[7]))\n'
+                'state.write_text(json.dumps(values))\n'
+                'print(json.dumps(values))\n')
+            mock_qs.chmod(0o755)
+            env['PATH'] = str(mock_bin) + os.pathsep + env['PATH']
+            result = subprocess.run([shutil.which('qs'), '-p', temporary, '--no-color'], env=env,
                                     capture_output=True, text=True, timeout=25, cwd=root)
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)

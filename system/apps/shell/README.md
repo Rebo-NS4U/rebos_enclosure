@@ -37,6 +37,7 @@ Published source and the complete Arch desktop are maintained in the
 - Wallpaper picker and secure `WlSessionLock` session lock
 - Isolated `rebos_shell` config, state, cache, data, and IPC paths
 - [Persistent assistant](scripts/ai_bridge.md) that keeps working across shell reloads
+- Built-in Office suite (Writer, Sheets, Slides) opened via `rebos_shell run office` or IPC
 
 ## Direct commands
 
@@ -421,16 +422,34 @@ The **Flight log** shows career badges and medals. Collect five stars, earn eigh
 Verify with `node desktop/tests/test_mousedash.cjs`. The optional `node desktop/tests/audit_mousedash.cjs` runs 20 seeded meteor-field trials per difficulty with a 450px/s movement cap and 250ms perception/decision delay. It models obstacle dodging only, does not pursue stars; it does not establish human completion rates. The launcher builds a cached native confinement helper using Qt 6.9+, a C++ compiler, Qt Quick/Wayland development libraries and wayland-protocols (included in the desktop package list). Launch through `rebos_shell starwake` or the app launcher to load the helper; direct `qs -p MouseDash.qml` runs do not load it. No network services are required.
 
 
-### Applications in System Monitor
+### Floating desktop tools
 
-Open **Applications** in System Monitor or the island’s **System Resources**
-view. Windows with the same app ID share a row. Use **Focus** to switch to a
-window. Each Quickshell instance has its own row with its PID and config path,
-including instances without a window. Windows whose PID matches a Quickshell
-instance are covered by that instance’s row. Hover over truncated details to
-read the full title or config path.
+Open **System Monitor** from the launcher or use the monitor
+button in the bar or island dashboard. Each expands the compact monitor from the top bar or collapses it again.
+You can also run `rebos_shell compact-resources` or click × to close it. The
+gauges show CPU load, memory, space used on the first configured disk, and CPU
+temperature. Select **CPU** or **Memory** to rank processes by CPU load or resident
+memory. Select **Disk** to rank processes by their combined disk read and write
+rate across devices, or **Temp** to rank hardware sensors by temperature.
+The **Swap** bar shows used and total swap and sorts processes by swapped memory.
+Select the active control again to reverse the order. An em dash marks an
+unavailable process reading. The remaining bars show network throughput. Filter the list by process name
+or PID. Select **End**, then confirm the process name and PID to send SIGTERM.
+The background section lists the desktop's status tray applications.
 
-Quickshell instances refresh every three seconds while the section is visible.
-Use **Close** on any row to request a normal close for all its windows or stop
-that specific Quickshell instance. Closing Enclosure Shell also closes the
-monitor. The list refreshes after a close request and shows any failure.
+Press **Mod+N** to open the floating Neovim notepad. Press it again to save
+and close the editor. The launcher opens or focuses the notepad.
+The editor starts in insert mode and follows the desktop
+palette and terminal font. Notepad saves automatically when the editor closes.
+Press Escape and enter `:wq` to save and close from inside the editor.
+
+Notepad saves to `$XDG_DATA_HOME/enclosure/scratchpad/scratch` (the default
+data directory is `~/.local/share`). The `rebos_shell notepad` and
+`rebos_shell scratchpad` commands open the same window.
+
+Under **Settings → Shell → Desktop bar → Bar layout**, choose **Nebula** for
+the [Nebula three-island layout](https://github.com/LilaccFlowerr/Nebula)
+adapted for Niri. Select a workspace on the left or focus an application in
+the center. Right-click a running app with a desktop entry to pin it, or
+right-click it again to unpin. The right island opens controls, settings,
+and the power menu.

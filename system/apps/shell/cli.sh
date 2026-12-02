@@ -41,6 +41,8 @@ Usage: rebos_shell [COMMAND]
 Commands:
     (none)                            Launch rebos_shell
     starwake                         Launch the cosmic cursor adventure
+    compact-resources                 Toggle the compact resource monitor
+    notepad                           Open or focus the notepad (toggle saves and closes it)
     update                            Update rebos_shell
     reload                            Restart the Quickshell panel
     refresh                           Refresh local/dev profile (for developers)
@@ -111,7 +113,55 @@ find_rebos_shell_pid_cached() {
 	echo "$pid"
 }
 
+# Accept the standalone tools under their existing shell command names.
+if [[ ${1:-} == run ]]; then
+    case "${2:-}" in
+        compact-resources|system-monitor|stats|resources|scratchpad|notepad) shift ;;
+    esac
+fi
+
 case "${1:-}" in
+compact-resources|system-monitor|stats|resources)
+    exec "$QS_BIN" ipc -p "$SCRIPT_DIR" call rebos_shell run system-monitor
+    ;;
+notepad|scratchpad)
+    scratch_dir="${XDG_DATA_HOME:-$HOME/.local/share}/enclosure/scratchpad"
+    umask 077
+    mkdir -p "$scratch_dir"
+    exec 9>"$scratch_dir/window.lock"
+    socket="$scratch_dir/editor.sock"
+    if ! flock -n 9; then
+        if [[ ${2:-} == toggle && -S "$socket" ]]; then
+            exec nvim --server "$socket" --remote-send '<C-\><C-N><Cmd>wqall<CR>'
+        fi
+        window=$(niri msg -j windows | jq -r 'first(.[] | select(.app_id == "enclosure-scratchpad") | .id) // empty')
+        if [[ -n "$window" ]]; then niri msg action focus-window --id "$window"; fi
+        exit 0
+    fi
+    # Clear a socket left behind if the previous editor stopped abruptly.
+    if [[ -S "$socket" ]]; then unlink "$socket"; fi
+    # Keep the editor outside Kitty so closing the terminal leaves time to save.
+    nvim --headless --listen "$socket" -u "$SCRIPT_DIR/scripts/scratch.lua" -- "$scratch_dir/scratch" \
+        </dev/null >/dev/null 9>&- &
+    editor_pid=$!
+    until [[ -S "$socket" ]]; do
+        if ! kill -0 "$editor_pid" 2>/dev/null; then
+            wait "$editor_pid"
+            exit 1
+        fi
+        sleep 0.02
+    done
+    kitty_status=0
+    kitty --class enclosure-scratchpad --title Notepad -o remember_window_size=no \
+        -o initial_window_width=54c -o initial_window_height=22c \
+        nvim --server "$socket" --remote-ui 9>&- || kitty_status=$?
+    # The toggle command may have already saved and exited the editor.
+    if [[ -S "$socket" ]]; then
+        nvim --server "$socket" --remote-send '<C-\><C-N><Cmd>wqall<CR>' || [[ ! -S "$socket" ]]
+    fi
+    wait "$editor_pid"
+    exit "$kitty_status"
+    ;;
 starwake|mousedash)
 	pointer_library=$(bash "${SCRIPT_DIR}/scripts/build_starwake_pointer.sh") || exit 1
 	export LD_PRELOAD="$pointer_library${LD_PRELOAD:+:$LD_PRELOAD}"

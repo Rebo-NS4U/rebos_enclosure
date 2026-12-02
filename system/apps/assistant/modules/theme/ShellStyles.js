@@ -2,7 +2,7 @@
 
 var styles = [
     {id: "canopy", label: "Canopy", font: "DejaVu Sans Mono", description: "Overlapping tree boughs with two-tone leaf sprays across the window."},
-    {id: "orbital", label: "Orbital", font: "JetBrains Mono", description: "Orbital space: elliptical tracks, satellite points, fixed stars and recessed glass."},
+    {id: "orbital", label: "Orbital", font: "JetBrains Mono", description: "Quiet ink surfaces, fine outlines and flat menu backgrounds."},
     {id: "metropolis", label: "Metropolis", font: "DejaVu Sans", description: "Stepped towers and lit windows frame a low city skyline."},
     {id: "glass-vault", label: "Glass Vault", font: "Noto Sans", description: "Thick glass blocks, rounded clamps, refractive light bands and deep inset controls."},
     {id: "radar-station", label: "Radar Station", font: "DejaVu Sans", description: "Etched bearing scales, radial divisions and softly illuminated scope glass."},
@@ -62,7 +62,45 @@ function ditherCellSize(strength) {
     return 1 + value * 0.04;
 }
 
+// Orbit Dither: the Orbit wallpaper's 1-bit dither pass as a sidebar style.
+// Black paper, ink text, violet wire outlines and ordered-dither accent fills
+// for hover and selection, with square pixel corners (see Styling.radius).
+var sidebarStyles = [
+    {id: "orbit-dither", label: "Orbit Dither", font: "Departure Mono", description: "Black paper, violet pixel wires and ordered-dither highlights matching the Orbit wallpaper."}
+];
+
+function orbitDitherSurface(variant, p) {
+    var paper = "#000000", ink = p.foreground, wire = p.primary;
+    var faintWire = mix(paper, wire, 0.38), dimWire = mix(paper, wire, 0.6);
+    var fill = paper, item = ink, opacity = 1, border = [faintWire, 1], dither = false, dot = paper;
+    switch (variant) {
+    case "transparent": case "barbg": opacity = 0; border = [paper, 0]; break;
+    case "bg": case "popup": border = [wire, 2]; break;
+    case "internalbg": border = [dimWire, 1]; break;
+    case "focus": case "surfaceVariant":
+        dither = true; dot = mix(paper, wire, 0.5); border = [wire, 1]; break;
+    case "primary": fill = wire; item = p.onPrimary; border = [wire, 0]; break;
+    case "primaryfocus":
+        dither = true; fill = wire; dot = mix(wire, ink, 0.45); item = p.onPrimary; border = [ink, 1]; break;
+    case "secondary": case "secondaryfocus": fill = p.secondary; item = p.onSecondary; border = [p.secondary, 0]; break;
+    case "tertiary": case "tertiaryfocus": fill = p.tertiary; item = p.onTertiary; border = [p.tertiary, 0]; break;
+    case "error": case "errorfocus": fill = p.error; item = p.onError; border = [p.error, 0]; break;
+    case "overprimary": item = wire; border = [wire, 1]; break;
+    case "oversecondary": item = p.secondary; border = [p.secondary, 1]; break;
+    case "overtertiary": item = p.tertiary; border = [p.tertiary, 1]; break;
+    case "overerror": item = p.error; border = [p.error, 1]; break;
+    }
+    return {
+        gradient: [[fill, 0]], gradientType: dither ? "halftone" : "linear", gradientAngle: 0,
+        gradientCenterX: 0.5, gradientCenterY: 0.5,
+        halftoneDotMin: dither ? 2 : 0, halftoneDotMax: dither ? 2 : 0, halftoneStart: 0, halftoneEnd: 1,
+        halftoneDotColor: dither ? dot : fill, halftoneBackgroundColor: fill,
+        border: border, itemColor: item, opacity: opacity
+    };
+}
+
 function surface(style, variant, p, ditherStrength) {
+    if (style === "orbit-dither") return orbitDitherSurface(variant, p);
     if (style === "dithered") style = "quiet"; // Compatibility with saved appearances.
     var strength = Number.isFinite(ditherStrength) ? Math.max(0, Math.min(100, ditherStrength)) : 20;
     var colorful = style === "colorful", dithered = style === "dithered", quiet = style === "quiet" || dithered;
@@ -175,12 +213,25 @@ function surface(style, variant, p, ditherStrength) {
         border = [focused ? p.primary : mix(fill, p.primary, 0.38), framed || focused ? 1 : 0];
     }
     var canopy=style === "canopy", orbital=style === "orbital", metro=style === "metropolis";
-    if (orbital && neutral) {
-        fill=mix(p.background,p.foreground,inset?0.005:focused?0.10:outer?0.075:0.045);
-        item=p.foreground;
-        opacity=focused?0.84:inset?0.48:outer?0.68:0.48;
-        border=[focused?p.primary:mix(fill,p.foreground,inset?0.28:0.40),focused||outer?2:1];
+    if (style === "glyph" && neutral) {
+        fill = mix(p.background, p.foreground, focused ? 0.14 : inset ? 0.035 : outer ? 0 : 0.07);
+        var glyphInks = p.background === "#000000" && p.foreground === "#f2f2f2" && p.primary === "#d71921";
+        if (glyphInks)
+            fill = outer ? p.background : inset ? "#0b0b0b" : focused ? "#2a2a2a" : variant === "pane" || variant === "surface" ? "#0e0e0e" : "#1a1a1a";
+        item = p.foreground;
+        opacity = 1;
+        border = [focused ? p.primary : glyphInks ? "#2a2a2a" : mix(fill, p.foreground, 0.20), outer || focused ? 1 : 0];
     }
+    if (orbital && neutral) {
+        const paper = outer || inset || variant === "bar";
+        fill = mix(p.background, p.foreground, focused ? 0.14 : paper ? 0 : 0.045);
+        item = p.foreground;
+        opacity = variant === "bar" ? 0.76 : outer ? 0.76 : 0.94;
+        const outlined = outer || inset || variant === "common";
+        border = [focused ? p.primary : mix(fill, item, outer ? 0.48 : 0.36), focused || outlined ? 1 : 0];
+    }
+    if (orbital && ["primary", "primaryfocus", "secondary", "secondaryfocus", "tertiary", "tertiaryfocus", "error", "errorfocus"].includes(variant))
+        border = [mix(fill, item, 0.40), 1];
     if (metro && neutral) {
         // Material depth uses only the selected palette; no imposed city colors.
         fill=mix(p.background,p.foreground,inset?0.005:focused?0.045:0.012);
@@ -223,6 +274,11 @@ function appPalette(style, palette, customOpacity) {
     result.style = style;
     result.opacity = customOpacity;
     if (style === "custom") return result;
+    if (style === "glyph" && String(palette.background) === "#000000"
+            && String(palette.overBackground) === "#f2f2f2" && String(palette.primary) === "#d71921") {
+        result.opacity = 1;
+        return result;
+    }
     var roles = {background: palette.background.toString(), foreground: palette.overBackground.toString(),
         primary: palette.primary.toString(), onPrimary: palette.overPrimary.toString(),
         secondary: palette.secondary.toString(), onSecondary: palette.overSecondary.toString(),
@@ -243,8 +299,6 @@ function appPalette(style, palette, customOpacity) {
 }
 
 
-// Styles affect rendering only; colors come from the selected palette.
-// Retained for existing palette consumers and preview cards.
 function themePalette(style) {
     return null;
 }

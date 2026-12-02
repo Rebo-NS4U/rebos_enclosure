@@ -18,6 +18,10 @@ PanelWindow {
         bottom: true
     }
 
+    readonly property bool orbitActive: effectiveWallpaper === orbitPath
+        && !!GlobalStates.wallpaperManager?.orbitAccent
+
+    visible: !orbitActive
     WlrLayershell.layer: WlrLayer.Background
     WlrLayershell.namespace: "rebos_shell:wallpaper"
     exclusionMode: ExclusionMode.Ignore
@@ -31,13 +35,121 @@ PanelWindow {
     property var allSubdirs: []
     property int currentIndex: 0
     property string currentWallpaper: initialLoadCompleted && wallpaperPaths.length > 0 ? wallpaperPaths[currentIndex] : ""
-    readonly property var pickedAccentColors: wallpaperAdapter.wallpaperAccentColors[currentWallpaper] || ["", ""]
+    readonly property string orbitPath: fallbackDir + "/Orbit.png"
+    readonly property string orbitImageUrl: "file://" + orbitPath.split("/").map(encodeURIComponent).join("/")
+        + "?v=" + orbitImageRevision
+    property int orbitImageRevision: 0
+
+    FileView {
+        path: wallpaper.orbitPath
+        watchChanges: true
+        printErrors: false
+        onFileChanged: {
+            wallpaper.orbitImageRevision++;
+            reload();
+        }
+    }
+    readonly property string nightRailPath: fallbackDir + "/Night Rail.png"
+    readonly property string paletteWallpaper: orbitSelected ? orbitPath : currentWallpaper
+    readonly property var pickedAccentColors: wallpaperAdapter.wallpaperAccentColors[paletteWallpaper] || ["", ""]
     property bool initialLoadCompleted: false
     property bool usingFallback: false
     property bool _wallpaperDirInitialized: false
     property string currentMatugenScheme: wallpaperConfig.adapter.matugenScheme
     readonly property bool paletteBusy: matugenProcessWithConfig.running || applyPresetProcess.running
     property string paletteError: ""
+
+    property bool paletteRefreshPending: false
+    property var orbitAppearance: null
+    readonly property string orbitAccent: orbitAppearance?.accent ?? ""
+    readonly property bool orbitSelected: {
+        return Quickshell.screens.some(output =>
+            (perScreenWallpapers[output.name] || wallpaperAdapter.currentWall) === orbitPath);
+    }
+
+    function setOrbitEnabled(enabled) {
+        if (enabled === orbitSelected)
+            return;
+
+        const adapter = wallpaperAdapter;
+        if (enabled) {
+            adapter.regularWallpapers = {
+                current: adapter.currentWall || currentWallpaper,
+                perScreen: adapter.perScreenWallpapers
+            };
+            adapter.perScreenWallpapers = {};
+            adapter.currentWall = orbitPath;
+        } else {
+            const saved = adapter.regularWallpapers;
+            const perScreen = Object.assign({}, saved?.perScreen ?? adapter.perScreenWallpapers);
+            for (const screenName of Object.keys(perScreen)) {
+                if (perScreen[screenName] === orbitPath)
+                    delete perScreen[screenName];
+            }
+            const regular = saved?.current ?? adapter.currentWall;
+            adapter.currentWall = regular && regular !== orbitPath ? regular
+                : wallpaperPaths.find(path => path !== orbitPath) || "";
+            adapter.perScreenWallpapers = perScreen;
+            adapter.regularWallpapers = null;
+        }
+        currentIndex = Math.max(0, wallpaperPaths.indexOf(adapter.currentWall));
+        currentWallpaper = adapter.currentWall;
+    }
+
+    onOrbitSelectedChanged: {
+        if (!orbitSelected)
+            orbitAppearance = null;
+        Qt.callLater(refreshWallpaperPalette);
+    }
+    onOrbitAccentChanged: refreshWallpaperPalette()
+
+    Timer {
+        interval: 2500
+        repeat: true
+        triggeredOnStart: true
+        running: GlobalStates.wallpaperManager === wallpaper && wallpaper.orbitSelected
+        onTriggered: orbitAppearanceProcess.running = true
+    }
+
+    Process {
+        id: orbitAppearanceProcess
+        command: ["qs", "ipc", "-p", Quickshell.env("HOME") + "/.config/enclosure/orbit-wallpaper",
+            "call", "settings", "appearance", "{}"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!wallpaper.orbitSelected || !text.trim())
+                    return;
+                try {
+                    const appearance = JSON.parse(text);
+                    if (typeof appearance.accent === "string" && /^#[0-9a-f]{6}$/i.test(appearance.accent)) {
+                        appearance.accent = appearance.accent.toLowerCase();
+                        if (JSON.stringify(appearance) !== JSON.stringify(wallpaper.orbitAppearance))
+                            wallpaper.orbitAppearance = appearance;
+                    }
+                } catch (error) {
+                    console.warn("Could not read Orbit wallpaper accent:", error);
+                }
+            }
+        }
+        onExited: code => {
+            if (code !== 0)
+                wallpaper.orbitAppearance = null;
+        }
+    }
+
+    function refreshWallpaperPalette(): void {
+        if (activeColorPreset && !orbitAccent)
+            applyColorPreset();
+        else
+            runMatugenForCurrentWallpaper();
+    }
+
+    function refreshPendingPalette(): void {
+        if (paletteRefreshPending) {
+            paletteRefreshPending = false;
+            Qt.callLater(refreshWallpaperPalette);
+        }
+    }
 
     function setWallpaperDirectory(path: string): void {
         let directory = path.trim() || fallbackDir;
@@ -48,13 +160,14 @@ PanelWindow {
         wallpaperConfig.adapter.wallPath = directory;
     }
     property var perScreenWallpapers: wallpaperConfig.adapter.perScreenWallpapers || {}
-    property string effectiveWallpaper: perScreenWallpapers[currentScreenName] || currentWallpaper
+    property string effectiveWallpaper: perScreenWallpapers[currentScreenName]
+        || ([orbitPath, nightRailPath].includes(wallpaperAdapter.currentWall) ? wallpaperAdapter.currentWall : currentWallpaper)
     readonly property string renderedWallpaper: DitheredWallpapers.source(effectiveWallpaper)
 
     function requestDitheredWallpapers(): void {
         DitheredWallpapers.request(effectiveWallpaper);
         if (GlobalStates.wallpaperManager === wallpaper)
-            DitheredWallpapers.request(currentWallpaper);
+            DitheredWallpapers.request(paletteWallpaper);
     }
 
     function refreshDitheredTheme(): void {
@@ -70,7 +183,7 @@ PanelWindow {
         function onTintChanged() { wallpaper.refreshDitheredTheme(); }
         function onStrengthChanged() { wallpaper.refreshDitheredTheme(); }
         function onFinished(path: string) {
-            if (path === wallpaper.currentWallpaper && GlobalStates.wallpaperManager === wallpaper
+            if (path === wallpaper.paletteWallpaper && GlobalStates.wallpaperManager === wallpaper
                     && !DitheredWallpapers.waiting(path))
                 wallpaper.runMatugenForCurrentWallpaper();
         }
@@ -98,7 +211,9 @@ PanelWindow {
     // beneath the wallpaper content and is never visible.
     ScreencopyView {
         id: lockPrepCapture
-        anchors.fill: parent
+        width: parent.width
+        height: parent.height
+        x: -width
         z: -1
         captureSource: wallpaper.screen
         live: false
@@ -269,21 +384,8 @@ PanelWindow {
 
     // React to light/dark mode changes
     property bool isLightMode: Config.theme.lightMode
-    onIsLightModeChanged: {
-        if (activeColorPreset) {
-            applyColorPreset();
-        } else {
-            runMatugenForCurrentWallpaper();
-        }
-    }
-
-    onActiveColorPresetChanged: {
-        if (activeColorPreset) {
-            applyColorPreset();
-        } else {
-            runMatugenForCurrentWallpaper();
-        }
-    }
+    onIsLightModeChanged: refreshWallpaperPalette()
+    onActiveColorPresetChanged: refreshWallpaperPalette()
 
     readonly property var appearancePresets: wallpaperAdapter.appearancePresets
     readonly property var presetThemeKeys: ["lightMode", "oledMode", "shellStyle", "shellTransparency", "buttonFinish", "backgroundFinish",
@@ -327,10 +429,7 @@ PanelWindow {
         setWallpaperMode(entry.mode);
         wallpaperAdapter.perScreenWallpapers = Object.assign({}, entry.screens);
         setWallpaper(entry.wallpaper);
-        Qt.callLater(() => {
-            if (entry.colorPreset) applyColorPreset();
-            else runMatugenForCurrentWallpaper();
-        });
+        Qt.callLater(refreshWallpaperPalette);
     }
 
     function scanColorPresets() {
@@ -338,8 +437,16 @@ PanelWindow {
     }
 
     function applyColorPreset() {
-        if (!activeColorPreset)
+        if (GlobalStates.wallpaperManager !== wallpaper || !activeColorPreset)
             return;
+        if (orbitAccent) {
+            runMatugenForCurrentWallpaper();
+            return;
+        }
+        if (paletteBusy) {
+            paletteRefreshPending = true;
+            return;
+        }
         paletteError = "";
 
         var mode = Config.theme.lightMode ? "light.json" : "dark.json";
@@ -521,6 +628,9 @@ PanelWindow {
             return;
         }
 
+        if (wallpaperAdapter.regularWallpapers && path !== orbitPath)
+            setOrbitEnabled(false);
+
         console.log("setWallpaper called with:", path, "for screen:", targetScreen);
         initialLoadCompleted = true;
         var pathIndex = wallpaperPaths.indexOf(path);
@@ -603,12 +713,7 @@ PanelWindow {
 
         if (wallpaperPaths.length === 0)
             return;
-        initialLoadCompleted = true;
-        currentIndex = (currentIndex + 1) % wallpaperPaths.length;
-        currentWallpaper = wallpaperPaths[currentIndex];
-        wallpaperConfig.adapter.currentWall = wallpaperPaths[currentIndex];
-        runMatugenForCurrentWallpaper();
-        generateLockscreenFrame(wallpaperPaths[currentIndex]);
+        setWallpaper(wallpaperPaths[(currentIndex + 1) % wallpaperPaths.length]);
     }
 
     function previousWallpaper() {
@@ -619,12 +724,7 @@ PanelWindow {
 
         if (wallpaperPaths.length === 0)
             return;
-        initialLoadCompleted = true;
-        currentIndex = currentIndex === 0 ? wallpaperPaths.length - 1 : currentIndex - 1;
-        currentWallpaper = wallpaperPaths[currentIndex];
-        wallpaperConfig.adapter.currentWall = wallpaperPaths[currentIndex];
-        runMatugenForCurrentWallpaper();
-        generateLockscreenFrame(wallpaperPaths[currentIndex]);
+        setWallpaper(wallpaperPaths[currentIndex === 0 ? wallpaperPaths.length - 1 : currentIndex - 1]);
     }
 
     function setWallpaperByIndex(index) {
@@ -633,14 +733,8 @@ PanelWindow {
             return;
         }
 
-        if (index >= 0 && index < wallpaperPaths.length) {
-            initialLoadCompleted = true;
-            currentIndex = index;
-            currentWallpaper = wallpaperPaths[currentIndex];
-            wallpaperConfig.adapter.currentWall = wallpaperPaths[currentIndex];
-            runMatugenForCurrentWallpaper();
-            generateLockscreenFrame(wallpaperPaths[currentIndex]);
-        }
+        if (index >= 0 && index < wallpaperPaths.length)
+            setWallpaper(wallpaperPaths[index]);
     }
 
     // Re-run matugen for the current wallpaper with a Material scheme type.
@@ -659,14 +753,14 @@ PanelWindow {
     }
 
     function setPickedAccentColors(colors) {
-        if (!currentWallpaper || colors.length !== 2 ||
+        if (!paletteWallpaper || colors.length !== 2 ||
                 !colors.every(color => color === "" || /^#[0-9a-fA-F]{6}$/.test(color)))
             return;
         const saved = Object.assign({}, wallpaperAdapter.wallpaperAccentColors);
         if (colors.every(color => color === ""))
-            delete saved[currentWallpaper];
+            delete saved[paletteWallpaper];
         else
-            saved[currentWallpaper] = colors.slice();
+            saved[paletteWallpaper] = colors.slice();
         wallpaperAdapter.wallpaperAccentColors = saved;
         wallpaperAdapter.activeColorPreset = "";
         Qt.callLater(() => runMatugenForCurrentWallpaper());
@@ -688,35 +782,29 @@ PanelWindow {
     }
 
     function runMatugenForCurrentWallpaper() {
-        // Wait for the current tint, including when a prior conversion finishes late.
-        if (DitheredWallpapers.waiting(currentWallpaper)) {
-            DitheredWallpapers.request(currentWallpaper);
+        if (GlobalStates.wallpaperManager !== wallpaper)
+            return;
+        const liveAccent = orbitSelected ? orbitAccent : "";
+        // Only image sources need to wait for dither conversion.
+        if (!liveAccent && DitheredWallpapers.waiting(paletteWallpaper)) {
+            DitheredWallpapers.request(paletteWallpaper);
             return;
         }
         // Prefer the adapter value — the bound property can lag one tick after
         // clearing a preset when switching back to a matugen scheme.
         var preset = wallpaperConfig.adapter.activeColorPreset || "";
-        if (preset && preset.length > 0) {
+        if (preset && !liveAccent) {
             console.log("Skipping Matugen because color preset is active:", preset);
             return;
         }
 
-        if (currentWallpaper && initialLoadCompleted) {
+        if (liveAccent || (paletteWallpaper && (orbitSelected || initialLoadCompleted))) {
+            if (paletteBusy) {
+                paletteRefreshPending = true;
+                return;
+            }
             paletteError = "";
-            console.log("Running Matugen for current wallpaper:", currentWallpaper);
-
-            var fileType = getFileType(currentWallpaper);
-            var matugenSource = getColorSource(currentWallpaper);
-
-            console.log("Using source for matugen:", matugenSource, "(type:", fileType + ")");
-
-            // Stop existing processes if running to prioritize new request
-            if (matugenProcessWithConfig.running) {
-                matugenProcessWithConfig.running = false;
-            }
-            if (matugenProcessNormal.running) {
-                matugenProcessNormal.running = false;
-            }
+            const matugenSource = liveAccent ? "" : getColorSource(paletteWallpaper);
 
             // Prefer Matugen, with Wallust as a local fallback.  This keeps
             // wallpaper-derived colors working on systems where Matugen was
@@ -729,7 +817,7 @@ PanelWindow {
                 Config.theme.lightMode ? "light" : "dark",
                 decodeURIComponent(Qt.resolvedUrl("../../../../assets/matugen/config.toml").toString().replace("file://", "")),
                 Quickshell.env("HOME") + "/.cache/rebos_shell/colors.json",
-                pickedAccentColors[0] || "",
+                liveAccent || pickedAccentColors[0],
                 pickedAccentColors[1] || ""
             ];
             console.log("Matugen command:", commandWithConfig.join(" "));
@@ -993,6 +1081,7 @@ PanelWindow {
         // QUICKSHELL-GIT: path: Quickshell.cachePath("wallpapers.json")
         path: Quickshell.env("HOME") + "/.cache/rebos_shell/wallpapers.json"
         watchChanges: true
+        atomicWrites: true
 
         onLoaded: {
             if (!wallpaperConfig.adapter.wallPath) {
@@ -1028,6 +1117,7 @@ PanelWindow {
             property bool tintEnabled: false
             property string wallpaperMode: "auto"
             property var perScreenWallpapers: ({})
+            property var regularWallpapers: null
 
             onActiveColorPresetChanged: {
                 if (wallpaperConfig.adapter.activeColorPreset !== wallpaper.activeColorPreset) {
@@ -1050,6 +1140,7 @@ PanelWindow {
                     var pathIndex = wallpaper.wallpaperPaths.indexOf(currentWall);
                     if (pathIndex !== -1) {
                         wallpaper.currentIndex = pathIndex;
+                        wallpaper.currentWallpaper = currentWall;
                         if (!wallpaper.initialLoadCompleted) {
                             wallpaper.initialLoadCompleted = true;
                         }
@@ -1127,33 +1218,8 @@ PanelWindow {
             wallpaper.paletteError = exitCode === 0 ? "" : "Could not generate wallpaper colors. Check Matugen and the selected image.";
             if (exitCode === 0)
                 Colors.refreshApps();
+            wallpaper.refreshPendingPalette();
             console.log("Matugen with config finished");
-        }
-    }
-
-    Process {
-        id: matugenProcessNormal
-        running: false
-        command: []
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (text.length > 0) {
-                    console.log("Matugen (normal) output:", text);
-                }
-            }
-        }
-
-        stderr: StdioCollector {
-            onStreamFinished: {
-                if (text.length > 0) {
-                    console.warn("Matugen (normal) error:", text);
-                }
-            }
-        }
-
-        onExited: {
-            console.log("Matugen normal finished");
         }
     }
 
@@ -1401,7 +1467,7 @@ PanelWindow {
 
                             if (!initialLoadCompleted) {
                                 if (!wallpaperConfig.adapter.currentWall) {
-                                    wallpaperConfig.adapter.currentWall = wallpaperPaths[0];
+                                    wallpaperConfig.adapter.currentWall = wallpaperPaths.find(path => path !== orbitPath) || "";
                                 }
                                 initialLoadCompleted = true;
                                 // runMatugenForCurrentWallpaper() will be called by onCurrentWallChanged
@@ -1458,7 +1524,7 @@ PanelWindow {
 
                         if (!initialLoadCompleted) {
                             if (!wallpaperConfig.adapter.currentWall) {
-                                wallpaperConfig.adapter.currentWall = wallpaperPaths[0];
+                                wallpaperConfig.adapter.currentWall = wallpaperPaths.find(path => path !== orbitPath) || "";
                             }
                             initialLoadCompleted = true;
                             // runMatugenForCurrentWallpaper() will be called by onCurrentWallChanged
@@ -1514,11 +1580,13 @@ PanelWindow {
                 console.log("Color preset applied successfully");
             else
                 console.warn("Failed to apply color preset, code:", code);
+            wallpaper.refreshPendingPalette();
         }
     }
 
     Rectangle {
         id: background
+        visible: !wallpaper.orbitActive
         anchors.fill: parent
         color: "black"
         focus: true
@@ -1535,7 +1603,36 @@ PanelWindow {
             }
         }
 
+        Loader {
+            id: railway
+            anchors.centerIn: parent
+            width: Math.min(parent.width, parent.height * 1.6)
+            height: width / 1.6
+            active: wallpaper.effectiveWallpaper === wallpaper.nightRailPath
+            sourceComponent: NightRailCity {
+                id: diagram
+                IpcHandler {
+                    target: "night-rail-" + wallpaper.currentScreenName
+                    function status(): string {
+                        return JSON.stringify(diagram.routes.map(r => ({
+                            workspace: r.id, active: r.active, phase: r.phase,
+                            system: r.system.index, built: diagram.systems.length, opening: r.system.opening,
+                            platform: [r.platform.x, r.platform.y - 10],
+                            carriages: r.members.map(w => w.id)
+                        })));
+                    }
+                }
+                workspaces: NiriService.rawWorkspaces
+                windows: NiriService.rawWindows
+                output: wallpaper.currentScreenName
+                paused: !NiriService.overviewOpen && NiriService.fullscreenOutputs.includes(output)
+                onWorkspaceClicked: desk => Quickshell.execDetached(["python3",
+                    Quickshell.shellPath("scripts/focus_workspace_id.py"), String(desk)])
+            }
+        }
+
         WallpaperImage {
+            visible: !railway.active
             id: wallImage
             anchors.fill: parent
             source: wallpaper.renderedWallpaper
@@ -1678,7 +1775,8 @@ PanelWindow {
                     mipmap: true
                     id: rawImage
                     anchors.fill: parent
-                    source: parent.sourceFile ? "file://" + parent.sourceFile : ""
+                    source: parent.sourceFile === wallpaper.orbitPath ? wallpaper.orbitImageUrl
+                        : parent.sourceFile ? "file://" + parent.sourceFile : ""
                     autoTransform: true
                     fillMode: wallpaper.wallpaperFillMode
                     asynchronous: true

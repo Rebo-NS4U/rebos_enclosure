@@ -1,4 +1,6 @@
 import QtQuick
+import QtMultimedia
+import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
@@ -408,6 +410,45 @@ Item {
                         }
                     }
                 }
+            }
+        }
+
+        Loader {
+            width: parent.width
+            readonly property string attachment: String(root.latestNotification?.body || "").trim()
+            active: (root.onlyNotification || root.expanded) && /^file:\/\/\/[^<>\n]+\.(ogg|oga|opus|mp3|wav|m4a)$/i.test(attachment)
+            visible: active
+            sourceComponent: ThemeButton {
+                text: voice.playing ? "Pause voice message" : "Play voice message"
+                onClicked: voice.playing ? voice.pause() : voice.play()
+                MediaPlayer {
+                    id: voice
+                    source: String(root.latestNotification?.body || "").trim()
+                    audioOutput: AudioOutput {}
+                }
+            }
+        }
+
+        RowLayout {
+            width: parent.width
+            visible: (root.onlyNotification || root.expanded) && !!reply.target?.hasInlineReply
+            TextField {
+                id: reply
+                readonly property var target: root.latestNotification?.notification
+                onTargetChanged: clear()
+                Layout.fillWidth: true
+                placeholderText: target?.inlineReplyPlaceholder || "Reply"
+                function submit() {
+                    if (!target?.hasInlineReply || !text.trim()) return;
+                    target.sendInlineReply(text);
+                    clear();
+                }
+                onAccepted: submit()
+            }
+            ThemeButton {
+                text: "Send"
+                enabled: reply.text.trim().length > 0
+                onClicked: reply.submit()
             }
         }
 

@@ -87,6 +87,19 @@ Singleton {
     readonly property string bluetoothOff: "\uE0DE"
     readonly property string bluetoothX: "\uE0E0"
 
+    // Bar connectivity icons (Material Design glyphs from Symbols Nerd Font)
+    readonly property string barIconFont: "Symbols Nerd Font"
+
+    readonly property string barWifiHigh: "\uF092F"
+    readonly property string barWifiMedium: "\uF092E"
+    readonly property string barWifiLow: "\uF092D"
+    readonly property string barWifiNone: "\uF092C"
+    readonly property string barWifiOff: "\uF0930"
+
+    readonly property string barBluetooth: "\uF0939"
+    readonly property string barBluetoothConnected: "\uF093B"
+    readonly property string barBluetoothOff: "\uF093A"
+
     // Peripherals
     readonly property string usb: "\uE956"
 

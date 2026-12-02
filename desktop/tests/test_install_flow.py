@@ -87,13 +87,8 @@ class InstallFlowTests(unittest.TestCase):
             media_service = (home / '.config/systemd/user/anime-streamer.service').read_text()
             self.assertIn(str(home / 'code/anime-streamer/backend_server.py'), media_service)
             self.assertNotIn('@HOME@', media_service)
-            activation = (home / '.local/share/dbus-1/services/rs.wl-gammarelay.service').read_text()
-            self.assertIn('SystemdService=wl-gammarelay.service', activation)
-            gamma = (home / '.config/systemd/user/wl-gammarelay.service').read_text()
-            self.assertIn('BusName=rs.wl-gammarelay', gamma)
-            self.assertIn('PartOf=graphical-session.target', gamma)
             panel = (home / '.config/systemd/user/rebos-panel.service').read_text()
-            self.assertIn('Environment=QS_DISABLE_FILE_WATCHER=1', panel)
+            self.assertNotIn('Environment=QS_DISABLE_FILE_WATCHER=1', panel)
             self.assertIn('Restart=on-failure', panel)
             self.assertTrue((home / '.config/quickshell/scripts/qt_screen_guard.cpp').is_file())
             niri_config = (home / '.config/niri/config.kdl').read_text()
@@ -102,8 +97,8 @@ class InstallFlowTests(unittest.TestCase):
             bindings = (home / '.config/niri/keybindings-defaults.kdl').read_text()
             self.assertIn(f'"ipc" "-p" "{home}/.config/quickshell"', bindings)
             entries = [json.loads(line) for line in log.read_text().splitlines()]
-            self.assertTrue(any(e['command'] == 'paru' and e['args'][:2] == ['-S', '--needed']
-                                for e in entries), 'AUR installation must use the recording stub')
+            self.assertFalse(any(e['command'] == 'paru' for e in entries),
+                             'A no-groups install has no AUR packages and must not invoke the AUR helper')
             self.assertTrue(any(e['command'] == 'sudo' and 'nvidia-open-dkms' in e['args'] and
                                 'linux-headers' in e['args'] for e in entries))
             copied = {e['args'][-1]: e['content'] for e in entries if 'content' in e}
@@ -138,7 +133,7 @@ class InstallFlowTests(unittest.TestCase):
                 self.assertFalse(any('regreet.toml' in str(e['args']) or 'layout.so' in str(e['args']) for e in entries))
                 package_call = next(e['args'] for e in entries if e['command'] == 'sudo'
                                     and e['args'][:2] == ['pacman', '-S'])
-                self.assertTrue({'greetd', 'quickshell', 'cage'} <= set(package_call))
+                self.assertTrue({'greetd', 'quickshell', 'cage', 'gammastep'} <= set(package_call))
                 self.assertNotIn('ly', package_call)
                 self.assertNotIn('greetd-regreet', package_call)
             else:
@@ -161,6 +156,31 @@ class InstallFlowTests(unittest.TestCase):
             self.assertFalse((home / 'code/rebos-assistant/shell.qml').exists())
             self.assertFalse((home / '.config/systemd/user/anime-streamer.service').exists())
             self.assertFalse((home / '.config/systemd/user/rebos-panel.service').exists())
+
+
+class GreeterOrbitSceneTests(unittest.TestCase):
+    ORBIT_FILES = ('Orbit.qml', 'OrbitColors.js', 'OrbitStars.js', 'PlanetFamilies.js',
+                   'PlanetMesh.js', 'Stars.frag.qsb', 'Ring.frag.qsb', 'Planet.frag.qsb',
+                   'Dither.frag.qsb', 'Decode.frag.qsb', 'Halftone.frag.qsb',
+                   'DepartureMono-Regular.otf', 'DepartureMono-LICENSE.txt')
+
+    def test_installer_refreshes_scene_from_live_wallpaper(self):
+        script = (ROOT / 'desktop/scripts/install-quickshell-greeter.sh').read_text()
+        self.assertIn('/usr/local/lib/rebos-greeter/orbit', script)
+        self.assertIn('.config/enclosure/orbit-wallpaper', script)
+        self.assertIn('install -m 0644 -o root -g root', script)
+        for name in self.ORBIT_FILES:
+            self.assertIn(name, script, 'the installer must copy the live scene file')
+        self.assertIn('if [[ -d $orbit_source ]]', script,
+                      'the refresh must skip silently when the live wallpaper is absent')
+
+    def test_readme_documents_the_scene_refresh(self):
+        readme = (ROOT / 'desktop/README.md').read_text()
+        self.assertIn('refreshes the greeter', readme)
+        self.assertIn('~/.config/enclosure/orbit-wallpaper/', readme)
+        self.assertIn('/usr/local/lib/rebos-greeter/orbit', readme)
+        self.assertIn("follows the wallpaper's appearance settings", readme)
+        self.assertIn('administrator-owned and readable by the greeter', readme)
 
 
 if __name__ == '__main__':

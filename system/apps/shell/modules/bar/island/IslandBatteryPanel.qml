@@ -13,6 +13,8 @@ Item {
     implicitWidth: Styling.spacing(480)
     implicitHeight: mainColumn.implicitHeight + Styling.spacing(36)
 
+    property bool embedded: false
+
     signal backRequested()
 
     function getBatteryColor(): color {
@@ -31,6 +33,7 @@ Item {
 
         // Header: Back button + Title + Live Status Pill
         RowLayout {
+            visible: !root.embedded
             Layout.fillWidth: true
             spacing: Styling.spacing(8)
 
@@ -49,6 +52,27 @@ Item {
             }
 
             Item { Layout.fillWidth: true }
+
+            // Battery health limit badge
+            StyledRect {
+                visible: Battery.available && Battery.chargeLimitActive
+                implicitWidth: limitText.implicitWidth + 14
+                implicitHeight: 22
+                radius: Styling.radius(0)
+                variant: "common"
+
+                Text {
+                    id: limitText
+                    anchors.centerIn: parent
+                    renderType: Text.NativeRendering
+                    font.hintingPreference: Font.PreferFullHinting
+                    text: "LIMIT " + Battery.chargeLimit + "%"
+                    font.family: Config.theme.monoFont
+                    font.pixelSize: Styling.fontSize(-4)
+                    font.bold: true
+                    color: Colors.green
+                }
+            }
 
             // Live status badge
             StyledRect {
@@ -77,7 +101,7 @@ Item {
             }
         }
 
-        Separator { Layout.fillWidth: true; implicitHeight: 1 }
+        Separator { visible: !root.embedded; Layout.fillWidth: true; implicitHeight: 1 }
 
         // 1. Primary Battery Overview Card
         StyledRect {
@@ -134,9 +158,12 @@ Item {
                             text: {
                                 if (!Battery.available) return "System is running on direct AC power";
                                 if (Battery.isCharging) {
+                                    if (Battery.chargeLimitActive)
+                                        return Battery.timeToFull !== "" ? "Limit in " + Battery.timeToFull : "Charging to " + Battery.chargeLimit + "%";
                                     return Battery.timeToFull !== "" ? "Full in " + Battery.timeToFull : "Charging...";
                                 }
-                                if (Battery.isPluggedIn) return "Fully charged";
+                                if (Battery.isPluggedIn)
+                                    return Battery.chargeLimitActive ? "Held at " + Battery.chargeLimit + "% limit" : "Fully charged";
                                 return Battery.timeToEmpty !== "" ? Battery.timeToEmpty + " remaining" : "Estimating time remaining...";
                             }
                             font.family: Config.theme.font
@@ -147,11 +174,23 @@ Item {
                 }
 
                 StandardProgressBar {
+                    id: levelBar
                     visible: Battery.available
                     Layout.fillWidth: true
                     Layout.preferredHeight: 6
                     value: Battery.percentage / 100
                     activeColor: Battery.percentage <= 20 ? Colors.error : Colors.primary
+
+                    // Marker at the firmware charge limit.
+                    Rectangle {
+                        visible: Battery.chargeLimitActive
+                        x: parent.width * Battery.chargeLimit / 100 - width / 2
+                        y: -2
+                        width: 2
+                        height: parent.height + 4
+                        radius: 1
+                        color: Colors.overBackground
+                    }
                 }
             }
         }

@@ -4,7 +4,7 @@ var data = {
 
     "enabled": true,
     "sidebarEnabled": true,
-    "defaultAgent": "codex",
+    "defaultAgent": "claude-opencode",
     "workingDirectory": "",
     "agents": [
         {
@@ -16,5 +16,9 @@ var data = {
     ],
     "sidebarWidth": 400,
     "sidebarPosition": "right",
-    "sidebarPinnedOnStartup": false
+    "sidebarStyle": "",
+    "sidebarPinnedOnStartup": false,
+    "autoModelClaude": false,
+    "autoModelCodex": false,
+    "autoModelOpenCode": false
 }

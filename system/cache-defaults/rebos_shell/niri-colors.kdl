@@ -1,8 +1,7 @@
 // Generated from the effective QuickShell palette.
 layout {
     border {
-        active-color "#94cdf7"
-        inactive-color "#3d5363"
+        off
     }
     focus-ring {
         active-color "#94cdf7"

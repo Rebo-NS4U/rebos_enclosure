@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import qs.config
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.modules.components
@@ -21,7 +22,7 @@ Button {
     background: StyledRect {
         variant: root.hovered || root.down ? "focus" : "common"
         radius: Styling.radius(-2)
-        border.width: root.activeFocus || root.selected ? 2 : 1
+        border.width: Config.controlBorderWidth
         border.color: root.activeFocus || root.selected ? Colors.primary : Qt.alpha(Colors.outline, 0.3)
     }
     contentItem: RowLayout {
@@ -46,6 +47,7 @@ Button {
             StyledText {
                 Layout.fillWidth: true
                 text: root.text
+                font.family: Styling.titleFont
                 color: root.background.itemColor
                 font.bold: true
                 wrapMode: Text.WordWrap

@@ -38,7 +38,7 @@ Item {
     readonly property int triggerHeight: 8
     readonly property real cornerRadius: Styling.radius(4)
 
-    // Current morphing state: "collapsed" | "notification" | "osd" | "dashboard" | "power" | "sound" | "mic" | "wifi" | "stats" | "apps" | "projects"
+    // Current morphing state: "collapsed" | "notification" | "osd" | "dashboard" | "devices" | "wifi" | "apps" | "projects"
     property string currentMode: "collapsed"
     property string previousMode: "collapsed"
     // Keep outgoing loaders alive independently of their animated opacity.
@@ -117,7 +117,6 @@ Item {
             root.retractingToHidden = true;
             GlobalStates.islandOpen = false;
             GlobalStates.islandLauncherOpen = false;
-            GlobalStates.islandStatsOpen = false;
             retractFinishTimer.restart();
             slideUpAnim.stop();
             slideUpAnim.from = root.containerY;
@@ -144,6 +143,8 @@ Item {
             }
             return;
         }
+        if (mode === "sound" || mode === "mic" || mode === "battery")
+            mode = "devices";
         closePopupsForTransition(root.currentMode, mode || "dashboard");
         if (root.retractingToHidden) {
             root.retractingToHidden = false;
@@ -164,7 +165,7 @@ Item {
         }
         root.currentMode = mode || "dashboard";
         if (root.currentMode === "typing") Qt.callLater(() => { if (root.currentMode === "typing") typingView.reopen(); });
-        if (wasHidden) {
+        if (wasHidden && !root.islandActive) {
             slideDownAnim.from = -root.targetHeight;
             slideDownAnim.to = 0;
             slideDownAnim.start();
@@ -295,7 +296,7 @@ Item {
         return null;
     }
 
-    readonly property bool lyricsInBar: LyricsService.stripEnabled && MprisController.trackTitle !== ""
+    readonly property bool lyricsInBar: !Config.bar.nebulaLayout && LyricsService.stripEnabled && MprisController.trackTitle !== ""
 
     readonly property bool isMediaPlaying: MprisController.isPlaying && MprisController.activePlayer !== null
 
@@ -306,7 +307,7 @@ Item {
         return root.screenFocusedClient?.title || "Desktop";
     }
 
-    readonly property bool isHovered: triggerHoverHandler.hovered || (islandHoverHandler.hovered && root.currentMode === "collapsed" && !root.retractingToHidden)
+    readonly property bool isHovered: nebulaHover.hovered || triggerHoverHandler.hovered || (islandHoverHandler.hovered && root.currentMode === "collapsed" && !root.retractingToHidden)
     property bool debounceActive: false
     readonly property bool isPinned: Config.bar?.pinned ?? false
     readonly property bool fullscreenOnScreen: NiriService.fullscreenOutputs.indexOf(root.screen.name) !== -1
@@ -377,64 +378,69 @@ Item {
 
     readonly property int targetWidth: {
         if (root.isExpanded || root.retractingToHidden) {
-            if (root.currentMode === "typing") return root.typingFullscreen ? root.typingFullscreenWidth : root.typingCompactWidth;
-            if (root.currentMode === "osd") {
-                return Math.min(270, root.width - 32);
+            let preferredWidth;
+            switch (root.currentMode) {
+            case "typing":
+                return root.typingFullscreen ? root.typingFullscreenWidth : root.typingCompactWidth;
+            case "osd":
+                preferredWidth = 270;
+                break;
+            case "dashboard":
+                preferredWidth = dashboardView.implicitWidth;
+                break;
+            case "apps":
+            case "projects":
+                preferredWidth = launcherView.implicitWidth + 16;
+                break;
+            case "devices":
+                preferredWidth = deviceMenu.item?.implicitWidth ?? Styling.spacing(920);
+                break;
+            case "stats":
+                preferredWidth = Styling.spacing(600);
+                break;
+            case "notification":
+                preferredWidth = Styling.spacing(420);
+                break;
+            default:
+                preferredWidth = root.detailPanels[root.currentMode]?.item?.implicitWidth ?? Styling.spacing(440);
             }
-            if (root.currentMode === "typing") {
-                typingView.goBack();
-            } else if (root.currentMode === "apps" || root.currentMode === "projects") {
-                return Math.min(480, root.width - 32);
-            }
-            if (root.currentMode === "media") return Math.min(Styling.spacing(620), root.width - 32);
-            if (root.currentMode === "wallpapers") {
-                return Math.min(540, root.width - 32);
-            }
-            return Math.min(420, root.width - 32);
+            return Math.max(1, Math.min(preferredWidth, root.width - 32));
         }
-        if (root.lyricsInBar) return Math.max(200, root.width - 8);
-        return Math.min(Math.max(collapsedRow.implicitWidth + collapsedRow.anchors.leftMargin + collapsedRow.anchors.rightMargin, 200), Math.max(200, root.width - 32));
+        if (root.lyricsInBar) return Math.max(1, root.width - 8);
+        return Math.max(1, Math.min(collapsedView.naturalWidth, root.width - 32));
     }
+
+    readonly property var detailPanels: ({
+        devices: deviceMenu,
+        wifi: wifiView,
+        bluetooth: bluetoothView,
+        alerts: alertsView,
+        wallpapers: wallpapersView,
+        weather: weatherView,
+        media: mediaCenterView,
+        calendar: calendarView
+    })
+
+    readonly property int menuHeightLimit: Math.max(1, root.height - 32)
+    readonly property int wifiHeight: Math.min(Styling.spacing(360), menuHeightLimit)
 
     readonly property int targetHeight: {
         switch (root.currentMode) {
         case "osd":
             return osdView.implicitHeight;
         case "notification":
-            return (notificationView.implicitHeight > 0) ? notificationView.implicitHeight : root.islandHeight;
+            return notificationView.implicitHeight || root.islandHeight;
         case "typing":
-            return root.typingFullscreen ? root.height : Math.min(typingView.implicitHeight, root.height - 32);
+            return root.typingFullscreen ? root.height : Math.min(typingView.implicitHeight, menuHeightLimit);
         case "dashboard":
-            return dashboardView.implicitHeight;
-        case "power":
-            return Math.max(root.islandHeight, powerView.implicitHeight);
-        case "sound":
-            return Math.max(root.islandHeight, soundView.implicitHeight);
-        case "mic":
-            return Math.max(root.islandHeight, micView.implicitHeight);
-        case "wifi":
-            return Math.max(root.islandHeight, wifiView.implicitHeight);
-        case "bluetooth":
-            return Math.max(root.islandHeight, bluetoothView.implicitHeight);
+            return dashboardView.height;
         case "stats":
-            return Math.max(root.islandHeight, statsView.implicitHeight);
-        case "alerts":
-            return Math.max(root.islandHeight, alertsView.implicitHeight);
-        case "wallpapers":
-            return Math.max(root.islandHeight, wallpapersView.implicitHeight);
-        case "battery":
-            return Math.max(root.islandHeight, batteryView.implicitHeight);
-        case "weather":
-            return Math.max(root.islandHeight, weatherView.implicitHeight);
-        case "media":
-            return Math.max(root.islandHeight, mediaCenterView.implicitHeight);
-        case "calendar":
-            return Math.max(root.islandHeight, calendarView.implicitHeight);
+            return statsView.height;
         case "apps":
         case "projects":
-            return launcherViewWrapper.implicitHeight;
+            return launcherViewWrapper.height;
         default:
-            return root.islandHeight;
+            return root.detailPanels[root.currentMode]?.height ?? root.islandHeight;
         }
     }
 
@@ -446,7 +452,6 @@ Item {
         closePopupsForTransition(root.previousMode, root.currentMode);
         GlobalStates.islandOpen = (currentMode !== "collapsed" && currentMode !== "notification" && currentMode !== "osd" && !root.retractingToHidden);
         GlobalStates.islandLauncherOpen = ((currentMode === "apps" || currentMode === "projects") && !root.retractingToHidden);
-        GlobalStates.islandStatsOpen = (currentMode === "stats" && !root.retractingToHidden);
 
         if (root.previousMode === "collapsed" && root.currentMode !== "collapsed") {
             root.openedFromHidden = !root.barAlwaysVisible;
@@ -556,11 +561,29 @@ Item {
     readonly property bool dashboardInputActive: islandActive && currentMode === "dashboard"
 
     BlurRegion { id: islandBodyBlur; target: islandBody }
+    // Orbital's collapsed bar is solid, so it requests no backdrop blur.
+    readonly property bool solidBar: Styling.shellStyle === "orbital" && !isExpanded
     readonly property Region backgroundBlur: Region {
-        regions: [islandBodyBlur, lyricsStrip.backgroundBlur]
+        regions: root.solidBar ? [lyricsStrip.backgroundBlur] : [islandBodyBlur, lyricsStrip.backgroundBlur]
     }
 
-    property alias barHitbox: activeBarHitbox
+    readonly property bool nebulaCollapsed: Config.bar.nebulaLayout && currentMode === "collapsed" && !retractingToHidden
+    readonly property Item barHitbox: nebula.visible ? nebula.item.centerIsland : activeBarHitbox
+    readonly property Item leftHitbox: nebula.visible ? nebula.item.leftIsland : null
+    readonly property Item rightHitbox: nebula.visible ? nebula.item.rightIsland : null
+    Loader {
+        id: nebula
+        active: Config.bar.nebulaLayout
+        visible: item !== null && root.nebulaCollapsed && root.shouldBeRevealed
+        width: root.width
+        height: root.islandHeight - 4
+        y: 4
+        HoverHandler { id: nebulaHover }
+        sourceComponent: NebulaBar {
+            outputName: root.screen.name
+            onOpenPanel: mode => root.expand(mode)
+        }
+    }
 
     // Stable dummy item for dashboardHitbox contract
     Item {
@@ -596,21 +619,7 @@ Item {
             event.accepted = true;
             return;
         }
-        if (root.currentMode === "power") {
-            if (event.key === Qt.Key_Left) {
-                powerView.item?.moveSelection(-1);
-                event.accepted = true;
-            } else if (event.key === Qt.Key_Right) {
-                powerView.item?.moveSelection(1);
-                event.accepted = true;
-            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                powerView.item?.activateSelected();
-                event.accepted = true;
-            } else if (event.key === Qt.Key_Escape) {
-                root.expand("dashboard");
-                event.accepted = true;
-            }
-        } else if (event.key === Qt.Key_Escape) {
+        if (event.key === Qt.Key_Escape) {
             if (Visibilities.activeBarPopup && Visibilities.activeBarPopup.isOpen) {
                 Visibilities.closeActiveBarPopup();
                 event.accepted = true;
@@ -633,9 +642,9 @@ Item {
     Item {
         id: activeBarHitbox
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 0
-        width: Math.max(root.currentMode === "collapsed" ? triggerStrip.width : 0, islandContainer.width)
-        height: root.fullscreenOnScreen && !root.isExpanded ? 0 : Math.max(root.triggerHeight, islandContainer.y + islandContainer.height)
+        y: Math.max(0, islandContainer.y)
+        width: root.isFullyRetracted ? triggerStrip.width : islandContainer.width
+        height: root.fullscreenOnScreen && !root.isExpanded ? 0 : Math.max(root.triggerHeight, islandContainer.y + islandContainer.height - y)
     }
 
     // Slim top-edge trigger hitbox along upper bezel
@@ -643,7 +652,7 @@ Item {
         id: triggerStrip
         anchors.horizontalCenter: parent.horizontalCenter
         y: 0
-        width: Math.max(200, collapsedRow.implicitWidth + 28)
+        width: Math.min(root.width, collapsedView.naturalWidth)
         height: root.triggerHeight
 
         HoverHandler {
@@ -704,13 +713,17 @@ Item {
     // Island body
     Item {
         id: islandContainer
+        visible: !root.nebulaCollapsed
         objectName: "typing-island-container"
+        // Grow the surface around the existing top-center anchor.
+        property real layoutWidth: root.targetWidth
+        property real layoutHeight: root.targetHeight
+        width: layoutWidth
+        height: layoutHeight
         anchors.horizontalCenter: parent.horizontalCenter
-        width: root.targetWidth
-        height: root.targetHeight
-        y: root.typingFullscreen && root.isExpanded ? Math.max(0, (root.height - islandContainer.height) / 2) : root.containerY
+        y: root.containerY
 
-        Behavior on width {
+        Behavior on layoutWidth {
             enabled: Motion.enabled && (root.barNormallyVisible || root.isExpanded) && !root.retractingToHidden
             NumberAnimation {
                 duration: root.currentMode === "typing" || root.previousMode === "typing" ? Math.min(180, Motion.enter) : (root.isExpanded ? root.morphDuration : root.morphCollapseDuration)
@@ -718,7 +731,7 @@ Item {
             }
         }
 
-        Behavior on height {
+        Behavior on layoutHeight {
             enabled: Motion.enabled && (root.barNormallyVisible || root.isExpanded) && !root.retractingToHidden
             NumberAnimation {
                 duration: root.currentMode === "typing" || root.previousMode === "typing" ? Math.min(180, Motion.enter) : (root.isExpanded ? root.morphDuration : root.morphCollapseDuration)
@@ -753,32 +766,30 @@ Item {
             variant: "bg"
             backgroundOpacity: BarAppearance.panelOpacity(root.isExpanded)
             topLeftRadius: 0
-            topRightRadius: 0
-            border.width: root.currentMode === "typing" ? 1 : (BarAppearance.framed ? 1 : 0)
-            border.color: root.currentMode === "typing" ? Qt.alpha(Colors.primary, 0.28) : BarAppearance.panelBorder(root.isExpanded)
+            topRightRadius: topLeftRadius
+            border.width: 0
+
+            Rectangle {
+                anchors.fill: parent
+                // Clip just the upper stroke at the bezel.
+                anchors.topMargin: -border.width
+                topLeftRadius: islandBody.topLeftRadius
+                topRightRadius: islandBody.topRightRadius
+                z: 1
+                color: "transparent"
+                bottomLeftRadius: islandBody.bottomLeftRadius
+                bottomRightRadius: islandBody.bottomRightRadius
+                border.width: Math.max(BarAppearance.borderWidth, root.currentMode === "typing" ? 1 : 0)
+                border.color: root.currentMode === "typing" ? Qt.alpha(Colors.primary, 0.28) : BarAppearance.panelBorder(root.isExpanded)
+            }
 
             Behavior on backgroundOpacity {
                 enabled: Config.animDuration > 0
                 NumberAnimation { duration: Config.animDuration; easing.type: Motion.enterCurve }
             }
             bottomLeftRadius: root.cornerRadius
-            bottomRightRadius: root.cornerRadius
+            bottomRightRadius: islandBody.bottomLeftRadius
 
-            Behavior on bottomLeftRadius {
-                enabled: Config.animDuration > 0
-                NumberAnimation {
-                    duration: (root.isExpanded || root.retractingToHidden) ? root.morphDuration : root.morphCollapseDuration
-                    easing.type: Motion.enterCurve
-                }
-            }
-
-            Behavior on bottomRightRadius {
-                enabled: Config.animDuration > 0
-                NumberAnimation {
-                    duration: (root.isExpanded || root.retractingToHidden) ? root.morphDuration : root.morphCollapseDuration
-                    easing.type: Motion.enterCurve
-                }
-            }
             enableShadow: root.currentMode !== "typing" && (root.isExpanded || root.retractingToHidden)
             enableBorder: true
             clip: true
@@ -795,6 +806,18 @@ Item {
                 color: root.currentMode === "typing" ? Qt.alpha(Colors.primary, BarAppearance.accent * 0.12) : BarAppearance.panelTint(root.isExpanded)
             }
 
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: Math.min(parent.height, root.islandHeight)
+                visible: root.isExpanded && islandContainer.y === 0 && root.currentMode !== "typing"
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.alpha(Colors.primary, 0.14) }
+                    GradientStop { position: 1; color: Qt.alpha(Colors.primary, 0) }
+                }
+            }
+
             MouseArea {
                 anchors.fill: parent
                 // Absorb clicks on empty space so backdropArea doesn't collapse the island,
@@ -806,13 +829,15 @@ Item {
             }
 
             // ═══════════════════════════════════════════════════════════════
-            // COLLAPSED BAR STATE (Image 0)
+            // Compact activity bar
             // ═══════════════════════════════════════════════════════════════
             Item {
                 id: collapsedView
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width, collapsedRow.implicitWidth + collapsedRow.anchors.leftMargin + collapsedRow.anchors.rightMargin)
+                readonly property real naturalWidth: collapsedRow.implicitWidth
+                    + collapsedRow.anchors.leftMargin + collapsedRow.anchors.rightMargin
+                width: Math.min(parent.width, naturalWidth)
                 height: root.islandHeight
                 visible: opacity > 0
                 opacity: (root.currentMode === "collapsed" && !root.retractingToHidden) ? 1.0 : 0.0
@@ -833,13 +858,14 @@ Item {
                     anchors.rightMargin: Styling.fontSize(0)
                     spacing: Math.round(Styling.fontSize(0) * 0.7)
 
-                    // Context info: Window / Media title with live fluid shader progress fill
+                    // Cover art and the track title share the media shortcut.
                     Item {
                         id: contextContainer
                         visible: !root.lyricsInBar
                         Layout.alignment: Qt.AlignVCenter
-                        Layout.maximumWidth: 200
-                        implicitWidth: Math.min(fluidContextText.implicitWidth, 200)
+                        readonly property int artworkInset: root.isMediaPlaying ? artwork.width + Styling.spacing(7) : 0
+                        Layout.maximumWidth: Styling.spacing(200)
+                        implicitWidth: Math.min(artworkInset + fluidContextText.implicitWidth, Layout.maximumWidth)
                         implicitHeight: root.islandHeight
                         scale: contextMouse.pressed ? 0.94 : 1.0
 
@@ -850,15 +876,43 @@ Item {
                             }
                         }
 
+                        ClippingRectangle {
+                            id: artwork
+                            visible: root.isMediaPlaying
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Styling.spacing(22)
+                            height: width
+                            radius: Math.min(width / 2, root.cornerRadius)
+                            color: Qt.alpha(Colors.primary, 0.16)
+
+                            BarSymbol {
+                                anchors.centerIn: parent
+                                symbol: Icons.player
+                                size: Styling.fontSize(-3)
+                                visible: cover.status !== Image.Ready
+                            }
+
+                            Image {
+                                id: cover
+                                anchors.fill: parent
+                                source: root.isMediaPlaying ? MprisController.activePlayer?.trackArtUrl ?? "" : ""
+                                sourceSize: Qt.size(64, 64)
+                                asynchronous: true
+                                fillMode: Image.PreserveAspectCrop
+                            }
+                        }
+
                         FluidTextProgress {
                             id: fluidContextText
                             visible: !root.lyricsInBar
                             anchors.left: parent.left
+                            anchors.leftMargin: contextContainer.artworkInset
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             height: Math.min(implicitHeight, parent.height)
                             text: root.contextLabel
-                            fontFamily: Config.theme.font
+                            fontFamily: Styling.shellStyle === "orbital" ? "Departure Mono" : Config.theme.font
                             pixelSize: Styling.fontSize(-1)
                             bold: true
                             elide: Text.ElideRight
@@ -902,12 +956,12 @@ Item {
                         color: Qt.alpha(Colors.overSurfaceVariant, 0.22)
                     }
 
-                    // Clock with a quiet accent surface and a full-height click target
+                    // Clock with Departure Mono digits
                     Item {
                         Layout.alignment: Qt.AlignVCenter
                         implicitHeight: root.islandHeight
-                        implicitWidth: dateTimeRow.implicitWidth + Styling.fontSize(0)
-                        scale: dateMouse.pressed ? (BarAppearance.instrument ? 0.98 : 0.94) : 1.0
+                        implicitWidth: dateTimeRow.implicitWidth + Styling.spacing(14)
+                        scale: dateMouse.pressed ? 0.96 : 1.0
 
                         Behavior on scale {
                             NumberAnimation {
@@ -916,14 +970,14 @@ Item {
                             }
                         }
 
-                        StyledRect {
+                        Rectangle {
                             anchors.fill: parent
                             anchors.topMargin: (root.islandHeight - Styling.fontSize(0) * 1.9) / 2
                             anchors.bottomMargin: anchors.topMargin
-                            variant: "transparent"
-                            enableBorder: false
-                            radius: BarAppearance.instrument ? Styling.radius(0) : height / 2
-                            color: BarAppearance.clockTint(dateMouse.containsMouse)
+                            radius: height / 2
+                            // Match the other bar controls: no resting frame,
+                            // just a soft hover wash.
+                            color: dateMouse.containsMouse ? Qt.alpha(Colors.primary, 0.12) : "transparent"
                             Behavior on color {
                                 enabled: Config.animDuration > 0
                                 ColorAnimation { duration: Math.min(Config.animDuration, 150) }
@@ -935,16 +989,16 @@ Item {
                             font: dateTimeRow.font
                         }
 
-                        StyledText {
+                        ClockText {
                             id: dateTimeRow
                             anchors.centerIn: parent
                             // Center the visible digits, including the chosen font's bearings.
-                            readonly property rect inkBounds: clockMetrics.tightBoundingRect(text)
+                            readonly property rect inkBounds: clockMetrics.tightBoundingRect(clockValue)
                             anchors.alignWhenCentered: false
                             anchors.verticalCenterOffset: height / 2 - baselineOffset
                                 - inkBounds.y - inkBounds.height / 2
-                            text: root.formattedTime
-                            font.family: Config.theme.monoFont
+                            clockValue: root.formattedTime
+                            font.family: Styling.shellStyle === "orbital" ? "Departure Mono" : Config.theme.monoFont
                             font.pixelSize: Styling.fontSize(-1)
                             font.bold: true
                             color: BarAppearance.foregroundColor
@@ -970,7 +1024,6 @@ Item {
                             tooltipText: Qt.formatDate(new Date(), "dddd, MMMM d")
                             description: "Click for dashboard · Right-click for calendar"
                         }
-
                     }
 
                     // Separator
@@ -1004,28 +1057,14 @@ Item {
 
                     ReleaseUpdateButton {}
 
-                    // Continuous bar meters on the shared island surface.
-                    VolumeSlider {
-                        objectName: "bar-volume"
-                        usePopup: false
-                        onActivated: root.expand("sound")
-                        bar: root
-                        flat: true
-                        meterSize: root.islandHeight
+                    AudioBatteryIndicator {
+                        Layout.alignment: Qt.AlignVCenter
+                        onActivated: root.expand("devices")
                     }
-                    MicSlider {
-                        objectName: "bar-mic"
-                        bar: root
-                        flat: true
-                        meterSize: root.islandHeight
-                    }
-                    BatteryIndicator {
-                        objectName: "bar-battery"
-                        bar: root
-                        flat: true
-                        meterSize: root.islandHeight
-                        usePopup: false
-                        onActivated: root.expand("battery")
+
+                    ConnectivityButtons {
+                        Layout.alignment: Qt.AlignVCenter
+                        onOpenPanel: mode => root.expand(mode)
                     }
 
                     // Separator before alerts
@@ -1064,14 +1103,15 @@ Item {
                                 Layout.alignment: Qt.AlignVCenter
                                 symbol: Icons.bell
                                 size: Styling.fontSize(-1)
+                                color: root.alertsCount > 0 ? Colors.primary : BarAppearance.foregroundColor
                             }
 
                             StyledText {
                                 text: String(root.alertsCount)
-                                font.family: Config.theme.monoFont
+                                font.family: Styling.shellStyle === "orbital" ? "Departure Mono" : Config.theme.monoFont
                                 font.pixelSize: Styling.fontSize(-2)
                                 font.bold: true
-                                color: BarAppearance.foregroundColor
+                                color: root.alertsCount > 0 ? Colors.primary : BarAppearance.foregroundColor
                                 renderType: Text.NativeRendering
                             }
                         }
@@ -1090,7 +1130,6 @@ Item {
                             }
                         }
                     }
-
 
                 }
             }
@@ -1211,7 +1250,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: implicitHeight
+                height: Math.min(root.menuHeightLimit, implicitHeight)
                 visible: opacity > 0
                 opacity: root.currentMode === "dashboard" ? 1.0 : 0.0
                 enabled: root.currentMode === "dashboard" && !root.retractingToHidden
@@ -1224,131 +1263,39 @@ Item {
                     }
                 }
 
-                onOpenPower: root.currentMode = "power"
-                onOpenSound: root.currentMode = "sound"
-                onOpenMic: root.currentMode = "mic"
+                onOpenPower: Visibilities.togglePowerMenuForActive(root.screen.name)
+                onOpenControls: root.expand("devices")
                 onOpenWifi: root.currentMode = "wifi"
                 onOpenBluetooth: root.currentMode = "bluetooth"
-                onOpenStats: root.currentMode = "stats"
+                onOpenStats: root.expand("stats")
                 onOpenAlerts: root.currentMode = "alerts"
                 onOpenWallpapers: root.currentMode = "wallpapers"
-                onOpenBattery: root.currentMode = "battery"
                 onOpenWeather: root.currentMode = "weather"
                 onOpenMedia: root.currentMode = "media"
                 onOpenCalendar: root.currentMode = "calendar"
             }
 
-            // ═══════════════════════════════════════════════════════════════
-            // EXPANDED STATE 2: POWER MENU (Image 0)
-            // ═══════════════════════════════════════════════════════════════
             Loader {
-                id: powerView
-                objectName: "island-lazy-power"
+                id: deviceMenu
+                objectName: "island-lazy-devices"
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
-                // Keep the outgoing menu only until its fade completes.
-                active: root.currentMode === "power" || root.fadingModes.indexOf("power") !== -1
-                sourceComponent: IslandPowerPanel {
-                    id: powerContent
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.wifiHeight)
+                active: root.currentMode === "devices" || root.fadingModes.includes("devices")
+
+                sourceComponent: IslandControlsPage {
                     property bool revealReady: false
                     Component.onCompleted: revealReady = true
-                    transformOrigin: Item.Top
-
-
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
-                    opacity: revealReady && root.currentMode === "power" ? 1.0 : 0.0
-                    enabled: root.currentMode === "power" && !root.retractingToHidden
+                    opacity: revealReady && root.currentMode === "devices" ? 1 : 0
+                    enabled: root.currentMode === "devices" && !root.retractingToHidden
 
                     Behavior on opacity {
-                        enabled: Config.animDuration > 0
+                        enabled: Motion.enabled
                         NumberAnimation {
-                            duration: root.currentMode === "power" ? root.contentFadeInDuration : root.contentFadeOutDuration
-                            easing.type: root.currentMode === "power" ? Motion.enterCurve : Motion.feedbackCurve
-                        }
-                    }
-
-                    onBackRequested: root.expand("dashboard")
-                    onActionTriggered: root.collapse()
-                }
-            }
-
-            // ═══════════════════════════════════════════════════════════════
-            // EXPANDED STATE 3: SOUND PANEL (Image 1)
-            // ═══════════════════════════════════════════════════════════════
-            Loader {
-                id: soundView
-                objectName: "island-lazy-sound"
-                anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: root.targetWidth
-                height: item?.implicitHeight ?? 0
-                // Keep the outgoing menu only until its fade completes.
-                active: root.currentMode === "sound" || root.fadingModes.indexOf("sound") !== -1
-                sourceComponent: IslandSoundPanel {
-                    id: soundContent
-                    property bool revealReady: false
-                    Component.onCompleted: revealReady = true
-                    transformOrigin: Item.Top
-
-
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
-                    visible: opacity > 0
-                    opacity: revealReady && root.currentMode === "sound" ? 1.0 : 0.0
-                    enabled: root.currentMode === "sound" && !root.retractingToHidden
-
-                    Behavior on opacity {
-                        enabled: Config.animDuration > 0
-                        NumberAnimation {
-                            duration: root.currentMode === "sound" ? root.contentFadeInDuration : root.contentFadeOutDuration
-                            easing.type: root.currentMode === "sound" ? Motion.enterCurve : Motion.feedbackCurve
-                        }
-                    }
-
-                    onBackRequested: root.expand("dashboard")
-                }
-            }
-
-            // ═══════════════════════════════════════════════════════════════
-            // EXPANDED STATE 3.5: MICROPHONE PANEL
-            // ═══════════════════════════════════════════════════════════════
-            Loader {
-                id: micView
-                objectName: "island-lazy-mic"
-                anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: root.targetWidth
-                height: item?.implicitHeight ?? 0
-                // Keep the outgoing menu only until its fade completes.
-                active: root.currentMode === "mic" || root.fadingModes.indexOf("mic") !== -1
-                sourceComponent: IslandMicPanel {
-                    id: micContent
-                    property bool revealReady: false
-                    Component.onCompleted: revealReady = true
-                    transformOrigin: Item.Top
-
-
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
-                    visible: opacity > 0
-                    opacity: revealReady && root.currentMode === "mic" ? 1.0 : 0.0
-                    enabled: root.currentMode === "mic" && !root.retractingToHidden
-
-                    Behavior on opacity {
-                        enabled: Config.animDuration > 0
-                        NumberAnimation {
-                            duration: root.currentMode === "mic" ? root.contentFadeInDuration : root.contentFadeOutDuration
-                            easing.type: root.currentMode === "mic" ? Motion.enterCurve : Motion.feedbackCurve
+                            duration: root.currentMode === "devices" ? root.contentFadeInDuration : root.contentFadeOutDuration
+                            easing.type: root.currentMode === "devices" ? Motion.enterCurve : Motion.feedbackCurve
                         }
                     }
 
@@ -1365,7 +1312,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: root.wifiHeight
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "wifi" || root.fadingModes.indexOf("wifi") !== -1
                 sourceComponent: IslandWifiPanel {
@@ -1375,10 +1322,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "wifi" ? 1.0 : 0.0
                     enabled: root.currentMode === "wifi" && !root.retractingToHidden
@@ -1404,7 +1347,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "bluetooth" || root.fadingModes.indexOf("bluetooth") !== -1
                 sourceComponent: IslandBluetoothPanel {
@@ -1414,10 +1357,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "bluetooth" ? 1.0 : 0.0
                     enabled: root.currentMode === "bluetooth" && !root.retractingToHidden
@@ -1434,42 +1373,27 @@ Item {
                 }
             }
 
-            // ═══════════════════════════════════════════════════════════════
-            // EXPANDED STATE 5: SYSTEM RESOURCES STATS PANEL
-            // ═══════════════════════════════════════════════════════════════
             Loader {
                 id: statsView
                 objectName: "island-lazy-stats"
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
-                // Keep the outgoing menu only until its fade completes.
-                active: root.currentMode === "stats" || root.fadingModes.indexOf("stats") !== -1
-                sourceComponent: IslandStatsPanel {
-                    id: statsContent
-                    property bool revealReady: false
-                    Component.onCompleted: revealReady = true
-                    transformOrigin: Item.Top
-
-
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
-                    visible: opacity > 0
-                    opacity: revealReady && root.currentMode === "stats" ? 1.0 : 0.0
-                    enabled: root.currentMode === "stats" && !root.retractingToHidden
-
-                    Behavior on opacity {
-                        enabled: Config.animDuration > 0
-                        NumberAnimation {
-                            duration: root.currentMode === "stats" ? root.contentFadeInDuration : root.contentFadeOutDuration
-                            easing.type: root.currentMode === "stats" ? Motion.enterCurve : Motion.feedbackCurve
-                        }
+                height: Math.min(Styling.spacing(500), root.menuHeightLimit)
+                active: root.currentMode === "stats" || root.fadingModes.includes("stats")
+                enabled: root.currentMode === "stats" && !root.retractingToHidden
+                visible: opacity > 0
+                opacity: root.currentMode === "stats" ? 1 : 0
+                Behavior on opacity {
+                    enabled: Motion.enabled
+                    NumberAnimation {
+                        duration: root.currentMode === "stats" ? root.contentFadeInDuration : root.contentFadeOutDuration
+                        easing.type: Motion.enterCurve
                     }
-
+                }
+                sourceComponent: CompactResources {
                     onBackRequested: root.expand("dashboard")
+                    onCloseRequested: root.collapse()
                 }
             }
 
@@ -1482,7 +1406,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "alerts" || root.fadingModes.indexOf("alerts") !== -1
                 sourceComponent: IslandAlertsPanel {
@@ -1492,10 +1416,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "alerts" ? 1.0 : 0.0
                     enabled: root.currentMode === "alerts" && !root.retractingToHidden
@@ -1521,7 +1441,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "wallpapers" || root.fadingModes.indexOf("wallpapers") !== -1
                 sourceComponent: IslandWallpaperPanel {
@@ -1532,10 +1452,6 @@ Item {
 
 
                     screen: root.screen
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "wallpapers" ? 1.0 : 0.0
                     enabled: root.currentMode === "wallpapers" && !root.retractingToHidden
@@ -1553,45 +1469,6 @@ Item {
             }
 
             // ═══════════════════════════════════════════════════════════════
-            // EXPANDED STATE 5.7: BATTERY & POWER PANEL
-            // ═══════════════════════════════════════════════════════════════
-            Loader {
-                id: batteryView
-                objectName: "island-lazy-battery"
-                anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: root.targetWidth
-                height: item?.implicitHeight ?? 0
-                // Keep the outgoing menu only until its fade completes.
-                active: root.currentMode === "battery" || root.fadingModes.indexOf("battery") !== -1
-                sourceComponent: IslandBatteryPanel {
-                    id: batteryContent
-                    property bool revealReady: false
-                    Component.onCompleted: revealReady = true
-                    transformOrigin: Item.Top
-
-
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
-                    visible: opacity > 0
-                    opacity: revealReady && root.currentMode === "battery" ? 1.0 : 0.0
-                    enabled: root.currentMode === "battery" && !root.retractingToHidden
-
-                    Behavior on opacity {
-                        enabled: Config.animDuration > 0
-                        NumberAnimation {
-                            duration: root.currentMode === "battery" ? root.contentFadeInDuration : root.contentFadeOutDuration
-                            easing.type: root.currentMode === "battery" ? Motion.enterCurve : Motion.feedbackCurve
-                        }
-                    }
-
-                    onBackRequested: root.expand("dashboard")
-                }
-            }
-
-            // ═══════════════════════════════════════════════════════════════
             // EXPANDED STATE 5.8: WEATHER PANEL
             // ═══════════════════════════════════════════════════════════════
             Loader {
@@ -1600,7 +1477,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "weather" || root.fadingModes.indexOf("weather") !== -1
                 sourceComponent: IslandWeatherPanel {
@@ -1610,10 +1487,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "weather" ? 1.0 : 0.0
                     enabled: root.currentMode === "weather" && !root.retractingToHidden
@@ -1639,7 +1512,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "media" || root.fadingModes.indexOf("media") !== -1
                 sourceComponent: IslandMediaCenterPanel {
@@ -1651,10 +1524,6 @@ Item {
 
                     reader: typingView
                     onOpenReaderRequested: root.expand("typing")
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "media" ? 1.0 : 0.0
                     enabled: root.currentMode === "media" && !root.retractingToHidden
@@ -1680,7 +1549,7 @@ Item {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
-                height: item?.implicitHeight ?? 0
+                height: Math.min(root.menuHeightLimit, item?.implicitHeight ?? root.islandHeight)
                 // Keep the outgoing menu only until its fade completes.
                 active: root.currentMode === "calendar" || root.fadingModes.indexOf("calendar") !== -1
                 sourceComponent: IslandCalendarPanel {
@@ -1690,10 +1559,6 @@ Item {
                     transformOrigin: Item.Top
 
 
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.targetWidth
-                    height: implicitHeight
                     visible: opacity > 0
                     opacity: revealReady && root.currentMode === "calendar" ? 1.0 : 0.0
                     enabled: root.currentMode === "calendar" && !root.retractingToHidden
@@ -1721,7 +1586,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
                 height: implicitHeight
-                implicitHeight: launcherView.implicitHeight + 16
+                implicitHeight: Math.max(1, Math.min(launcherView.implicitHeight + 16, root.height - 32))
                 visible: opacity > 0
                 opacity: (root.currentMode === "apps" || root.currentMode === "projects") ? 1.0 : 0.0
                 enabled: (root.currentMode === "apps" || root.currentMode === "projects") && !root.retractingToHidden
@@ -1739,8 +1604,8 @@ Item {
                     anchors.top: parent.top
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.topMargin: 8
-                    width: launcherViewWrapper.width - 16
-                    height: implicitHeight
+                    width: Math.max(0, launcherViewWrapper.width - 16)
+                    height: Math.max(0, launcherViewWrapper.height - 16)
                 }
             }
         }

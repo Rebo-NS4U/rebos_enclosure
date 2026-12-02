@@ -6,12 +6,15 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 class CuratedThemeTests(unittest.TestCase):
-    def test_guilloche_migrates_saved_selections(self):
+    def test_saved_theme_selections(self):
         for app in ('shell', 'assistant'):
             with self.subTest(app=app):
                 source = (ROOT / f'system/apps/{app}/config/ConfigValidator.js').read_text().replace('.pragma library', '')
                 subprocess.run(['node', '-e', source + '''
 const assert = require('node:assert/strict');
+for (const style of ['glyph', 'nebula']) {
+ assert.equal(validate({shellStyle: style}, {shellStyle: 'frosted'}).shellStyle, 'frosted');
+}
 for (const style of ['frosted-ceramic', 'suspended-film', 'circuit-glass', 'prism-glass', 'optical-instrument', 'guilloche']) {
  assert.equal(validate({shellStyle: style}, {shellStyle: 'frosted'}).shellStyle, 'guilloche');
 }
@@ -21,11 +24,13 @@ for (const style of ['frosted-ceramic', 'suspended-film', 'circuit-glass', 'pris
         for app in ('shell', 'assistant', 'media/ui'):
             with self.subTest(app=app):
                 source = (ROOT / f'system/apps/{app}/modules/theme/ShellStyles.js').read_text().replace('.pragma library', '')
-                script = source + '''
+                script = f"const APP = '{app}';\n" + source + '''
 const assert = require('node:assert/strict');
 const ids = ['monolith','blueprint','terminal-hardware'];
 assert.deepEqual(styles.slice(0,3).map(s=>s.id), ['canopy','orbital','metropolis']);
-assert.deepEqual(styles.map(s => s.id).sort(), [...ids, 'frosted', 'colorful', 'glass-vault', 'radar-station', 'guilloche', 'canopy', 'orbital', 'metropolis', 'clear-glass'].sort());
+const expectedIds = [...ids, 'frosted', 'colorful', 'glass-vault', 'radar-station', 'guilloche', 'canopy', 'orbital', 'metropolis', 'clear-glass'];
+if (APP === 'shell') expectedIds.push('cmyk-halftone');
+assert.deepEqual(styles.map(s => s.id).sort(), expectedIds.sort());
 assert.ok(!styles.some(s => ['botanical-archive','condensation','optical-instrument'].includes(s.id)));
 for (const id of ids) {
  assert.ok(styles.some(s => s.id === id));
@@ -78,7 +83,7 @@ assert.equal(surface('terminal-hardware', 'internalbg', p).gradient[0][0], p.bac
 for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++)
  assert.notDeepEqual(surface(ids[i], 'bg', p), surface(ids[j], 'bg', p));
 const materials = ['glass-vault','radar-station','guilloche','clear-glass','canopy','orbital','metropolis'];
-assert.equal(styles[styles.length - 1].id, 'clear-glass');
+assert.equal(styles[styles.length - 1].id, APP === 'shell' ? 'cmyk-halftone' : 'clear-glass');
 for (const id of materials) {
  assert.equal(themePalette(id), null);
  for (const palette of palettes) {
@@ -105,6 +110,16 @@ for (const id of materials) {
  }
  assert.notDeepEqual(surface(id, 'bg', palettes[0]), surface(id, 'bg', palettes[1]));
 }
+// Keep the base and text fixed so this isolates the wallpaper accents.
+const changedAccents = {...p, primary:'#a9b4ff', tertiary:'#ffbadb'};
+assert.equal(surface('glyph', 'bg', p).gradient[0][0], surface('glyph', 'bg', changedAccents).gradient[0][0]);
+const glyph = {...p, background:'#000000', foreground:'#f2f2f2', primary:'#d71921'};
+assert.equal(surface('glyph', 'surface', glyph).gradient[0][0], '#0e0e0e');
+assert.equal(surface('glyph', 'surfaceContainer', glyph).gradient[0][0], '#1a1a1a');
+assert.equal(surface('glyph', 'bg', glyph).border[0], '#2a2a2a');
+assert.equal(themePalette('glyph'), null);
+assert.equal(surface('glyph', 'bg', p).gradient[0][0], p.background);
+assert.equal(surface('glyph', 'focus', changedAccents).border[0], changedAccents.primary);
 assert.equal(surface('clear-glass', 'bg', p).opacity, 0.52);
 assert.equal(surface('clear-glass', 'bg', p).radius, undefined);
 assert.equal(surface('clear-glass', 'pane', p).border[1], 0);

@@ -1,7 +1,7 @@
 {
     "enabled": true,
     "sidebarEnabled": true,
-    "defaultAgent": "codex",
+    "defaultAgent": "claude-opencode",
     "workingDirectory": "",
     "agents": [
         {
@@ -17,5 +17,8 @@
     ],
     "sidebarWidth": 400,
     "sidebarPosition": "right",
-    "sidebarPinnedOnStartup": false
+    "sidebarPinnedOnStartup": false,
+    "autoModelClaude": false,
+    "autoModelCodex": false,
+    "autoModelOpenCode": false
 }

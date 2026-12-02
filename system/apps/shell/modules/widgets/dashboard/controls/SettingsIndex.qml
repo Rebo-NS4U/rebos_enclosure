@@ -14,11 +14,13 @@ QtObject {
 
         { label: "Appearance", keywords: "theme appearance look style customize", section: 4, subSection: "", subLabel: "Appearance", icon: Icons.paintBrush, isIcon: true },
         { label: "Theme & app style", keywords: "theme zen spotify kitty vscode neovim gtk qt apps appearance transparent opaque tinted glass quiet dark colorful preset transparency assistant launcher menus notifications custom", section: 4, subSection: "style", subLabel: "Appearance > Theme & app style", icon: Icons.paintBrush, isIcon: true },
-        { label: "Text & shape", keywords: "font text size typography corner radius roundness", section: 4, subSection: "general", subLabel: "Appearance > Text & shape", icon: Icons.paintBrush, isIcon: true },
+        { label: "Text & shape", keywords: "font text size typography corner radius roundness control border width thickness", section: 4, subSection: "general", subLabel: "Appearance > Text & shape", icon: Icons.paintBrush, isIcon: true },
         { label: "Motion", keywords: "animation animations movement speed duration smooth quick reduced off transitions", section: 4, subSection: "motion", subLabel: "Appearance > Motion", icon: Icons.lightning, isIcon: true },
         { label: "Transparency and blur", keywords: "transparency opacity strength slider gpu graphics performance video glass lighter shell panels off full blur", section: 4, subSection: "blur", subLabel: "Appearance > Transparency and blur", icon: Icons.drop, isIcon: true },
+        { label: "Liquid glass", keywords: "lniri liquid glass refraction refractive glassmorphism compositor shader kwin terminal kitty shell", section: 4, subSection: "liquid-glass", subLabel: "Appearance > Liquid glass", icon: Icons.drop, isIcon: true },
         { label: "Shadows", keywords: "opacity blur offset color", section: 4, subSection: "shadow", subLabel: "Appearance > Shadow", icon: Icons.drop, isIcon: true },
         { label: "Wallpaper", keywords: "desktop background library folder directory path picture auto fit fitting crop stretch center monitor", section: 4, subSection: "wallpaper", subLabel: "Appearance > Wallpaper", icon: Icons.paintBrush, isIcon: true },
+        { label: "Orbit Wallpaper", keywords: "live wallpaper orbit gravity well accent color", section: 4, subSection: "wallpaper", subLabel: "Appearance > Wallpaper", icon: Icons.palette, isIcon: true },
         { label: "Colors", keywords: "folder directory path icons tint matugen wallpaper eyedropper picker bonsai main accent custom automatic scheme palette oled light dark kitty fish spotify zen vscode opacity refresh", section: 4, subSection: "colors", subLabel: "Appearance > Colors", icon: Icons.palette, isIcon: true },
 
         { label: "Custom surfaces", keywords: "variant gradient border halftone shell colors", section: 4, subSection: "variants", subLabel: "Appearance > Custom surfaces", icon: Icons.palette, isIcon: true },
@@ -30,8 +32,8 @@ QtObject {
         { label: "Shell", keywords: "bar sidebar lockscreen settings", section: 6, subSection: "", subLabel: "Shell", icon: Icons.gear, isIcon: true },
         { label: "Bar", keywords: "panel taskbar clock player screen glass classic appearance transparency opacity accent reset", section: 6, subSection: "bar", subLabel: "Shell > Bar", icon: Icons.layout, isIcon: true },
         { label: "Lock screen", keywords: "lock screen password login position", section: 6, subSection: "lockscreen", subLabel: "Shell > Lock screen", icon: Icons.lock, isIcon: true },
-        { label: "About", keywords: "about sponsor version", section: 6, subSection: "system", subLabel: "Shell > About", icon: Icons.circuitry, isIcon: true },
         { label: "Assistant panel", keywords: "ai sidebar enable disable width position pinned", section: 6, subSection: "sidebar", subLabel: "Shell > Assistant panel", icon: Icons.robot, isIcon: true },
+        { label: "About", keywords: "about enclosure release version build", section: 6, subSection: "system", subLabel: "Shell > About", icon: Icons.circuitry, isIcon: true },
         { label: "Keyboard shortcuts", keywords: "keyboard shortcuts add keybind keybinding new command app hotkeys binds super windows niri kitty terminal launcher workspace screenshot volume brightness", section: 7, subSection: "", subLabel: "", icon: Icons.keyboard, isIcon: true },
         { label: "Window rules", keywords: "niri focused app match title floating fullscreen maximized opacity corners radius rounding universal workspace width", section: 8, subSection: "", subLabel: "", icon: Icons.layout, isIcon: true }
     ]

@@ -4,6 +4,7 @@ import QtQuick.Effects
 import Quickshell.Widgets
 import qs.config
 import qs.modules.theme
+import qs.modules.services
 
 ClippingRectangle {
     id: root
@@ -17,6 +18,7 @@ ClippingRectangle {
     property bool materialPreview: false
     property bool barSurface: false
     property bool buttonSurface: false
+    property bool inputSurface: false
     readonly property bool controlSurface: buttonSurface && (styleOverride || Styling.shellStyle) === "terminal-hardware"
     property bool controlPressed: false
     // Color samples need their exact fill, without a surface shader over it.
@@ -29,11 +31,12 @@ ClippingRectangle {
     property bool animateRadius: true
     property real backgroundOpacity: -1  // -1 means use config value
 
-    readonly property var variantConfig: Styling.styleConfig(styleOverride || Styling.shellStyle, variant) || {}
+    readonly property var variantConfig: Styling.styleConfig(styleOverride || Styling.shellStyle, variant, buttonSurface, inputSurface) || {}
 
     readonly property var gradientStops: variantConfig.gradient
 
-    readonly property string gradientType: variantConfig.gradientType
+    readonly property bool hardwareButton: buttonSurface && Config.theme.buttonFinish === "rivets"
+    readonly property string gradientType: hardwareButton ? "solid" : variantConfig.gradientType
 
     readonly property real gradientAngle: variantConfig.gradientAngle
 
@@ -61,6 +64,8 @@ ClippingRectangle {
     readonly property color itemColor: Config.resolveColor(variantConfig.itemColor)
     property color item: itemColor
 
+    readonly property bool orbitBackdrop: !styleOverride && !!Styling.orbit && !hasFillColor
+        && ["bar", "bg", "popup"].includes(variant)
     readonly property real rectOpacity: backgroundOpacity >= 0 ? backgroundOpacity : variantConfig.opacity
     readonly property bool usesDitherGrid: false
     readonly property real ditherCellSize: Styling.ditherCellSize
@@ -99,7 +104,7 @@ ClippingRectangle {
         gradientStops && gradientStops.length > 7 ? gradientStops[7][1] : 0
     )
 
-    radius: variantConfig.radius !== undefined ? variantConfig.radius : Styling.radius(0)
+    radius: Styling.radius(0)
 
     readonly property real effectiveCornerRadius: Math.max(0, Math.min(radius, width / 2, height / 2))
 
@@ -135,7 +140,16 @@ ClippingRectangle {
     // Color priority: single-color gradient > explicit solid color > transparent (for real gradients)
     // Apply rectOpacity via alpha channel to avoid affecting children
     color: {
+        if (orbitBackdrop && DesktopLiquidGlass.orbitActive) {
+            // Neutral scrim keeps the wallpaper behind the glass readable.
+            const ink = itemColor;
+            return Qt.alpha(0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b > 0.5 ? "#000000" : "#ffffff", 0.60);
+        }
         if (hasFillColor) return applyOpacity(fillColor, rectOpacity);
+        if (hardwareButton && gradientStops && gradientStops.length) {
+            const middle = gradientStops[Math.floor((gradientStops.length - 1) / 2)];
+            return applyOpacity(Config.resolveColor(middle[0]), rectOpacity);
+        }
         if (isSingleColorGradient && (gradientType === "linear" || gradientType === "radial")) {
             return applyOpacity(singleGradientColor, rectOpacity);
         }
@@ -280,14 +294,38 @@ ClippingRectangle {
         active: Config.theme.backgroundFinish !== "default" && !root.buttonSurface
             && !root.hasFillColor && root.rectOpacity > 0
             && (root.barSurface || ["bg", "popup", "bar"].includes(root.variant))
-        sourceComponent: Rectangle {
+        sourceComponent: Canvas {
             objectName: "background-finish"
             opacity: root.rectOpacity
-            gradient: Gradient {
-                orientation: Config.theme.backgroundFinish === "two-tone" ? Gradient.Horizontal : Gradient.Vertical
-                GradientStop { position: 0; color: Qt.alpha(Colors.primary, 0.26) }
-                GradientStop { position: 0.55; color: Qt.alpha(Colors.primary, 0) }
-                GradientStop { position: 1; color: Qt.alpha(Colors.tertiary, Config.theme.backgroundFinish === "two-tone" ? 0.26 : 0) }
+            readonly property bool ruled: Config.theme.backgroundFinish === "ruled"
+            readonly property color ink: Qt.alpha(root.itemColor, ruled ? 0.13 : 0.22)
+            onInkChanged: requestPaint()
+            onRuledChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                if (ruled) {
+                    const wash = ctx.createLinearGradient(0, 0, width, 0);
+                    wash.addColorStop(0, "transparent");
+                    wash.addColorStop(0.18, ink);
+                    wash.addColorStop(0.82, ink);
+                    wash.addColorStop(1, "transparent");
+                    ctx.fillStyle = wash;
+                    for (let y = 8; y < height - 3; y += 16)
+                        ctx.fillRect(0, y, width, 1);
+                } else {
+                    ctx.fillStyle = ink;
+                    ctx.beginPath();
+                    for (let y = 8; y < height - 3; y += 16) {
+                        for (let x = 8; x < width - 3; x += 16) {
+                            ctx.moveTo(x + 1, y);
+                            ctx.arc(x, y, 1, 0, 2 * Math.PI);
+                        }
+                    }
+                    ctx.fill();
+                }
             }
         }
     }
@@ -424,16 +462,99 @@ ClippingRectangle {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        active: (root.styleOverride || Styling.shellStyle) === "glyph" && !root.hasFillColor
+            && !root.controlSurface && root.rectOpacity > 0
+            && (root.materialPreview || (width >= 160 && height >= 80))
+            && ["bg", "popup", "pane", "surface", "surfaceContainer"].includes(root.variant)
+        sourceComponent: Image {
+            objectName: "glyph-orbit-background"
+            source: Qt.resolvedUrl("glyph-orbits.png")
+            fillMode: Image.PreserveAspectCrop
+            horizontalAlignment: Image.AlignRight
+            opacity: root.rectOpacity
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.orbitBackdrop
+        sourceComponent: Image {
+            source: Styling.orbit?.starfield || ""
+            fillMode: Image.PreserveAspectCrop
+            opacity: 0.23
+            cache: false
+        }
+    }
+
+    // Orbit wirework: a faint dithered starfield and thin concentric ring
+    // outlines echo the live wallpaper's gravity-well linework. Only the outer
+    // menu shells (bg/popup) carry the marks; reading surfaces stay flat.
+    Loader {
+        anchors.fill: parent
+        active: (root.styleOverride || Styling.shellStyle) === "orbital"
+            && !root.hasFillColor && root.rectOpacity > 0 && root.enableBorder
+            && ["bg", "popup"].includes(root.variant) && width >= 24 && height >= 24
+        sourceComponent: Canvas {
+            anchors.fill: parent
+            objectName: "orbit-wirework"
+            opacity: root.rectOpacity
+            readonly property color ink: root.itemColor
+            readonly property color accent: Colors.primary
+            onInkChanged: requestPaint()
+            onAccentChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                if (width < 24 || height < 24)
+                    return;
+                const tint = (c, a) => Qt.rgba(c.r, c.g, c.b, a);
+                ctx.save();
+                if (root.traceThemeFrame(ctx, 0))
+                    ctx.clip();
+                ctx.lineWidth = 1;
+                // Inner ink contour mirrors the outer shell line.
+                ctx.strokeStyle = tint(ink, 0.16);
+                if (root.traceThemeFrame(ctx, 4))
+                    ctx.stroke();
+                // Fine accent ring traces the gravity-well orbit.
+                ctx.strokeStyle = tint(accent, 0.24);
+                if (root.traceThemeFrame(ctx, 7))
+                    ctx.stroke();
+                // Faint, stable starfield; dots clear the ring insets.
+                ctx.fillStyle = tint(ink, 0.09);
+                const step = 22;
+                for (let y = 12; y < height - 10; y += step) {
+                    for (let x = 12; x < width - 10; x += step) {
+                        const h = (x * 374761393 + y * 668265263) >>> 0;
+                        if ((h & 3) !== 0)
+                            continue;
+                        const dx = ((h >>> 2) & 15) - 7;
+                        const dy = ((h >>> 6) & 15) - 7;
+                        const r = 0.5 + ((h >>> 10) & 3) * 0.25;
+                        ctx.beginPath();
+                        ctx.arc(x + dx, y + dy, r, 0, 2 * Math.PI);
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+            }
+        }
+    }
+
     // Wallpaper architecture, using the selected semantic colors throughout.
     Loader {
         anchors.fill: parent
         readonly property string material: root.styleOverride || Styling.shellStyle
-        active: !root.hasFillColor && root.rectOpacity > 0 && (["canopy", "metropolis"].includes(material)
-            ? !root.controlSurface && ["bg", "popup", "pane", "surface", "surfaceContainer", "bar"].includes(root.variant)
-            : material === "orbital"
-                && ["bg", "popup", "pane", "surface", "surfaceContainer", "internalbg", "focus"].includes(root.variant))
+        active: !root.hasFillColor && root.rectOpacity > 0 && !root.controlSurface
+            && ["canopy", "metropolis"].includes(material)
+            && ["bg", "popup", "pane", "surface", "surfaceContainer", "bar"].includes(root.variant)
         sourceComponent: Canvas {
             anchors.fill: parent
+            id: materialCanvas
             objectName: "wallpaper-theme-canvas"
             readonly property bool barSurface: root.barSurface
             onBarSurfaceChanged: requestPaint()
@@ -647,46 +768,13 @@ ClippingRectangle {
             onPaint: {
                 const ctx=getContext("2d");ctx.clearRect(0,0,width,height);
                 if(width<24||height<24)return;
-                const ink=a=>Qt.rgba(pigment.r,pigment.g,pigment.b,a);
                 ctx.lineWidth=1;
                 // Clip every material layer to the shared rounded surface.
                 ctx.save();
                 if(root.traceThemeFrame(ctx,0))ctx.clip();
                 if (finish === "canopy") {
                     paintCanopy(ctx)
-                }else if(finish === "orbital"){
-                    const rim = outer || inset ? 6 : 3;
-                    // Deterministic jitter spreads a stable star field over the entire surface.
-                    // Check star centers against an inset that allows for the full cross and stroke.
-                    const stars = [];
-                    if (root.traceThemeFrame(ctx, rim + 4)) {
-                        for (let row = 0; row < Math.ceil(height / 46); row++) {
-                            for (let col = 0; col < Math.ceil(width / 54); col++) {
-                                const seed = Math.abs(Math.sin((col + 1) * 127.1 + (row + 1) * 311.7) * 43758.5453);
-                                const fraction = seed - Math.floor(seed);
-                                const x = col * 54 + 7 + fraction * 38;
-                                const y = row * 46 + 6 + (fraction * 7.31 % 1) * 32;
-                                if (ctx.isPointInPath(x, y)) stars.push({x, y, fraction});
-                            }
-                        }
-                    }
-                    for (const {x, y, fraction} of stars) {
-                        const bright = fraction > 0.88;
-                        ctx.fillStyle = ink(bright ? 0.95 : 0.31 + fraction * 0.34);
-                        ctx.beginPath();
-                        ctx.arc(x, y, bright ? 1.55 : 0.82, 0, Math.PI * 2);
-                        ctx.fill();
-                        if (bright) {
-                            ctx.strokeStyle = ink(0.54);
-                            ctx.lineWidth = 0.9;
-                            ctx.beginPath();
-                            ctx.moveTo(x - 3, y);
-                            ctx.lineTo(x + 3, y);
-                            ctx.moveTo(x, y - 3);
-                            ctx.lineTo(x, y + 3);
-                            ctx.stroke();
-                        }
-                    }
+
                 } else {
                     paintMetropolis(ctx)
                 }
@@ -844,6 +932,26 @@ ClippingRectangle {
                 else paintGuilloche(ctx)
                 ctx.restore()
             }
+        }
+    }
+
+    // CMYK halftone dot screen: printed ink plates over the palette. Only
+    // outer surfaces print; nested panes stay flat so prints never stack.
+    Loader {
+        anchors.fill: parent
+        readonly property string finish: root.styleOverride || Styling.shellStyle
+        active: !root.hasFillColor && root.rectOpacity > 0
+            && finish === "cmyk-halftone"
+            && !root.buttonSurface && !root.inputSurface
+            && (root.barSurface || root.materialPreview
+                || ["bg", "popup", "bar"].includes(root.variant))
+        sourceComponent: CmykHalftoneSurface {
+            anchors.fill: parent
+            opacity: root.rectOpacity
+            radius: root.effectiveCornerRadius
+            baseColor: root.variantConfig.gradient
+                ? Config.resolveColor(root.variantConfig.gradient[0][0])
+                : Colors.surface
         }
     }
 
@@ -1134,37 +1242,78 @@ ClippingRectangle {
         anchors.fill: parent
         active: root.buttonSurface && Config.theme.buttonFinish !== "default"
             && !root.hasFillColor && root.rectOpacity > 0
-        sourceComponent: Item {
+        sourceComponent: Canvas {
             objectName: "button-finish"
-            readonly property bool inset: Config.theme.buttonFinish === "inset"
-            readonly property real margin: root.controlPressed ? 2 : 3
+            readonly property bool hardware: Config.theme.buttonFinish === "rivets"
+            readonly property bool depressed: root.controlPressed
+            readonly property var corners: [root.radius, root.topLeftRadius, root.topRightRadius,
+                root.bottomLeftRadius, root.bottomRightRadius]
             opacity: root.rectOpacity
-            Rectangle {
-                visible: parent.inset
-                anchors.fill: parent
-                anchors.margins: parent.margin
-                color: "transparent"
-                border.width: 1
-                border.color: Qt.alpha(root.itemColor, 0.48)
-                topLeftRadius: root.themeCornerRadius(root.topLeftRadius, parent.margin)
-                topRightRadius: root.themeCornerRadius(root.topRightRadius, parent.margin)
-                bottomLeftRadius: root.themeCornerRadius(root.bottomLeftRadius, parent.margin)
-                bottomRightRadius: root.themeCornerRadius(root.bottomRightRadius, parent.margin)
-            }
-            Rectangle {
-                visible: !parent.inset
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: parent.margin
-                width: Math.min(parent.width * 0.48, 48)
-                height: 2
-                radius: 1
-                color: Qt.alpha(root.itemColor, 0.72)
+            onHardwareChanged: requestPaint()
+            onDepressedChanged: requestPaint()
+            onCornersChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+
+            readonly property color ink: root.itemColor
+            onInkChanged: requestPaint()
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                ctx.lineWidth = 1;
+                if (!root.traceThemeFrame(ctx, 1.5)) return;
+
+                if (!hardware) {
+                    ctx.strokeStyle = depressed ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.28)";
+                    ctx.stroke();
+                    if (!root.traceThemeFrame(ctx, 2.5)) return;
+                    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+                    ctx.stroke();
+                    return;
+                }
+
+                // A flat keycap sits above a narrow band of exposed housing.
+                ctx.strokeStyle = Qt.alpha(ink, 0.27);
+                ctx.stroke();
+                ctx.save();
+                ctx.clip();
+                const travel = depressed ? 1 : 3;
+                ctx.fillStyle = "rgba(0,0,0,0.35)";
+                ctx.fillRect(0, height - 1.5 - travel, width, travel);
+                ctx.restore();
             }
         }
     }
 
     border.color: Config.resolveColor(borderData?.[0] ?? "transparent")
-    border.width: root.enableBorder ? (borderData?.[1] ?? 0) : 0
+    border.width: !root.enableBorder || !(borderData?.[1] > 0) ? 0
+        : (root.variant === "popup" || root.variant === "bg") ? borderData[1] : Config.controlBorderWidth
+
+    Loader {
+        active: root.buttonSurface && (root.styleOverride || Styling.shellStyle) === "glyph"
+            && root.width >= 28 && root.height >= 20 && root.rectOpacity > 0
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: 4
+        opacity: root.rectOpacity
+        sourceComponent: Grid {
+            objectName: "glyph-button-corner"
+            columns: 3
+            spacing: 2
+            Repeater {
+                model: 9
+                delegate: Rectangle {
+                    required property int index
+                    readonly property bool cornerPixel: index < 3 || index % 3 === 2
+                    width: 2
+                    height: 2
+                    color: root.controlPressed || root.variant === "primary" || root.variant === "primaryfocus"
+                        ? Colors.primary : root.itemColor
+                    opacity: cornerPixel ? (index === 2 ? 0.9 : 0.48) : 0
+                }
+            }
+        }
+    }
 
 }

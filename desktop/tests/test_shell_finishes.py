@@ -1,4 +1,4 @@
-"""Exercise the style picker and compare the rendered button and panel finishes."""
+"""Exercise the style picker and surface finishes."""
 import json
 import os
 from pathlib import Path
@@ -26,9 +26,10 @@ ShellRoot {
         ShellStyleSettings { id: picker; width: 620 }
         Row {
             id: sample
-            ThemeButton { width: 110; height: 50; text: "Apply" }
+            ThemeButton { id: sampleButton; width: 110; height: 50; text: "Apply" }
             StyledRect { width: 160; height: 50; variant: "bg" }
         }
+        SearchInput { id: sampleField; y: 580; width: 230; height: 42 }
     }
     function findOption(item, name) {
         if (item.objectName === name) return item;
@@ -44,10 +45,15 @@ ShellRoot {
         repeat: true
         property int step: 0
         property bool capturing: false
-        readonly property var buttons: ["default", "inset", "underline"]
-        readonly property var backgrounds: ["default", "wash", "two-tone"]
+        readonly property var buttons: ["default", "grip", "rivets"]
+        readonly property var backgrounds: ["default", "dots", "ruled"]
         onTriggered: {
             if (!Config.themeReady || capturing) return;
+            if (step === 9) {
+                stop();
+                Qt.quit();
+                return;
+            }
             const button = findOption(picker, "buttonFinish-" + buttons[step % 3]);
             const background = findOption(picker, "backgroundFinish-" + backgrounds[Math.floor(step / 3)]);
             if (!button.checked || !background.checked) {
@@ -59,7 +65,7 @@ ShellRoot {
             sample.grabToImage(result => {
                 result.saveToFile(Quickshell.env("HOME") + "/" + step + ".png");
                 capturing = false;
-                if (++step === 9) Qt.quit();
+                ++step;
             });
         }
     }
@@ -94,8 +100,8 @@ class ShellFinishTests(unittest.TestCase):
                 for error in ("ReferenceError", "TypeError", "Unable to assign", "Cannot assign"):
                     self.assertNotIn(error, output)
             saved = json.loads((root / ".config/rebos_shell/config/theme.json").read_text())
-            self.assertEqual(saved["buttonFinish"], "underline")
-            self.assertEqual(saved["backgroundFinish"], "two-tone")
+            self.assertEqual(saved["buttonFinish"], "rivets")
+            self.assertEqual(saved["backgroundFinish"], "ruled")
             buttons, panels = [], []
             for step in range(9):
                 with Image.open(root / f"{step}.png") as image:

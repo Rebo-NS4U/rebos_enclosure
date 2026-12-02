@@ -70,14 +70,16 @@ ColumnLayout {
 
                 background: StyledRect {
                     variant: parent.hovered || parent.down ? "focus" : "transparent"
-                    border.width: parent.activeFocus ? 2 : 0
+                    border.width: parent.activeFocus ? Config.controlBorderWidth : 0
                     border.color: Colors.primary
                     radius: Styling.radius(-4)
                 }
 
                 onClicked: {
-                    let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { command: ["wl-copy", "' + root.code.replace(/"/g, '\\"') + '"] }', parent);
+                    let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { stdinEnabled: true; command: ["wl-copy"] }', parent);
+                    p.onExited.connect(() => p.destroy());
                     p.running = true;
+                    p.write(root.code);
                     // Optional: Show "Copied" feedback
                     copyFeedback.visible = true;
                     copyFeedbackTimer.restart();

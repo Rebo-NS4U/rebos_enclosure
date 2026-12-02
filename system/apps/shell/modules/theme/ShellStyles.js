@@ -2,7 +2,7 @@
 
 var styles = [
     {id: "canopy", label: "Canopy", font: "DejaVu Sans Mono", description: "Overlapping tree boughs with two-tone leaf sprays across the window."},
-    {id: "orbital", label: "Orbital", font: "JetBrains Mono", description: "A still star field with scattered pinpoints and brighter four-point stars."},
+    {id: "orbital", label: "Orbital", font: "JetBrains Mono", description: "Quiet ink surfaces, fine outlines and flat menu backgrounds."},
     {id: "metropolis", label: "Metropolis", font: "DejaVu Sans", description: "Stepped towers and lit windows frame a low city skyline."},
     {id: "glass-vault", label: "Glass Vault", font: "Noto Sans", description: "Thick glass blocks with stepped rims and rounded corner clasps."},
     {id: "radar-station", label: "Radar Station", font: "DejaVu Sans", description: "Etched bearing scales, radial divisions and a marked sector."},
@@ -12,7 +12,8 @@ var styles = [
     {id: "terminal-hardware", label: "Terminal Hardware", font: "DejaVu Sans Mono", description: "Flat machined panels, inset bezels and sparse cooling vents."},
     {id: "frosted", font: "DejaVu Sans Mono", label: "Frosted Glass", description: "Softly tinted glass with a fine accent rim and a blurred backdrop."},
     {id: "colorful", font: "DejaVu Sans", label: "Tinted", description: "Smooth accent-tinted glass with a fine border and softly raised panels."},
-    {id: "clear-glass", label: "Clear Glass", font: "Noto Sans", description: "Clear glazing with a fine perimeter line and a narrow lower lip."}
+    {id: "clear-glass", label: "Clear Glass", font: "Noto Sans", description: "Clear glazing with a fine perimeter line and a narrow lower lip."},
+    {id: "cmyk-halftone", label: "Halftone Press", font: "DejaVu Sans", description: "Rotated cyan, magenta, yellow and black dot screens printed over the palette like ink on paper."}
 ];
 
 // Custom and unknown styles preserve the user's selected typeface.
@@ -61,7 +62,7 @@ function ditherCellSize(strength) {
     return 1;
 }
 
-function surface(style, variant, p, ditherStrength) {
+function surface(style, variant, p, ditherStrength, buttonSurface, inputSurface) {
     if (style === "dithered") style = "quiet"; // Compatibility with saved appearances.
     var strength = Number.isFinite(ditherStrength) ? Math.max(0, Math.min(100, ditherStrength)) : 20;
     var colorful = style === "colorful", dithered = style === "dithered", quiet = style === "quiet" || dithered;
@@ -173,6 +174,22 @@ function surface(style, variant, p, ditherStrength) {
         opacity = focused ? 0.93 : raised ? 0.85 : inset ? 0.76 : 0.83;
         border = [focused ? p.primary : mix(fill, p.foreground, raised ? 0.21 : 0.13), 1];
     }
+    var halftone = style === "cmyk-halftone";
+    if (halftone && neutral) {
+        // Printed outer sheets sit on the paper colour like the Orbit sky;
+        // nested panes lift slightly and keep quiet hairlines.
+        var sheet = outer || variant === "bar";
+        // Ground colours are generated from the wallpaper palette: a quiet wash
+        // of its primary and tertiary hues over the background.
+        var wash = mix(p.primary, p.tertiary || p.primary, 0.35);
+        // Near-black ground with only a trace of the wallpaper wash, left
+        // translucent so the wallpaper's own dots show through the panel.
+        var ground = mix(p.background, "#000000", 0.6);
+        fill = mix(ground, wash, inset ? 0.03 : focused ? 0.10 : sheet ? 0.06 : 0.08);
+        item = p.foreground;
+        opacity = focused ? 0.90 : inset ? 0.70 : sheet ? 0.80 : 0.76;
+        border = [focused ? p.primary : sheet ? mix(fill, p.primary, 0.75) : mix(fill, wash, 0.30), 1];
+    }
     var clearGlass = style === "clear-glass";
     if (clearGlass && neutral) {
         fill = mix(p.background, p.foreground, inset ? 0.01 : 0.025);
@@ -188,13 +205,37 @@ function surface(style, variant, p, ditherStrength) {
         opacity = focused ? 0.86 : inset ? 0.50 : outer ? 0.74 : 0.62;
         border = [focused ? p.primary : mix(fill, p.primary, 0.38), framed || focused ? 1 : 0];
     }
-    var canopy=style === "canopy", orbital=style === "orbital", metro=style === "metropolis";
-    if (orbital && neutral) {
-        fill=mix(p.background,p.foreground,inset?0.005:focused?0.10:outer?0.075:0.045);
-        item=p.foreground;
-        opacity=focused?0.84:inset?0.48:outer?0.68:0.48;
-        border=[focused?p.primary:fill,focused?2:0];
+    var canopy=style === "canopy", orbital=style === "orbital" || style === "orbit-wallpaper", metro=style === "metropolis";
+    var glyphInks = style === "glyph" && p.background === "#000000" && p.foreground === "#f2f2f2" && p.primary === "#d71921";
+    if (style === "glyph" && neutral) {
+        fill = mix(p.background, p.foreground, focused ? 0.14 : inset ? 0.035 : outer ? 0 : 0.07);
+        if (glyphInks)
+            fill = outer ? p.background : inset ? "#0b0b0b" : focused ? "#2a2a2a" : variant === "pane" || variant === "surface" ? "#0e0e0e" : "#1a1a1a";
+        item = p.foreground;
+        opacity = 1;
+        border = [focused ? p.primary : glyphInks ? "#2a2a2a" : mix(fill, p.foreground, 0.20), outer || focused ? 1 : 0];
     }
+    var activeButton = buttonSurface && (variant === "primary" || variant === "primaryfocus");
+    if (style === "glyph" && ((buttonSurface || inputSurface) && neutral || activeButton)
+            && contrast(p.foreground, "#151515") >= 4.5
+            && contrast(p.background, "#000000") < contrast(p.foreground, "#000000")) {
+        fill = inputSurface ? (focused ? "#0b0b0b" : "#050505")
+            : variant === "primaryfocus" ? "#151515" : activeButton ? "#101010"
+            : focused ? "#0d0d0d" : "#080808";
+        item = p.foreground;
+        opacity = 1;
+        border = [focused || activeButton ? p.primary : "#2a2a2a", 1];
+    }
+    if (orbital && neutral) {
+        const paper = outer || inset || variant === "bar";
+        fill = mix(p.background, p.foreground, focused ? 0.14 : paper ? 0 : 0.045);
+        item = p.foreground;
+        opacity = variant === "bar" ? 0.76 : outer ? 0.76 : 0.94;
+        const outlined = outer || inset || variant === "common";
+        border = [focused ? p.primary : mix(fill, item, outer ? 0.48 : 0.36), focused || outlined ? 1 : 0];
+    }
+    if (orbital && ["primary", "primaryfocus", "secondary", "secondaryfocus", "tertiary", "tertiaryfocus", "error", "errorfocus"].includes(variant))
+        border = [mix(fill, item, 0.40), 1];
     if (metro && neutral) {
         // Material depth uses only the selected palette; no imposed city colors.
         fill=mix(p.background,p.foreground,inset?0.005:focused?0.045:0.012);
@@ -233,6 +274,11 @@ function appPalette(style, palette, customOpacity) {
     result.style = style;
     result.opacity = customOpacity;
     if (style === "custom") return result;
+    if (style === "glyph" && String(palette.background) === "#000000"
+            && String(palette.overBackground) === "#f2f2f2" && String(palette.primary) === "#d71921") {
+        result.opacity = 1;
+        return result;
+    }
     var roles = {background: palette.background.toString(), foreground: palette.overBackground.toString(),
         primary: palette.primary.toString(), onPrimary: palette.overPrimary.toString(),
         secondary: palette.secondary.toString(), onSecondary: palette.overSecondary.toString(),
@@ -253,8 +299,6 @@ function appPalette(style, palette, customOpacity) {
 }
 
 
-// Styles affect rendering only; colors come from the selected palette.
-// Retained for existing palette consumers and preview cards.
 function themePalette(style) {
     return null;
 }

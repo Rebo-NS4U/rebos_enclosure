@@ -2,6 +2,7 @@
 include "config-quickshell.kdl"
 include optional=true "~/.cache/rebos_shell/niri-blur.kdl"
 spawn-at-startup "sh" "-c" "exec \"$HOME/.local/bin/rice\" start"
+spawn-at-startup "env" "QSG_RHI_BACKEND=vulkan" "qs" "-n" "-p" "@HOME@/.config/enclosure/orbit-wallpaper"
 cursor {
     xcursor-theme "GoogleDot-Black"
     xcursor-size 20

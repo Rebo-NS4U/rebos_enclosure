@@ -116,6 +116,10 @@ class WallpaperSamplerTests(unittest.TestCase):
     def test_pixel_sampling_fit_margins_and_resize(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
+            config = folder / 'qs/config'
+            config.mkdir(parents=True)
+            (config / 'qmldir').write_text('module qs.config\nsingleton Config 1.0 Config.qml\n')
+            (config / 'Config.qml').write_text('pragma Singleton\nimport QtQml\nQtObject { property int controlBorderWidth: 2 }')
             image(folder / 'wall paper #1.png')
             shutil.copyfile(SHELL / 'modules/widgets/dashboard/controls/WallpaperSampler.qml', folder / 'WallpaperSampler.qml')
             (folder / 'tst_sampler.qml').write_text('''import QtQuick
@@ -207,7 +211,7 @@ Item {
             runtime.mkdir(mode=0o700)
             env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',
                        QT_QPA_PLATFORMTHEME='basic', XDG_RUNTIME_DIR=str(runtime))
-            result = subprocess.run(['/usr/lib/qt6/bin/qmltestrunner', '-input', str(folder)],
+            result = subprocess.run(['/usr/lib/qt6/bin/qmltestrunner', '-import', str(folder), '-input', str(folder)],
                                     env=env, capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -222,25 +226,108 @@ const source = fs.readFileSync(process.argv[1], 'utf8');
 const start = source.indexOf('    function setPickedAccentColors(');
 const end = source.indexOf('\n    // property string mpvSocket:', start);
 const wallpaperAdapter = {wallpaperAccentColors: {}, activeColorPreset: 'preset'};
-let currentWallpaper = '/pictures/first.png', generated = 0;
+let paletteWallpaper = '/pictures/first.png', generated = 0;
 const Qt = {callLater: fn => fn()};
 function runMatugenForCurrentWallpaper() { generated++; }
 eval(source.slice(start, end));
 setPickedAccentColors(['#102030', '#405060']);
-assert.deepStrictEqual(wallpaperAdapter.wallpaperAccentColors[currentWallpaper], ['#102030', '#405060']);
+assert.deepStrictEqual(wallpaperAdapter.wallpaperAccentColors[paletteWallpaper], ['#102030', '#405060']);
 assert.strictEqual(wallpaperAdapter.activeColorPreset, '');
-currentWallpaper = '/pictures/second.png';
+paletteWallpaper = '/pictures/second.png';
 setPickedAccentColors(['#abcdef', '']);
-currentWallpaper = '/pictures/first.png';
+paletteWallpaper = '/pictures/first.png';
 setPickedAccentColors(['', '']);
-assert.strictEqual(wallpaperAdapter.wallpaperAccentColors[currentWallpaper], undefined);
+assert.strictEqual(wallpaperAdapter.wallpaperAccentColors[paletteWallpaper], undefined);
 assert.deepStrictEqual(wallpaperAdapter.wallpaperAccentColors['/pictures/second.png'], ['#abcdef', '']);
 setPickedAccentColors(['not a color', '']);
-currentWallpaper = '';
+paletteWallpaper = '';
 setPickedAccentColors(['#abcdef', '']);
 assert.strictEqual(generated, 3);
 console.log('Per-wallpaper choices and reset verified');
 '''
+        result = subprocess.run(['node', '-e', code, str(source)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+    def test_orbit_toggle_restores_global_and_monitor_wallpapers(self):
+        source = SHELL / 'modules/widgets/dashboard/wallpapers/Wallpaper.qml'
+        code = r"""
+const fs = require('fs'), assert = require('assert');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+const start = source.indexOf('    function setOrbitEnabled(');
+const end = source.indexOf('    onOrbitSelectedChanged:', start);
+const orbitPath = '/wallpapers/Orbit.png';
+const regularPath = '/wallpapers/first.png';
+const wallpaperPaths = [orbitPath, regularPath, '/wallpapers/second.png'];
+let currentWallpaper = regularPath, currentIndex = 1, orbitSelected = false;
+let wallpaperAdapter = {
+    currentWall: regularPath, perScreenWallpapers: {external: wallpaperPaths[2]}, regularWallpapers: null
+};
+eval(source.slice(start, end));
+
+setOrbitEnabled(true);
+assert.strictEqual(currentWallpaper, orbitPath);
+assert.deepStrictEqual(wallpaperAdapter.perScreenWallpapers, {});
+wallpaperAdapter = JSON.parse(JSON.stringify(wallpaperAdapter));
+orbitSelected = true;
+setOrbitEnabled(false);
+assert.strictEqual(currentWallpaper, regularPath);
+assert.strictEqual(currentIndex, 1);
+assert.deepStrictEqual(wallpaperAdapter.perScreenWallpapers, {external: wallpaperPaths[2]});
+assert.strictEqual(wallpaperAdapter.regularWallpapers, null);
+
+wallpaperAdapter.currentWall = orbitPath;
+wallpaperAdapter.perScreenWallpapers = {external: wallpaperPaths[2], internal: orbitPath};
+setOrbitEnabled(false);
+assert.strictEqual(currentWallpaper, regularPath);
+assert.deepStrictEqual(wallpaperAdapter.perScreenWallpapers, {external: wallpaperPaths[2]});
+"""
+        result = subprocess.run(['node', '-e', code, str(source)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_orbit_live_accent_overrides_primary_pick_and_preserves_secondary(self):
+        source = SHELL / 'modules/widgets/dashboard/wallpapers/Wallpaper.qml'
+        code = r"""
+const fs = require('fs'), assert = require('assert');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+const start = source.indexOf('    function runMatugenForCurrentWallpaper()');
+const end = source.indexOf('    function updateMpvRuntime(', start);
+const wallpaper = {};
+const GlobalStates = {wallpaperManager: wallpaper};
+const orbitPath = '/wallpapers/Orbit.png';
+const currentWallpaper = '/wallpapers/static.png';
+let orbitSelected = true, orbitAccent = '#3700c2';
+let pickedAccentColors, paletteWallpaper = orbitPath;
+let initialLoadCompleted = false, paletteBusy = false, paletteError;
+const wallpaperConfig = {adapter: {}};
+const DitheredWallpapers = {waiting: () => false};
+const Config = {theme: {lightMode: false}};
+const Qt = {resolvedUrl: path => path};
+const Quickshell = {env: () => '/home/test'};
+const matugenProcessWithConfig = {};
+function getColorSource(path) { return path; }
+eval(source.slice(start, end));
+
+function check(picks, expected) {
+    pickedAccentColors = picks;
+    runMatugenForCurrentWallpaper();
+    const command = matugenProcessWithConfig.command;
+    assert.deepStrictEqual([command[2], ...command.slice(-2)], expected);
+}
+check(['', ''], ['', '#3700c2', '']);
+check(['#31bd75', ''], ['', '#3700c2', '']);
+check(['', '#bd31af'], ['', '#3700c2', '#bd31af']);
+check(['#31bd75', '#bd31af'], ['', orbitAccent, '#bd31af']);
+orbitAccent = '#aa1122';
+check(['#31bd75', '#bd31af'], ['', orbitAccent, '#bd31af']);
+check(['', ''], ['', '#aa1122', '']);
+orbitAccent = '';
+check(['', '#bd31af'], [orbitPath, '', '#bd31af']);
+orbitSelected = false;
+paletteWallpaper = currentWallpaper;
+initialLoadCompleted = true;
+check(['', '#bd31af'], [currentWallpaper, '', '#bd31af']);
+"""
         result = subprocess.run(['node', '-e', code, str(source)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

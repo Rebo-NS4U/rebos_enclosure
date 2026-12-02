@@ -13,6 +13,8 @@ pragma ComponentBehavior: Bound
 Singleton {
     id: root
 
+    readonly property bool compactMonitorActive: Object.values(Visibilities.islands).some(
+        island => island?.currentMode === "stats" && island.isExpanded)
     property string detailMetric: ""
     property string detailTitle: ""
     property list<var> processes: []
@@ -87,10 +89,12 @@ Singleton {
     }
 
     Process {
-        command: root.detailMetric === "ram"
+        command: root.compactMonitorActive
+            ? ["python3", Quickshell.shellDir + "/scripts/process_monitor.py", "--summary"]
+            : root.detailMetric === "ram"
             ? ["python3", Quickshell.shellDir + "/scripts/process_monitor.py", "--memory-accounting"]
             : ["python3", Quickshell.shellDir + "/scripts/process_monitor.py"]
-        running: GlobalStates.systemMonitorOpen && root.detailMetric !== "" && root.detailMetric !== "window"
+        running: root.compactMonitorActive || (GlobalStates.systemMonitorOpen && root.detailMetric !== "" && root.detailMetric !== "window")
         stdout: SplitParser {
             onRead: data => {
                 try {
@@ -107,6 +111,7 @@ Singleton {
     // CPU metrics
     property real cpuUsage: 0.0
     property string cpuModel: ""
+    property list<var> temperatures: []
     property int cpuTemp: -1
     property real cpuFrequency: 0
 
@@ -114,6 +119,8 @@ Singleton {
     property real ramUsage: 0.0
     property real ramTotal: 0
     property real ramUsed: 0
+    property real swapUsed: 0
+    property real swapTotal: 0
     property real ramAvailable: 0
 
     // GPU metrics
@@ -150,9 +157,10 @@ Singleton {
     // Unified monitor process.
     // Resource-efficient: only runs while the bar monitor popup is open.
     // Optimized GPU polling avoids waking dGPUs.
+    readonly property bool needsSamples: (GlobalStates.systemMonitorOpen || compactMonitorActive) && validDisks.length > 0
     property Process monitorProcess: Process {
         id: monitorProcess
-        running: (GlobalStates.systemMonitorOpen || GlobalStates.islandStatsOpen) && root.validDisks.length > 0
+        running: root.needsSamples
         
         command: {
             let cmd = ["python3", Quickshell.shellDir + "/scripts/system_monitor.py", root.updateInterval.toString()];
@@ -178,6 +186,7 @@ Singleton {
                     }
 
                     // Update metrics
+                    root.temperatures = stats.temperatures || [];
                     if (stats.cpu) {
                         root.cpuUsage = stats.cpu.usage;
                         root.cpuTemp = stats.cpu.temp;
@@ -185,6 +194,8 @@ Singleton {
                     }
                     
                     if (stats.ram) {
+                        root.swapUsed = stats.ram.swapUsed;
+                        root.swapTotal = stats.ram.swapTotal;
                         root.ramUsage = stats.ram.usage;
                         root.ramTotal = stats.ram.total;
                         root.ramUsed = stats.ram.used;
@@ -232,7 +243,7 @@ Singleton {
 
     function restartMonitor() {
         monitorProcess.running = false;
-        Qt.callLater(() => { monitorProcess.running = true; });
+        Qt.callLater(() => { monitorProcess.running = Qt.binding(() => root.needsSamples); });
     }
 
     function validateDisks() {

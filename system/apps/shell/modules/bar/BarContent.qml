@@ -34,6 +34,8 @@ Item {
     Region { id: emptyBlur }
 
     readonly property Item barHitbox: (layoutLoader.item && layoutLoader.item.barHitbox) ? layoutLoader.item.barHitbox : fallbackHitbox
+    readonly property Item leftHitbox: layoutLoader.item?.leftHitbox ?? null
+    readonly property Item rightHitbox: layoutLoader.item?.rightHitbox ?? null
     readonly property Item lyricsPreviousHitbox: layoutLoader.item?.lyricsPreviousHitbox ?? null
     readonly property Item lyricsCalibrationButtonHitbox: layoutLoader.item?.lyricsCalibrationButtonHitbox ?? null
     readonly property Item lyricsCalibrationHitbox: layoutLoader.item?.lyricsCalibrationHitbox ?? null

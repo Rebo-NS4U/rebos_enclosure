@@ -5,6 +5,7 @@ import os
 import json
 import subprocess
 import re
+from pathlib import Path
 
 
 # Quality exception: These fields are widget references, caches, locks or previous samples with distinct names and lifetimes.
@@ -169,32 +170,36 @@ class SystemMonitor:  # pylint: disable=too-many-instance-attributes
         except:
             return 0.0
 
-    def get_cpu_temp(self):
-        base = "/sys/class/hwmon"
-        if not os.path.exists(base):
-            return -1
-        for hwmon in os.listdir(base):
-            path = os.path.join(base, hwmon)
+    @staticmethod
+    def get_temperatures(base=Path("/sys/class/hwmon")):
+        sensors = []
+        cpu_temp = -1
+        cpu_chips = {"coretemp", "k10temp", "zenpower", "cpu_thermal", "x86_pkg_temp", "amd_energy"}
+        for chip in sorted(base.glob("hwmon*")):
             try:
-                with open(os.path.join(path, "name"), "r") as f:
-                    name = f.read().strip()
-                if name in [
-                    "coretemp",
-                    "k10temp",
-                    "zenpower",
-                    "cpu_thermal",
-                    "x86_pkg_temp",
-                    "amd_energy",
-                ]:
-                    for item in os.listdir(path):
-                        if item.endswith("_input") and item.startswith("temp"):
-                            with open(os.path.join(path, item), "r") as f:
-                                val = int(f.read().strip())
-                                if 10000 < val < 120000:
-                                    return val // 1000
-            except:
+                name = (chip / "name").read_text().strip()
+                power = chip / "device/power/runtime_status"
+                if power.exists() and power.read_text().strip() in {"suspended", "suspending"}:
+                    continue
+            except OSError:
                 continue
-        return -1
+            for channel in sorted(chip.glob("temp[0-9]*_input")):
+                try:
+                    temperature = int(channel.read_text()) / 1000
+                except (OSError, ValueError):
+                    continue
+                if temperature <= -273.15:
+                    continue
+                key = channel.name.removesuffix("_input")
+                try:
+                    label = (chip / (key + "_label")).read_text().strip()
+                except OSError:
+                    label = key
+                sensors.append({"name": f"{name} · {label}", "temp": temperature,
+                                "id": f"{chip.name}/{key}"})
+                if cpu_temp == -1 and name in cpu_chips and 10 < temperature < 120:
+                    cpu_temp = int(temperature)
+        return cpu_temp, sensors
 
     def get_cpu_frequency(self):
         frequencies = []
@@ -226,22 +231,17 @@ class SystemMonitor:  # pylint: disable=too-many-instance-attributes
 
     def get_mem(self):
         try:
-            mem_total = 0
-            mem_available = 0
-            with open("/proc/meminfo", "r") as f:
-                for line in f:
-                    if line.startswith("MemTotal:"):
-                        mem_total = int(line.split()[1])
-                    elif line.startswith("MemAvailable:"):
-                        mem_available = int(line.split()[1])
-                    if mem_total > 0 and mem_available > 0:
-                        break
-            if mem_total == 0:
-                return 0.0, 0, 0, 0
-            mem_used = mem_total - mem_available
-            return (mem_used * 100.0) / mem_total, mem_total, mem_used, mem_available
-        except:
-            return 0.0, 0, 0, 0
+            with open("/proc/meminfo") as stream:
+                values = {key.rstrip(":"): int(value) for key, value, *_ in
+                          (line.split() for line in stream)}
+            total = values["MemTotal"]
+            available = values["MemAvailable"]
+            swap = values.get("SwapTotal", 0)
+            return {"usage": 100 * (total - available) / total, "total": total,
+                    "used": total - available, "available": available,
+                    "swapTotal": swap, "swapUsed": swap - values.get("SwapFree", 0)}
+        except (OSError, ValueError, KeyError, ZeroDivisionError):
+            return dict.fromkeys(("usage", "total", "used", "available", "swapTotal", "swapUsed"), 0)
 
     def get_disk_usage(self, disks):
         usage_map = {}
@@ -475,9 +475,9 @@ if __name__ == "__main__":
     try:
         while True:
             cpu_usage = monitor.get_cpu()
-            cpu_temp = monitor.get_cpu_temp()
+            cpu_temp, temperatures = monitor.get_temperatures()
             cpu_frequency = monitor.get_cpu_frequency()
-            ram_usage, ram_total, ram_used, ram_avail = monitor.get_mem()
+            memory = monitor.get_mem()
             disk_usage, disk_used, disk_total = monitor.get_disk_usage(disks)
             network_download, network_upload = monitor.get_network_speed()
             (
@@ -497,12 +497,8 @@ if __name__ == "__main__":
                             "temp": cpu_temp,
                             "frequency": cpu_frequency,
                         },
-                        "ram": {
-                            "usage": ram_usage,
-                            "total": ram_total,
-                            "used": ram_used,
-                            "available": ram_avail,
-                        },
+                        "temperatures": temperatures,
+                        "ram": memory,
                         "disk": {
                             "usage": disk_usage,
                             "used": disk_used,

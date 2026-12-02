@@ -16,7 +16,7 @@ ComboBox {
     background: StyledRect {
         variant: root.hovered ? "focus" : "pane"
         radius: Config.roundness
-        border.width: root.activeFocus || root.popup.visible ? 2 : 1
+        border.width: Config.controlBorderWidth
         border.color: root.activeFocus || root.popup.visible ? Colors.primary : Colors.outlineVariant
     }
     contentItem: StyledText {

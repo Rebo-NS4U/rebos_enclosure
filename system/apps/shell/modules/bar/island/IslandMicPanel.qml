@@ -14,8 +14,11 @@ import qs.config
 Item {
     id: root
 
-    implicitWidth: Styling.spacing(440)
-    implicitHeight: Math.min(480, mainColumn.implicitHeight + Styling.spacing(36))
+    implicitWidth: Styling.spacing(480)
+    implicitHeight: Math.min(Styling.spacing(480), mainColumn.implicitHeight + 2 * contentInset)
+    readonly property int contentInset: Styling.spacing(embedded ? 14 : 18)
+
+    property bool embedded: false
 
     signal backRequested()
 
@@ -42,15 +45,18 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: Styling.spacing(18)
-        spacing: Styling.spacing(14)
+        anchors.bottom: root.embedded ? parent.bottom : undefined
+        anchors.margins: root.contentInset
+        spacing: Styling.spacing(root.embedded ? 8 : 14)
 
         // Header: Back button + Title
         RowLayout {
             Layout.fillWidth: true
+            Layout.minimumHeight: root.embedded ? Styling.spacing(36) : 0
             spacing: Styling.spacing(8)
 
             IslandBackButton {
+                visible: !root.embedded
                 onClicked: root.backRequested()
             }
 
@@ -58,6 +64,7 @@ Item {
                 renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferFullHinting
                 text: "Microphone"
+                Accessible.role: Accessible.Heading
                 font.family: Config.theme.font
                 font.pixelSize: Styling.fontSize(3)
                 font.bold: true
@@ -67,7 +74,7 @@ Item {
             Item { Layout.fillWidth: true }
         }
 
-        Separator { Layout.fillWidth: true; implicitHeight: 1 }
+        Separator { visible: !root.embedded; Layout.fillWidth: true; implicitHeight: 1 }
 
         // Master Mic Volume Slider row
         RowLayout {
@@ -93,6 +100,8 @@ Item {
             // Slider track
             StyledSlider {
                 id: micSlider
+                objectName: "controls-micSlider"
+                Accessible.name: "Microphone level"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 18
                 value: root.micVolume
@@ -107,6 +116,8 @@ Item {
             Text {
                 renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferFullHinting
+                Layout.minimumWidth: root.embedded ? Styling.spacing(38) : 0
+                horizontalAlignment: Text.AlignRight
                 text: Math.round(root.micVolume * 100) + "%"
                 font.family: Config.theme.monoFont
                 font.pixelSize: Styling.fontSize(0)
@@ -118,18 +129,20 @@ Item {
         // Scrollable content area for input devices and recording apps
         Item {
             Layout.fillWidth: true
+            Layout.fillHeight: true
             implicitHeight: Math.min(320, scrollContent.implicitHeight)
 
-            Flickable {
+            FocusFlickable {
                 anchors.fill: parent
                 contentHeight: scrollContent.implicitHeight
+                interactive: contentHeight > height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
                 ColumnLayout {
                     id: scrollContent
                     width: parent.width
-                    spacing: Styling.spacing(8)
+                    spacing: Styling.spacing(root.embedded ? 6 : 8)
 
                     // Section 1: Input Devices
                     Text {
@@ -140,13 +153,13 @@ Item {
                         font.pixelSize: Styling.fontSize(-2)
                         font.bold: true
                         color: Colors.overSurfaceVariant
-                        Layout.topMargin: 4
+                        Layout.topMargin: root.embedded ? 0 : 4
                     }
 
                     Repeater {
                         model: root.inputDevices
 
-                        delegate: Item {
+                        delegate: ThemeButton {
                             id: delegateRoot
                             required property PwNode modelData
 
@@ -155,63 +168,54 @@ Item {
                             }
 
                             Layout.fillWidth: true
-                            implicitHeight: Styling.spacing(44)
+                            padding: Styling.spacing(10)
+                            verticalPadding: 0
+                            text: Audio.friendlyDeviceName(modelData)
+                            Accessible.description: isCurrent ? "Selected device" : ""
+                            onClicked: Audio.setDefaultSource(modelData)
+                            implicitHeight: Styling.spacing(root.embedded ? 36 : 44)
 
                             readonly property bool isCurrent: delegateRoot.modelData === Audio.source || String(delegateRoot.modelData.id) === root.activeSourceId
 
-                            StyledRect {
-                                anchors.fill: parent
+                            background: StyledRect {
                                 radius: Styling.radius(2)
-                                variant: delegateRoot.isCurrent || devMouse.containsMouse ? "focus" : "common"
+                                variant: delegateRoot.isCurrent || delegateRoot.hovered || delegateRoot.activeFocus ? "focus" : "common"
                                 enableBorder: true
-                                border.color: delegateRoot.isCurrent ? Colors.primary : Qt.alpha(Colors.outline, 0.2)
+                                border.color: delegateRoot.isCurrent || delegateRoot.activeFocus ? Colors.primary : Qt.alpha(Colors.outline, 0.2)
+                            }
 
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 10
-                                    spacing: Styling.spacing(8)
+                            contentItem: RowLayout {
+                                spacing: Styling.spacing(8)
 
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        font.hintingPreference: Font.PreferFullHinting
-                                        text: Icons.mic
-                                        font.family: Icons.font
-                                        font.pixelSize: Styling.fontSize(2)
-                                        color: Colors.overBackground
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        renderType: Text.NativeRendering
-                                        font.hintingPreference: Font.PreferFullHinting
-                                        text: Audio.friendlyDeviceName(delegateRoot.modelData)
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Styling.fontSize(0)
-                                        font.bold: delegateRoot.isCurrent
-                                        color: Colors.overBackground
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Text {
-                                        visible: delegateRoot.isCurrent
-                                        renderType: Text.NativeRendering
-                                        font.hintingPreference: Font.PreferFullHinting
-                                        text: Icons.check
-                                        font.family: Icons.font
-                                        font.pixelSize: Styling.fontSize(2)
-                                        color: Colors.primary
-                                    }
+                                Text {
+                                    renderType: Text.NativeRendering
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    text: Icons.mic
+                                    font.family: Icons.font
+                                    font.pixelSize: Styling.fontSize(2)
+                                    color: Colors.overBackground
                                 }
 
-                                MouseArea {
-                                    id: devMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        Audio.setDefaultSource(delegateRoot.modelData);
-                                    }
+                                Text {
+                                    Layout.fillWidth: true
+                                    renderType: Text.NativeRendering
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    text: delegateRoot.text
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Styling.fontSize(0)
+                                    font.bold: delegateRoot.isCurrent
+                                    color: Colors.overBackground
+                                    elide: Text.ElideRight
+                                }
+
+                                Text {
+                                    visible: delegateRoot.isCurrent
+                                    renderType: Text.NativeRendering
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    text: Icons.check
+                                    font.family: Icons.font
+                                    font.pixelSize: Styling.fontSize(2)
+                                    color: Colors.primary
                                 }
                             }
                         }
@@ -236,12 +240,14 @@ Item {
                     Text {
                         renderType: Text.NativeRendering
                         font.hintingPreference: Font.PreferFullHinting
-                        text: "APPLICATIONS USING MIC"
+                        objectName: "audio-applications-heading"
+                        visible: !root.embedded || root.appNodes.length > 0
+                        text: "Applications using microphone"
                         font.family: Config.theme.monoFont
                         font.pixelSize: Styling.fontSize(-2)
                         font.bold: true
                         color: Colors.overSurfaceVariant
-                        Layout.topMargin: 8
+                        Layout.topMargin: Styling.spacing(root.embedded ? 4 : 8)
                     }
 
                     Repeater {
@@ -256,7 +262,10 @@ Item {
                             }
 
                             Layout.fillWidth: true
-                            implicitHeight: 60
+                            implicitHeight: appLayout.implicitHeight + 2 * appInset
+
+                            readonly property int appInset: Styling.spacing(compact ? 6 : 9)
+                            readonly property bool compact: root.embedded && width >= Styling.spacing(310)
 
                             readonly property bool isAppMuted: appDelegate.modelData?.audio?.muted ?? false
                             readonly property real appVolume: appDelegate.modelData?.audio?.volume ?? 0.0
@@ -266,41 +275,34 @@ Item {
                                 radius: Styling.radius(2)
                                 variant: "internalbg"
 
-                                ColumnLayout {
+                                GridLayout {
+                                    id: appLayout
                                     anchors.fill: parent
-                                    anchors.leftMargin: 14
-                                    anchors.rightMargin: 14
-                                    anchors.topMargin: 9
-                                    anchors.bottomMargin: 10
-                                    spacing: Styling.spacing(6)
+                                    anchors.leftMargin: Styling.spacing(12)
+                                    anchors.rightMargin: Styling.spacing(12)
+                                    anchors.topMargin: appDelegate.appInset
+                                    anchors.bottomMargin: appDelegate.appInset
+                                    columns: appDelegate.compact ? 2 : 1
+                                    columnSpacing: Styling.spacing(8)
+                                    rowSpacing: Styling.spacing(6)
 
                                     RowLayout {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         spacing: Styling.spacing(6)
 
-                                        Item {
-                                            implicitWidth: 16
-                                            implicitHeight: 16
-                                            Layout.alignment: Qt.AlignVCenter
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                renderType: Text.NativeRendering
-                                                font.hintingPreference: Font.PreferFullHinting
-                                                text: appDelegate.isAppMuted ? Icons.micSlash : Icons.mic
-                                                font.family: Icons.font
-                                                font.pixelSize: Styling.fontSize(-1)
-                                                color: BarAppearance.controlColor(!appDelegate.isAppMuted)
-                                            }
-
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    if (appDelegate.modelData?.audio) {
-                                                        appDelegate.modelData.audio.muted = !appDelegate.modelData.audio.muted;
-                                                    }
-                                                }
+                                        ThemeButton {
+                                            implicitWidth: Styling.spacing(24)
+                                            implicitHeight: implicitWidth
+                                            padding: 0
+                                            glyphSize: Styling.fontSize(-1)
+                                            glyph: appDelegate.isAppMuted ? Icons.micSlash : Icons.mic
+                                            Accessible.name: (appDelegate.isAppMuted ? "Unmute " : "Mute ") +
+                                                Audio.appNodeDisplayName(appDelegate.modelData)
+                                            emphasized: appDelegate.isAppMuted
+                                            onClicked: {
+                                                if (appDelegate.modelData?.audio)
+                                                    appDelegate.modelData.audio.muted = !appDelegate.modelData.audio.muted;
                                             }
                                         }
 
@@ -328,7 +330,9 @@ Item {
 
                                     StyledSlider {
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 16
+                                        Layout.minimumWidth: appDelegate.compact ? Styling.spacing(96) : 0
+                                        Layout.preferredWidth: appDelegate.compact ? Styling.spacing(120) : -1
+                                        Layout.preferredHeight: Styling.spacing(16)
                                         Layout.leftMargin: 2
                                         Layout.rightMargin: 2
                                         value: appDelegate.appVolume
@@ -345,7 +349,7 @@ Item {
                     }
 
                     Text {
-                        visible: root.appNodes.length === 0
+                        visible: !root.embedded && root.appNodes.length === 0
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         renderType: Text.NativeRendering

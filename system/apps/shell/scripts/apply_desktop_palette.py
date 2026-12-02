@@ -93,20 +93,20 @@ def theme_radius(home):
 
 
 def apply_niri_theme(p, home):
-    accent = p['primary']
     # Niri watches this final shared rule for palette and corner changes.
     radius = theme_radius(home)
     opacity = max(0, min(1, float(p.get('opacity', 1))))
+    # Window outlines are drawn by the Quickshell WindowRings layer instead of
+    # a solid compositor border, so both niri decorations stay disabled and the
+    # ring geometry keeps the full tile to itself.
     write(home / '.cache/rebos_shell/niri-colors.kdl',
           '// Generated from the effective QuickShell palette and theme geometry.\n'
           'layout {\n'
           '    border {\n'
-          f'        active-color "{accent}"\n'
-          f'        inactive-color "{p["secondary"]}99"\n'
+          '        off\n'
           '    }\n'
           '    focus-ring {\n'
-          f'        active-color "{accent}"\n'
-          f'        inactive-color "{p["outlineVariant"]}"\n'
+          '        off\n'
           '    }\n'
           '}\n'
           'window-rule {\n'

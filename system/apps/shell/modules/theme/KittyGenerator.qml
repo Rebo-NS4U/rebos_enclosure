@@ -10,6 +10,7 @@ QtObject {
     // Keep the dedicated monospace font so terminal cell alignment is preserved.
     function appearance(style) {
         const profiles = {
+            "cmyk-halftone": {padding: "12 16", border: "2pt", margin: 0, cursor: "block", tabs: "slant", separator: " ", blink: 0.5, trail: 0},
             "canopy": {padding: "16 18", border: "0.5pt", margin: 0, cursor: "beam", tabs: "fade", separator: "  ", blink: 0.55, trail: 0},
             "orbital": {padding: "14 18", border: "1pt", margin: 1, cursor: "underline", tabs: "separator", separator: "  ·  ", blink: 0, trail: 0},
             "metropolis": {padding: "12 16", border: "1.5pt", margin: 1, cursor: "block", tabs: "slant", separator: "  │  ", blink: 0, trail: 0},
@@ -94,7 +95,12 @@ QtObject {
 
         // Kitty uses points; QML theme typography uses pixels.
         let conf = `font_family ${Config.theme.monoFont}\nfont_size ${Config.theme.monoFontSize * 0.75}\n`;
-        conf += appearance(Colors.style || Config.theme.shellStyle);
+        const style = Colors.style || Config.theme.shellStyle;
+        conf += appearance(style);
+        if (style === "glyph") {
+            const art = "~/.config/quickshell/modules/components/glyph-orbits.png";
+            conf += `background_image ${art}\nbackground_image_layout cscaled\nbackground_tint 0\n`;
+        }
         conf += `cursor ${cursor}\n`;
         conf += `cursor_text_color ${cursorText}\n\n`;
 

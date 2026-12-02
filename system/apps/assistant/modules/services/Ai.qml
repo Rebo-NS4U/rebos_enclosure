@@ -134,15 +134,17 @@ AiSession {
         rememberTimer.restart();
     }
 
-    function addSession(channel, agentId) {
+    function addSession(channel, agentId, promptWriter) {
         let session;
         if (channel === "default") {
             session = root;
             root.sessionEnabled = true;
+            root.promptWriter = !!promptWriter;
         } else {
             session = sessionFactory.createObject(root, {
                 channelId: channel,
                 preferredAgentId: agentId || "",
+                promptWriter: !!promptWriter,
                 codexSignInActive: Qt.binding(() => root.codexSignInActive)
             });
         }
@@ -155,11 +157,13 @@ AiSession {
         return session;
     }
 
-    function newSession(agentId) {
+    function newSession(agentId, promptWriter) {
+        // A new tab keeps the active tab's backend unless another one is chosen.
+        const backendId = agentId || activeSession.currentAgentId || "codex";
         let channel = "chat-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
-        let session = addSession(channel, agentId || "codex");
+        let session = addSession(channel, backendId, promptWriter);
         if (session) {
-            if ((agentId || "codex") === "codex") session.codexPreset = "coding";
+            if (backendId === "codex") session.codexPreset = "coding";
             selectSession(session);
         }
         rememberSessions();

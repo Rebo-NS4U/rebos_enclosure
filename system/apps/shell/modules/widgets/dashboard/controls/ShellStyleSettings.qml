@@ -11,7 +11,7 @@ import "../../../theme/ShellStyles.js" as ShellStyles
 SettingsGroup {
     id: root
     title: "Theme style"
-    description: ""
+    description: Styling.orbit ? "Orbit controls the theme while its wallpaper is active. Turn Orbit off to return to your selected style." : ""
     property string settingsSection: "style"
 
     component FinishPicker: ColumnLayout {
@@ -42,17 +42,18 @@ SettingsGroup {
     FinishPicker {
         label: "Button finish"
         setting: "buttonFinish"
-        options: [{value: "default", label: "Theme default"}, {value: "inset", label: "Inset rim"}, {value: "underline", label: "Underline"}]
+        options: [{value: "default", label: "Theme default"}, {value: "grip", label: "Inset"}, {value: "rivets", label: "Hardware"}]
     }
 
     FinishPicker {
         label: "Background finish"
         setting: "backgroundFinish"
-        options: [{value: "default", label: "Theme default"}, {value: "wash", label: "Accent wash"}, {value: "two-tone", label: "Two-tone"}]
+        options: [{value: "default", label: "Theme default"}, {value: "dots", label: "Dot grid"}, {value: "ruled", label: "Ruled lines"}]
     }
 
     GridLayout {
         objectName: "theme-preview-grid"
+        enabled: !Styling.orbit
         uniformCellWidths: true
         columns: width >= 1440 ? 6 : width >= 640 ? 3 : width >= 380 ? 2 : 1
         Layout.fillWidth: true
@@ -80,9 +81,10 @@ SettingsGroup {
                     }
                 }
                 background: StyledRect {
+                    controlPressed: card.down
                     variant: card.hovered ? "focus" : "common"
                     radius: Styling.radius(-2)
-                    border.width: card.selected || card.activeFocus ? 2 : 1
+                    border.width: Config.controlBorderWidth
                     border.color: card.selected || card.activeFocus ? Colors.primary : Qt.alpha(Colors.outline, 0.3)
                 }
                 contentItem: ColumnLayout {

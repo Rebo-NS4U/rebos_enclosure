@@ -6,7 +6,10 @@ import qs.config
 
 StyledRect {
     id: root
-    variant: "pane"
+    readonly property bool orbital: Styling.orbitalFamily
+    variant: orbital ? "internalbg" : "pane"
+    border.width: (orbital && inputActiveFocus) || (enableBorder && borderData?.[1] > 0) ? Config.controlBorderWidth : 0
+    border.color: orbital && inputActiveFocus ? Colors.primary : Config.resolveColor(borderData?.[0] ?? "transparent")
 
     property alias text: textField.text
     property alias placeholderText: textField.placeholderText
@@ -52,7 +55,7 @@ StyledRect {
     }
 
     implicitHeight: 48
-    radius: Styling.radius(4)
+    radius: Styling.radius(0)
 
     RowLayout {
         anchors.fill: parent

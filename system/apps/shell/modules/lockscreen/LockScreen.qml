@@ -63,7 +63,7 @@ WlSessionLockSurface {
     // it: identical pixels to what the user was seeing, so niri's output
     // switch to the locked frame is invisible - no wallpaper flash.
     readonly property string lockshotPath: GlobalStates.lockshotPaths[root.screen ? root.screen.name : ""] || ""
-    readonly property bool shotReady: lockshotPath !== "" && shotImage.ready
+    readonly property bool shotReady: lockshotPath !== "" && shotImage.status === Image.Ready
 
     // PAM can complete on any output. All lock surfaces must run their
     // foreground exit at the same time before the shared lock is released.
@@ -83,7 +83,8 @@ WlSessionLockSurface {
     // frame as soon as this surface commits. The wallpaper window keeps the
     // same image warm in the pixmap cache (see lockscreenFramePreloader), so
     // this is a cache hit.
-    readonly property bool wallpaperReady: wallpaperBackground.source === "" || wallpaperBackground.ready
+    readonly property bool glyphStyle: Styling.shellStyle === "glyph"
+    readonly property bool wallpaperReady: glyphStyle ? stars.status === Image.Ready : wallpaperBackground.source === "" || wallpaperBackground.ready
 
     // Frame-1 base layer: the pre-lock desktop shot. Same source + sourceSize
     // as the wallpaper window's lockshot preloader, so this is a cache hit.
@@ -128,7 +129,7 @@ WlSessionLockSurface {
             return manager.getLockscreenFramePath(wallpaper);
         }
 
-        source: lockscreenFramePath ? "file://" + lockscreenFramePath : ""
+        source: !root.glyphStyle && lockscreenFramePath ? "file://" + lockscreenFramePath : ""
         visible: source !== ""
         // Pre-startAnim the lockshot (if present) is the base; the wallpaper
         // crossfades in with the entry animation so the steady-state backdrop
@@ -173,6 +174,20 @@ WlSessionLockSurface {
         }
     }
 
+    Rectangle {
+        anchors.fill: parent
+        z: 3
+        visible: root.glyphStyle
+        color: Colors.background
+        opacity: wallpaperBackground.opacity
+        Image {
+            id: stars
+            anchors.fill: parent
+            source: root.glyphStyle ? Qt.resolvedUrl("../components/glyph-orbits.png") : ""
+            fillMode: Image.PreserveAspectCrop
+        }
+    }
+
     // Clock (center)
     Item {
         id: clockContainer
@@ -193,7 +208,7 @@ WlSessionLockSurface {
                 font.hintingPreference: Font.PreferFullHinting
                 id: hoursText
                 text: Config.bar.use12hFormat ? (clockContainer.currentTime.getHours() % 12 || 12).toString() : Qt.formatTime(clockContainer.currentTime, "hh")
-                font.family: Config.theme.font
+                font.family: Styling.displayFont
                 font.pixelSize: Styling.fontSize(226)
                 color: Colors.primaryFixed
                 antialiasing: true
@@ -222,12 +237,22 @@ WlSessionLockSurface {
                 }
             }
 
+            ClockText {
+                visible: root.glyphStyle
+                clockValue: ":"
+                font.family: Styling.displayFont
+                font.pixelSize: Math.round(hoursText.font.pixelSize * 0.60)
+                anchors.verticalCenter: hoursText.verticalCenter
+                anchors.verticalCenterOffset: hoursText.height * 0.25
+                opacity: hoursText.opacity
+            }
+
             Text {
                 renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferFullHinting
                 id: minutesText
                 text: Qt.formatTime(clockContainer.currentTime, "mm")
-                font.family: Config.theme.font
+                font.family: Styling.displayFont
                 font.pixelSize: Styling.fontSize(226)
                 color: Colors.primaryFixedDim
                 antialiasing: true
@@ -264,7 +289,7 @@ WlSessionLockSurface {
                 font.hintingPreference: Font.PreferFullHinting
                 id: amPmText
                 text: Config.bar.use12hFormat ? Qt.formatTime(clockContainer.currentTime, "ap").toLowerCase() : ""
-                font.family: Config.theme.font
+                font.family: Styling.displayFont
                 font.pixelSize: Styling.fontSize(86)
                 color: hoursText.color
                 antialiasing: true
@@ -559,7 +584,7 @@ WlSessionLockSurface {
     // Proceso para verificar tiempo de faillock
     Process {
         id: failLockCheck
-        command: ["bash", "-c", `faillock --user '${usernameCollector.text.trim()}' 2>/dev/null | grep -oP 'left \\K[0-9]+' | head -1`]
+        command: ["bash", "-c", "faillock --user \"$1\" 2>/dev/null | grep -oP 'left \\K[0-9]+' | head -1", "sh", usernameCollector.text.trim()]
         running: false
 
         stdout: StdioCollector {

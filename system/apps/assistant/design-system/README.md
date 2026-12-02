@@ -48,7 +48,7 @@ Use `StandardProgressBar` for linear progress in QML. Its normalized `value` is 
 
 ## Rendered desktop themes
 
-In the shell, **Theme & appearance → Style** offers independent button and background finishes for every theme. Inset rim and Underline decorate shared buttons using their label color. Accent wash fades the primary color down from the top of panels and bars. Two-tone fades primary and tertiary inward from opposite sides. Select Theme default in either row to restore the material’s original finish. Appearance presets save both selections.
+In the shell, **Theme & appearance → Style** offers independent button and background finishes for every theme. Inset traces a fine recessed channel around the entire face. Hardware uses a flat keycap with a narrow lower housing that recedes on press. Panels and bars offer a sparse dot grid or fine horizontal rules. Select Theme default in either row to restore the material’s original finish. Appearance presets save both selections.
 
 All styles use the selected wallpaper or color preset, including application exports.
 Monolith uses an opaque slate face. A diagonal fault crosses windows, panes, and buttons, with tapered accent seams and offset mineral beds above and below. Nested surfaces use lower contrast. Theme previews show the whole slab.
@@ -81,9 +81,9 @@ Terminal Hardware uses a single inset bezel and a compact bank of four cooling v
 
 Canopy, Orbital and Metropolis are the first three theme-picker entries, in that order.
 Canopy grows a distant bough across the window and a closer spray along the lower edge. Two-tone leaves follow curved shoots in the selected palette. Nested panes use softer foliage, compact bars frame the clock with leaf sprays, and the assistant sidebar varies the arrangement between openings.
-Orbital uses elliptical orbit tracks and satellite points around recessed glass, with a deterministic star field distributed across the full panel. Star brightness and size vary subtly; stars remain static behind content. It uses JetBrains Mono.
+Orbital frames popups with two fine contours. Buttons use a single outline, and recessed search fields gain an accent border on focus. The launcher uses a narrow selection marker and a text-first results list. Menu reading surfaces stay flat. Launcher hints and the power menu heading use the wallpaper’s Departure Mono typeface. Body text follows the configured font.
 Metropolis uses overlapping setback facades, sparse illuminated windows, slender mullions and a soft reflected-sky band with two fading cloud banks along the upper edge. Glass and facade fills follow the selected background, architectural lighting uses primary, and windows use tertiary. No blue, amber or other fixed theme colors override the selected palette. The former full-panel drafting grid and neon sign bands are removed. Architectural decoration stays around the perimeter; static windows vary by floor and building.
-Canopy, Orbital and Metropolis use 62%, 68% and 64% opacity for outer panels, respectively, with lighter inset and nested surfaces. Focused surfaces retain stronger fills, while text and semantic action buttons keep their existing opacity. The same surface values apply across the shell, assistant, media app and native application palette exports.
+Canopy, Orbital and Metropolis use 62%, 76% and 64% opacity for outer panels, respectively. Each theme sets its own opacity for inset and nested surfaces. Focused surfaces retain stronger fills, while text and semantic action buttons keep their existing opacity. The same surface values apply across the shell, assistant, media app and native application palette exports.
 All three use static technical details, semantic palette colors and visible surface hierarchy. Marks are decorative, with no invented telemetry.
 All three preserve selected semantic action colors, readable centers, compositor blur, native Kitty profiles and the shared corner radius. Material layers clip to rounded surfaces; Clear Glass remains last.
 

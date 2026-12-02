@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import qs.modules.globals
 import qs.modules.services
+import qs.modules.theme
 import qs.config
 import Quickshell.Io
 import "../theme/ShellStyles.js" as ShellStyles
@@ -159,8 +160,6 @@ Singleton {
                 console.warn("Ignoring invalid bar accent strength:", command);
             return;
         }
-        if (command !== "notes" && QuickNotes.visible)
-            QuickNotes.close();
         switch (command) {
             case "lyrics":
                 LyricsService.stripEnabled = !LyricsService.stripEnabled;
@@ -177,10 +176,11 @@ Singleton {
             case "shelf":
                 FileShelf.toggle("");
                 break;
-            case "notes":
-                if (!QuickNotes.visible)
-                    Visibilities.clearAll();
-                QuickNotes.toggle();
+            case "notepad":
+            case "scratchpad":
+                Visibilities.closeActiveBarPopup();
+                Visibilities.clearAll();
+                Quickshell.execDetached(["bash", Quickshell.shellPath("cli.sh"), "notepad"]);
                 break;
             case "launcher": toggleLauncher(); break;
             case "projects":
@@ -192,10 +192,11 @@ Singleton {
             case "dashboard-assistant":
                 toggleAssistant();
                 break;
+            case "compact-resources":
             case "system-monitor":
             case "stats":
             case "resources":
-                Visibilities.toggleSystemMonitorForActive();
+                Visibilities.toggleSystemMonitor();
                 break;
             case "wallpaper":
             case "wallpapers":
@@ -286,7 +287,7 @@ Singleton {
         }
 
         function themeStyle(style: string): bool {
-            if (!ShellStyles.styles.some(entry => entry.id === style)) return false;
+            if (Styling.orbit || !ShellStyles.styles.some(entry => entry.id === style)) return false;
             Config.theme.shellStyle = style;
             return true;
         }
@@ -305,7 +306,8 @@ Singleton {
 
         function themeStatus(): string {
             const manager = GlobalStates.wallpaperManager;
-            return JSON.stringify({style: Config.theme.shellStyle,
+            return JSON.stringify({style: Styling.shellStyle, selectedStyle: Config.theme.shellStyle,
+                orbit: Styling.orbit,
                 ditherPalette: Config.theme.ditherPalette,
                 border: Config.theme.ditherBorder,
                 wallpaperStrength: Config.theme.wallpaperDitherStrength,

@@ -33,7 +33,8 @@ class ThemeRadiusTests(unittest.TestCase):
                 css = (home / '.cache/rebos_shell/niri-colors.kdl').read_text()
                 self.assertEqual(css.count(f'geometry-corner-radius {expected}\n'), 2)
                 self.assertIn('clip-to-geometry true', css)
-                self.assertIn('active-color "#112233"', css)
+                self.assertIn('border {\n        off\n    }', css)
+                self.assertNotIn('active-color', css)
             theme.unlink()
             apply_niri_theme(palette, home)
             self.assertIn('geometry-corner-radius 16', (home / '.cache/rebos_shell/niri-colors.kdl').read_text())
@@ -64,6 +65,8 @@ ShellRoot {
  }
  Window { visible: true; width: 300; height: 240
   StyledRect { id: orbitalPane; width: 256; height: 129; variant: "pane"; styleOverride: "orbital"; radius: 16 }
+  SearchInput { id: search; width: 120; height: 42; animateRadius: false }
+  ThemeButton { id: button; width: 100; height: 42; Component.onCompleted: background.animateRadius = false }
   Grid { columns: 3; spacing: 2
    Repeater { id: cards
     model: ["glass-vault","radar-station","guilloche","monolith","blueprint","terminal-hardware","frosted","colorful","clear-glass","canopy","orbital","metropolis"]
@@ -78,15 +81,15 @@ ShellRoot {
    const values = [0,16,40,100];
    if (step === values.length) { Qt.quit(); return; }
    if (step === 1) {
-    const ctx = decoration(orbitalPane).getContext("2d");
-    const interiorStar = ctx.getImageData(41, 23, 1, 1).data[3];
-    const clippedCross = ctx.getImageData(204, 124, 1, 1).data[3];
-    if (!(interiorStar > 0) || clippedCross !== 0)
-     console.error("THEME_RADIUS_FAILED orbital pane star clipping", interiorStar, clippedCross);
+    if (decoration(orbitalPane))
+     console.error("THEME_RADIUS_FAILED orbital pane must keep its reading surface clear");
    }
    const expected = values[step++];
    Config.theme.roundness = expected;
+   Config.theme.shellStyle = ["frosted", "orbital", "glyph", "monolith"][step-1];
    Qt.callLater(() => {
+    if (search.radius !== expected || button.background.radius !== expected)
+     console.error("THEME_RADIUS_FAILED control", Config.theme.shellStyle, expected, search.radius, button.background.radius);
     for (let i=0;i<cards.count;i++) {
      const panel=cards.itemAt(i), canvas=decoration(panel);
      if (panel.radius !== expected || (canvas && canvas.cornerRadius !== Math.min(expected,36))) {

@@ -53,12 +53,15 @@ Item {
 
             open: root.open
             direction: root.bottomEdge ? 1 : -1
-            width: launcherLoader.item ? launcherLoader.item.implicitWidth + root.contentPadding * 2 : 0
-            height: (launcherLoader.item
-                ? launcherLoader.item.implicitHeight + root.contentPadding * 2
-                : 0)
+            width: launcherLoader.item
+                ? Math.min(launcherLoader.item.implicitWidth + root.contentPadding * 2, Math.max(0, edgeRegion.width - root.edgeGap * 2))
+                : 0
+            height: launcherLoader.item
+                ? Math.min(launcherLoader.item.implicitHeight + root.contentPadding * 2, Math.max(0, edgeRegion.height - root.edgeGap))
+                : 0
             x: Math.round((edgeRegion.width - width) / 2)
-            y: root.bottomEdge ? edgeRegion.height - height : 0
+            y: Math.max(0, Math.min(edgeRegion.height - height,
+                Math.round((root.height - height) / 2) - edgeRegion.y))
             clip: true
 
             StyledRect {
@@ -67,11 +70,7 @@ Item {
                 variant: "popup"
                 enableShadow: false
                 radius: Config.roundness
-                width: cardReveal.width
-                height: launcherLoader.item
-                    ? launcherLoader.item.implicitHeight + root.contentPadding * 2
-                    : 0
-                y: root.bottomEdge ? cardReveal.height - height : 0
+                anchors.fill: parent
 
                 Loader {
                     id: launcherLoader

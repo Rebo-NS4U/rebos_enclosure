@@ -728,7 +728,7 @@ FocusScope {
                         height: parent.height - wallpapersTabRoot.wallpaperMargin * 2
                         color: "transparent"
                         border.color: Styling.srItem("overprimary")
-                        border.width: 2
+                        border.width: Config.controlBorderWidth
                         visible: selectedIndex >= 0
                         radius: Styling.radius(4)
                         z: 10
@@ -1019,6 +1019,9 @@ FocusScope {
             source: {
                 if (!parent.sourceFile || !GlobalStates.wallpaperManager)
                     return "";
+
+                if (parent.sourceFile === GlobalStates.wallpaperManager.orbitPath)
+                    return GlobalStates.wallpaperManager.orbitImageUrl;
 
                 // Usar SOLAMENTE thumbnail, nunca el original (muy pesado)
                 var thumbnailPath = GlobalStates.wallpaperManager.getThumbnailPath(parent.sourceFile);

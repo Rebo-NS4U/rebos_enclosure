@@ -84,9 +84,23 @@ Item {
     property alias resizeHitbox: resizeHandle
     readonly property bool hasActiveFocus: currentPage?.input.activeFocus ?? false
     property Item currentPage: null
+
+    property var splitSessions: []
+    readonly property var visibleSessions: Ai.sessions.filter(s => s === Ai.activeSession || root.splitSessions.includes(s))
+
+    function toggleSplit(session) {
+        if (session === Ai.activeSession) return;
+        const index = root.splitSessions.indexOf(session);
+        let next = root.splitSessions.slice();
+        if (index >= 0) next.splice(index, 1);
+        else next.push(session);
+        root.splitSessions = next;
+    }
+
     Connections {
         target: Ai
         function onSessionsReadyChanged() { if (root.active) Ai.ensureSession(); }
+        function onSessionsChanged() { root.splitSessions = root.splitSessions.filter(s => Ai.sessions.includes(s)); }
     }
 
     readonly property int sidebarMargin: 4
@@ -171,6 +185,19 @@ Item {
     }
 
     Shortcut {
+        sequence: "Ctrl+\\"
+        context: Qt.WindowShortcut
+        autoRepeat: false
+        enabled: root.active && root.windowFocused && Ai.sessions.length > 1
+        onActivated: {
+            const sessions = Ai.sessions;
+            const index = sessions.indexOf(Ai.activeSession);
+            const next = (index + 1) % sessions.length;
+            root.toggleSplit(sessions[next]);
+        }
+    }
+
+    Shortcut {
         sequence: "Ctrl+Q"
         context: Qt.WindowShortcut
         autoRepeat: false
@@ -227,7 +254,7 @@ Item {
         if (!mainChatArea) return;
         const inputField = mainChatArea.input;
         const chatView = mainChatArea.chat;
-        if (Ai.activeSession.waitingForCodexSignIn || Ai.activeSession.isBusy || Ai.activeSession.switchingSessionModel || Ai.activeSession.switchingDistillPreset || (!inputField.text.trim() && mainChatArea.pendingAttachments.length === 0))
+        if (Ai.activeSession.waitingForCodexSignIn || Ai.activeSession.isBusy || Ai.activeSession.switchingSessionModel || (!inputField.text.trim() && mainChatArea.pendingAttachments.length === 0))
             return;
         // Keep typing available while the pointer remains over this window.
         root.wantsFocus = root.tiled || panelHover.hovered;
@@ -508,7 +535,7 @@ Item {
                                 variant: parent.hovered || parent.visualFocus ? "focus" : "common"
                                 radius: Styling.radius(8)
                                 border.color: Qt.alpha(Colors.primary, parent.hovered || parent.visualFocus ? 0.40 : 0.14)
-                                border.width: 1
+                                border.width: Config.controlBorderWidth
                             }
                         }
 
@@ -558,7 +585,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.leftMargin: 4
                             text: "Dweebo"
-                            font.family: Config.theme.font
+                            font.family: Styling.orbitalFamily ? Styling.displayFont : Config.theme.font
                             font.pixelSize: Styling.fontSize(0)
                             font.weight: Font.DemiBold
                             color: Colors.overSurface
@@ -567,29 +594,56 @@ Item {
 
                         StyledRect {
                             objectName: "assistantStatusBubble"
-                            Layout.preferredWidth: statusLabel.implicitWidth + 16
+                            id: statusBubble
+                            readonly property int markerSpace: Styling.orbitalFamily ? 10 : 0
+                            Layout.preferredWidth: statusLabel.implicitWidth + markerSpace + 16
                             Layout.maximumWidth: Math.max(48, root.hitbox.width - 260)
                             Layout.preferredHeight: 24
                             variant: "common"
                             radius: Config.roundness
 
+                            backgroundOpacity: Styling.orbitalFamily ? 0 : -1
+                            Rectangle {
+                                visible: statusBubble.markerSpace > 0
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 6
+                                height: width
+                                radius: width / 2
+                                color: statusLabel.color
+                            }
                             StyledText {
                                 id: statusLabel
                                 objectName: "assistantStatusLabel"
-                                anchors.centerIn: parent
-                                width: parent.width - 16
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8 + statusBubble.markerSpace
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
                                 elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignHCenter
                                 text: Ai.activeSession.activityStatus
                                 font.pixelSize: Styling.fontSize(-2)
                                 color: text === "Negative" || text === "Hung" ? Colors.error
-                                    : text === "Running" || text === "Waiting" || text === "Positive" ? Colors.primary : Colors.outline
+                                    : text === "Positive" ? Colors.success
+                                    : text === "Running" || text === "Waiting" ? Colors.primary : Colors.outline
                             }
-                            HoverHandler { id: statusHover }
+                            MouseArea {
+                                id: statusMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    Ai.activeSession.sessionEnabled = !Ai.activeSession.sessionEnabled;
+                                }
+                            }
                             StyledToolTip {
-                                show: statusHover.hovered
+                                show: statusMouse.containsMouse
                                 tooltipText: Ai.activeSession.activityStatus === "Waiting"
                                     ? "Waiting for your interaction" : Ai.activeSession.outcomeFinding || Ai.activeSession.statusText || statusLabel.text
+                                description: Ai.activeSession.sessionEnabled
+                                    ? "Click to turn the assistant off" : "Click to turn the assistant on"
                             }
                         }
 
@@ -727,6 +781,7 @@ Item {
                                 sessionRepeater.count - Math.floor(index / sessionStrip.columns) * sessionStrip.columns)
                             readonly property AiSession modelData: sessionObject
                             readonly property bool selected: Ai.activeSession === modelData
+                            readonly property bool split: !selected && root.splitSessions.includes(modelData)
                             readonly property bool needsAnswer: modelData.questionRequests.length > 0
                                 || Object.keys(modelData.pendingPermissions).length > 0
                             readonly property string activityStatus: modelData.activityStatus
@@ -755,12 +810,34 @@ Item {
                             leftPadding: 12
                             rightPadding: closable ? 30 : 12
                             onClicked: Ai.selectSession(modelData)
+                            // Button.clicked has no modifier data; route pointer clicks through MouseArea.
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton
+                                onPressed: sessionTab.forceActiveFocus()
+                                onClicked: mouse => {
+                                    if (mouse.modifiers & Qt.ShiftModifier)
+                                        root.toggleSplit(sessionTab.modelData);
+                                    else
+                                        Ai.selectSession(sessionTab.modelData);
+                                }
+                            }
                             background: StyledRect {
-                                variant: sessionTab.needsAnswer ? "primary" : sessionTab.selected || sessionTab.hovered ? "focus" : "internalbg"
+                                variant: sessionTab.needsAnswer ? "primary" : sessionTab.selected || sessionTab.hovered || sessionTab.split ? "focus" : "internalbg"
                                 // Leave room for the outline where the corner arcs meet.
                                 radius: Math.min(Styling.radius(0), sessionTab.height / 2 - 1)
                                 fillColor: sessionTab.needsAnswer ? Colors.primary : "transparent"
                                 backgroundOpacity: sessionTab.needsAnswer ? 1 : -1
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: sessionTab.split
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Qt.alpha(Colors.primary, 0.65)
+                                radius: Math.min(Styling.radius(0), sessionTab.height / 2 - 1)
+                                enabled: false
+                                z: 2
                             }
                             contentItem: RowLayout {
                                 spacing: 7
@@ -768,7 +845,7 @@ Item {
                                     Layout.preferredWidth: 14
                                     objectName: "assistantSessionTabStatus"
                                     text: sessionTab.statusSymbol
-                                    color: sessionTab.needsAnswer ? Colors.overPrimary : sessionTab.selected ? Colors.primary : Colors.overSurface
+                                    color: sessionTab.needsAnswer ? Colors.overPrimary : sessionTab.selected && Styling.shellStyle !== "orbit-dither" ? Colors.primary : Colors.overSurface
                                     font.family: Icons.font
                                     font.pixelSize: 12
                                     horizontalAlignment: Text.AlignHCenter
@@ -782,7 +859,7 @@ Item {
                                         const shortTitle = title.split(" ").slice(0, 5).join(" ").slice(0, 32).trim();
                                         return shortTitle + (shortTitle.length < title.length ? "…" : "");
                                     }
-                                    color: sessionTab.needsAnswer ? Colors.overPrimary : sessionTab.selected ? Colors.primary : Colors.overSurface
+                                    color: sessionTab.needsAnswer ? Colors.overPrimary : sessionTab.selected && Styling.shellStyle !== "orbit-dither" ? Colors.primary : Colors.overSurface
                                     opacity: sessionTab.needsAnswer || sessionTab.selected ? 1 : 0.75
                                     font.family: Config.theme.font
                                     font.pixelSize: Styling.fontSize(-2)
@@ -795,7 +872,7 @@ Item {
                             StyledToolTip {
                                 show: sessionTab.hovered && !closeTab.hovered
                                 tooltipText: sessionTab.modelData.sessionTitle
-                                description: sessionTab.statusDescription
+                                description: sessionTab.statusDescription + " · Shift+click to show side by side"
                             }
                             Button {
                                 id: closeTab
@@ -838,22 +915,111 @@ Item {
                     Layout.fillWidth: true
                     Layout.leftMargin: 12
                     Layout.rightMargin: 12
-                    Layout.topMargin: 8
-                    columns: width >= 640 && !presetPicker.expanded && !modelPicker.expanded ? 2 : 1
-                    columnSpacing: 8
-                    rowSpacing: 6
+                    Layout.topMargin: 6
+                    columns: width >= 640 && !presetPicker.expanded && !modelPicker.expanded && !sessionOptions.expanded ? 2 : 1
+                    columnSpacing: 6
+                    rowSpacing: 4
                     visible: root.active
                     AssistantPresetPicker {
                         id: presetPicker
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
                         Layout.alignment: Qt.AlignTop
+                        visible: Ai.activeSession.isCodex
+                    }
+                    AssistantSessionOptions {
+                        id: sessionOptions
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
+                        Layout.alignment: Qt.AlignTop
+                        visible: Ai.activeSession.autoModelSupported
                     }
                     AssistantModelPicker {
                         id: modelPicker
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
+                        Layout.columnSpan: presetPicker.visible || sessionOptions.visible ? 1 : assistantSelectors.columns
                         Layout.alignment: Qt.AlignTop
+                    }
+                    RowLayout {
+                        objectName: "assistantBackendTabs"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.columnSpan: assistantSelectors.columns
+                        Layout.alignment: Qt.AlignTop
+                        spacing: 6
+                        visible: Ai.activeSession.usesOpenCodeModes
+
+                        Button {
+                            id: claudeTab
+                            objectName: "assistantClaudeTab"
+                            readonly property var session: Ai.activeSession
+                            readonly property bool selected: session.activityTab === 0
+                            readonly property bool running: session.isBusy
+                            visible: session.isClaudeOpenCode
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                            implicitHeight: 30
+                            leftPadding: 10
+                            rightPadding: 10
+                            Accessible.name: "Claude, " + (running ? "working" : "idle")
+                            background: StyledRect {
+                                variant: claudeTab.selected || claudeTab.hovered || claudeTab.visualFocus ? "focus" : "internalbg"
+                                radius: Styling.radius(8)
+                                border.width: Config.controlBorderWidth
+                                border.color: Qt.alpha(Colors.primary, claudeTab.running || claudeTab.selected ? 0.55 : 0.22)
+                            }
+                            contentItem: RowLayout {
+                                spacing: 6
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    implicitWidth: 7
+                                    implicitHeight: 7
+                                    radius: 3.5
+                                    color: claudeTab.running ? Colors.primary : Colors.outline
+                                    opacity: claudeTab.running ? 1 : 0.6
+                                    SequentialAnimation on opacity {
+                                        running: claudeTab.running
+                                        loops: Animation.Infinite
+                                        NumberAnimation { to: 0.35; duration: 700 }
+                                        NumberAnimation { to: 1; duration: 700 }
+                                    }
+                                }
+                                StyledText {
+                                    text: "Claude"
+                                    color: claudeTab.selected ? Colors.primary : Colors.overSurface
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.weight: Font.DemiBold
+                                }
+                                StyledText {
+                                    Layout.fillWidth: true
+                                    text: claudeTab.session.currentModel ? claudeTab.session.currentModel.name : "Planner"
+                                    color: Colors.outline
+                                    font.pixelSize: Styling.fontSize(-3)
+                                    elide: Text.ElideRight
+                                }
+                                StyledText {
+                                    text: claudeTab.running ? "Working" : "Idle"
+                                    color: claudeTab.running ? Colors.primary : Colors.outline
+                                    font.pixelSize: Styling.fontSize(-3)
+                                }
+                            }
+                            onClicked: session.activityTab = 0
+                            StyledToolTip {
+                                show: claudeTab.hovered
+                                tooltipText: "Claude: planner and reviewer"
+                                description: "Shows the chat. Claude plans, picks the OpenCode mode for each task and reviews the result."
+                            }
+                        }
+                        AssistantOpenCodeMode {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                        }
                     }
                 }
 
@@ -862,14 +1028,14 @@ Item {
                     Layout.leftMargin: 12
                     Layout.rightMargin: 12
                     Layout.topMargin: 4
-                    Layout.bottomMargin: 8
+                    Layout.bottomMargin: 6
                     spacing: 6
 
                     Button {
                         id: planUsageButton
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        Layout.preferredHeight: 34
+                        Layout.preferredHeight: 30
                         flat: true
                         padding: 8
                         background: StyledRect {
@@ -885,9 +1051,14 @@ Item {
                         }
                         StyledToolTip {
                             show: planUsageButton.hovered
-                            tooltipText: Ai.activeSession.geminiPlanUsage ? Ai.activeSession.geminiStatusDetails : Ai.activeSession.planUsageDetails || "Click to check remaining shared Codex allowance"
+                            tooltipText: Ai.activeSession.geminiPlanUsage ? Ai.activeSession.geminiStatusDetails : Ai.activeSession.planUsageDetails || "Click for usage details"
                         }
                         onClicked: Ai.activeSession.refreshPlanUsage(true)
+                    }
+
+                    DeepSeekBalanceButton {
+                        Layout.preferredHeight: 34
+                        visible: Ai.activeSession.currentAgentId === "deepseek"
                     }
 
                     Button {
@@ -916,7 +1087,7 @@ Item {
                         background: StyledRect {
                             variant: accountButton.hovered || accountButton.visualFocus || accountMenu.opened ? "focus" : "internalbg"
                             radius: Styling.radius(8)
-                            border.width: 1
+                            border.width: Config.controlBorderWidth
                             border.color: Qt.alpha(Colors.primary, Ai.codexSignInActive ? 0.65 : 0.22)
                         }
                         onClicked: accountMenu.open()
@@ -995,9 +1166,12 @@ Item {
                     }
                 }
 
-                Item {
+                GridLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    columns: root.visibleSessions.length > 1 && width >= 700 ? root.visibleSessions.length : 1
+                    rowSpacing: 4
+                    columnSpacing: 4
 
                     Repeater {
                         id: chatPages
@@ -1007,9 +1181,12 @@ Item {
                             required property AiSession sessionObject
                             readonly property AiSession modelData: sessionObject
                             readonly property bool selected: Ai.activeSession === modelData
-                            anchors.fill: parent
-                            active: selected && root.active
-                            visible: selected
+                            readonly property bool shown: root.visibleSessions.includes(modelData)
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            active: shown && root.active
+                            visible: shown
+                            opacity: selected ? 1 : 0.88
                             onSelectedChanged: {
                                 if (selected) {
                                     if (item) root.currentPage = item;
@@ -1017,6 +1194,25 @@ Item {
                             }
                             onLoaded: {
                                 if (selected) root.currentPage = item;
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: root.visibleSessions.length > 1 && !pageLoader.selected
+                                propagateComposedEvents: true
+                                onClicked: {
+                                    Ai.selectSession(pageLoader.modelData);
+                                    Qt.callLater(root.focusSearchInput);
+                                }
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: root.visibleSessions.length > 1 && pageLoader.selected
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Colors.primary
+                                radius: Config.roundness
+                                enabled: false
+                                z: 1
                             }
                     sourceComponent: Item {
                         id: mainChatArea
@@ -1163,7 +1359,7 @@ Item {
                                     font.hintingPreference: Font.PreferFullHinting
                                     text: "Chat History"
                                     color: Colors.overSurface
-                                    font.family: Config.theme.font
+                                    font.family: Styling.displayFont
                                     font.pixelSize: Styling.fontSize(4)
                                     font.weight: Font.Bold
                                 }
@@ -1327,7 +1523,7 @@ Item {
                         Process {
                             id: clipboardImageProcess
                             property string mimeType: ""
-                            command: ["bash", "-c", "wl-paste --type \"" + mimeType + "\" 2>/dev/null | /usr/bin/base64 -w 0" ]
+                            command: ["bash", "-c", "wl-paste --type \"$1\" 2>/dev/null | /usr/bin/base64 -w 0", "sh", mimeType]
                             stdout: StdioCollector {
                                 onStreamFinished: {
                                     let data = text.trim();
@@ -1384,7 +1580,7 @@ Item {
                             renderType: Text.NativeRendering
                             font.hintingPreference: Font.PreferFullHinting
                             text: "Hello, <font color='" + Styling.srItem("overprimary") + "'>" + mainChatArea.username + "</font>."
-                            font.family: Config.theme.font
+                            font.family: Styling.displayFont
                             font.pixelSize: Styling.fontSize(18)
                             font.weight: Font.Bold
                             textFormat: Text.StyledText
@@ -1420,6 +1616,52 @@ Item {
                             }
 
                             Flickable {
+                                id: openCodeView
+                                objectName: "assistantOpenCodeActivity"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.bottomMargin: inputContainer.height + 24
+                                visible: mainChatArea.session.usesOpenCodeModes && mainChatArea.session.activityTab === 1
+                                clip: true
+                                contentWidth: width
+                                contentHeight: openCodeColumn.height + 16
+                                boundsBehavior: Flickable.StopAtBounds
+                                AssistantScrollHandler {}
+                                ScrollBar.vertical: ScrollBar {}
+
+                                Column {
+                                    id: openCodeColumn
+                                    // Centered like the chat column.
+                                    x: (openCodeView.width - width) / 2
+                                    y: 8
+                                    width: Math.max(0, Math.min(1000, openCodeView.width - 24))
+                                    spacing: 10
+
+                                    StyledText {
+                                        width: parent.width
+                                        visible: mainChatArea.session.openCodeRuns.length === 0
+                                        text: "No OpenCode runs yet. When " + (mainChatArea.session.isClaudeOpenCode ? "Claude" : "the session model") + " hands work to OpenCode, the run and its output appear here."
+                                        color: Colors.outline
+                                        wrapMode: Text.Wrap
+                                        font.pixelSize: Styling.fontSize(-1)
+                                    }
+
+                                    AssistantOpenCodeLog {
+                                        width: openCodeColumn.width
+                                        runs: mainChatArea.session.openCodeRuns
+                                    }
+
+                                    Repeater {
+                                        model: mainChatArea.session.openCodeRuns
+                                        delegate: AssistantOpenCodeRun {
+                                            width: openCodeColumn.width
+                                            session: mainChatArea.session
+                                        }
+                                    }
+                                }
+                            }
+
+                            Flickable {
                                 objectName: "assistantActivityViewport"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: Math.min(activityCard.implicitHeight, Math.max(64, parent.height * 0.4))
@@ -1439,7 +1681,7 @@ Item {
 
                             Flickable {
                                 id: chatView
-                                visible: !mainChatArea.isWelcome
+                                visible: !mainChatArea.isWelcome && !(mainChatArea.session.usesOpenCodeModes && mainChatArea.session.activityTab === 1)
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 clip: true
@@ -1578,7 +1820,8 @@ Item {
                                                     id: bubbleArea
                                                     // Full row width so bubbles can use most of the sidebar (no avatar column).
                                                     width: parent.width
-                                                    height: Math.max(bubble.height, 32) + (modelIndicator.visible ? modelIndicator.implicitHeight + 4 : 0)
+                                                    height: Math.max(bubble.height, 32) + (modelIndicator.visible ? modelIndicator.implicitHeight + 4
+                                                        : autoModelIndicator.visible ? autoModelIndicator.implicitHeight + 4 : 0)
                                                     hoverEnabled: true
                                                     acceptedButtons: Qt.NoButton
                                                     // Action rail (edit / copy / regenerate):
@@ -1658,12 +1901,14 @@ Item {
                                                             }
 
                                                             onClicked: {
-                                                                // Avoid embedding huge tool dumps into a generated QML string.
-                                                                let text = (modelData.content || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "");
+                                                                // Cap huge tool dumps before copying.
+                                                                let text = modelData.content || "";
                                                                 if (text.length > 8000)
-                                                                    text = text.substring(0, 8000) + "\\n…";
-                                                                let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { command: ["wl-copy", "' + text + '"] }', parent);
+                                                                    text = text.substring(0, 8000) + "\n…";
+                                                                let p = Qt.createQmlObject('import Quickshell; import Quickshell.Io; Process { stdinEnabled: true; command: ["wl-copy"] }', parent);
+                                                                p.onExited.connect(() => p.destroy());
                                                                 p.running = true;
+                                                                p.write(text);
                                                             }
                                                         }
 
@@ -1707,7 +1952,7 @@ Item {
                                                         // User = primary; assistant = surface (better contrast than secondary on dark themes)
                                                         variant: isSystem ? "internalbg" : (isUser ? "primary" : "surface")
                                                         radius: Config.roundness
-                                                        border.width: messageDelegate.isEditing ? 2 : 0
+                                                        border.width: messageDelegate.isEditing ? Config.controlBorderWidth : 0
                                                         border.color: Styling.srItem("overprimary")
 
                                                         readonly property color contentColor: isSystem
@@ -2042,7 +2287,7 @@ Item {
 
                                                                             background: Rectangle {
                                                                                 color: Qt.alpha(Colors.error, parent.down ? 0.18 : parent.hovered ? 0.12 : 0.05)
-                                                                                border.width: 1
+                                                                                border.width: Config.controlBorderWidth
                                                                                 border.color: Qt.alpha(Colors.error, 0.22)
                                                                                 radius: Styling.radius(6)
                                                                             }
@@ -2122,6 +2367,28 @@ Item {
                                                             interval: 5000
                                                             onTriggered: retryMode = false
                                                         }
+                                                    }
+
+                                                    StyledText {
+                                                        renderType: Text.NativeRendering
+                                                        font.hintingPreference: Font.PreferFullHinting
+                                                        id: autoModelIndicator
+                                                        visible: isUser && !!modelData.autoModel
+                                                        text: modelData.autoModel
+                                                            ? "Auto: " + (modelData.autoModel.modelId || modelData.autoModel.presetId || "agent default")
+                                                                + (modelData.autoModel.reason ? " — " + modelData.autoModel.reason : "")
+                                                            : ""
+                                                        color: Colors.outline
+                                                        font.family: Config.theme.font
+                                                        font.pixelSize: Styling.fontSize(-3)
+                                                        elide: Text.ElideRight
+                                                        horizontalAlignment: Text.AlignRight
+                                                        width: Math.max(0, bubble.width - 4)
+
+                                                        anchors.top: bubble.bottom
+                                                        anchors.topMargin: 4
+                                                        anchors.right: bubble.right
+                                                        anchors.rightMargin: 4
                                                     }
                                                 }
                                             }
@@ -2453,6 +2720,9 @@ Item {
                                             cursorVisible: activeFocus && root.wantsFocus && root.windowFocused
                                             onActiveFocusChanged: {
                                                 if (activeFocus) {
+                                                    // Typing in a pane makes its chat the active tab.
+                                                    if (Ai.activeSession !== mainChatArea.session)
+                                                        Ai.selectSession(mainChatArea.session);
                                                     root.requestKeyboardFocus();
                                                     if (!text)
                                                         root.chooseRandomDweeboPrompt();
@@ -2590,7 +2860,7 @@ Item {
                                                     Layout.preferredHeight: 16
                                                     radius: 8
                                                     color: Qt.alpha(Colors.primary, mainChatArea.session.autoApprove ? 0.18 : 0.04)
-                                                    border.width: 1
+                                                    border.width: Config.controlBorderWidth
                                                     border.color: mainChatArea.session.autoApprove ? Colors.primary : Colors.outline
                                                     Rectangle {
                                                         width: 10
@@ -2614,7 +2884,7 @@ Item {
                                             background: Rectangle {
                                                 radius: Styling.radius(8)
                                                 color: Qt.alpha(Colors.primary, autoApproveButton.down ? 0.16 : autoApproveButton.hovered ? 0.08 : 0)
-                                                border.width: autoApproveButton.visualFocus ? 1 : 0
+                                                border.width: autoApproveButton.visualFocus ? Config.controlBorderWidth : 0
                                                 border.color: Colors.primary
                                             }
                                             StyledToolTip {
@@ -2846,7 +3116,7 @@ Item {
                 property string agentId: "codex"
                 property string subtitle: "Your OpenAI account"
                 property bool free: false
-                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                readonly property bool selected: !Ai.activeSession.promptWriter && Ai.activeSession.currentAgentId === agentId
                 text: "Codex"
                 implicitHeight: 66
                 padding: 12
@@ -2854,7 +3124,7 @@ Item {
                 background: StyledRect {
                     variant: choice_codex.selected ? "focus" : choice_codex.highlighted ? "common" : "transparent"
                     radius: Math.max(0, Config.roundness)
-                    border.width: choice_codex.selected ? 1 : 0
+                    border.width: choice_codex.selected ? Config.controlBorderWidth : 0
                     border.color: Qt.alpha(Colors.primary, 0.3)
                 }
                 contentItem: ColumnLayout {
@@ -2892,6 +3162,252 @@ Item {
                     }
                 }
                 onTriggered: {
+                    if (Ai.activeSession.promptWriter || Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                }
+            }
+            MenuItem {
+                id: choice_claude
+                property string agentId: "claude"
+                property string subtitle: "Your Claude login · modes, skills and /commands"
+                property bool free: false
+                readonly property bool selected: !Ai.activeSession.promptWriter && Ai.activeSession.currentAgentId === agentId
+                text: "Claude Code"
+                implicitHeight: 66
+                padding: 12
+                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
+                background: StyledRect {
+                    variant: choice_claude.selected ? "focus" : choice_claude.highlighted ? "common" : "transparent"
+                    radius: Math.max(0, Config.roundness)
+                    border.width: choice_claude.selected ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, 0.3)
+                }
+                contentItem: ColumnLayout {
+                    spacing: 4
+                    RowLayout {
+                        spacing: 8
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: choice_claude.text
+                            color: Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: choice_claude.free
+                            text: "FREE"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(-4)
+                            font.weight: Font.DemiBold
+                        }
+                        StyledText {
+                            visible: choice_claude.selected
+                            text: "✓"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(0)
+                        }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: choice_claude.subtitle
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-3)
+                        elide: Text.ElideRight
+                    }
+                }
+                onTriggered: {
+                    if (Ai.activeSession.promptWriter || Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                }
+            }
+            MenuItem {
+                id: choice_claude_opencode
+                property string agentId: "claude-opencode"
+                property string subtitle: "Claude plans and reviews · OpenCode Go writes the code"
+                property bool free: false
+                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                text: "Claude + OpenCode"
+                implicitHeight: 66
+                padding: 12
+                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
+                background: StyledRect {
+                    variant: choice_claude_opencode.selected ? "focus" : choice_claude_opencode.highlighted ? "common" : "transparent"
+                    radius: Math.max(0, Config.roundness)
+                    border.width: choice_claude_opencode.selected ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, 0.3)
+                }
+                contentItem: ColumnLayout {
+                    spacing: 4
+                    RowLayout {
+                        spacing: 8
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: choice_claude_opencode.text
+                            color: Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: choice_claude_opencode.free
+                            text: "FREE"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(-4)
+                            font.weight: Font.DemiBold
+                        }
+                        StyledText {
+                            visible: choice_claude_opencode.selected
+                            text: "✓"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(0)
+                        }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: choice_claude_opencode.subtitle
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-3)
+                        elide: Text.ElideRight
+                    }
+                }
+                onTriggered: {
+                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                }
+            }
+            MenuItem {
+                id: choice_prompt_writer
+                property string engine: StateService.get("lastPromptWriterEngine", "claude")
+                property string subtitle: "Asks questions to turn your idea into a vivid prompt"
+                property bool free: false
+                readonly property bool selected: Ai.activeSession.promptWriter
+                text: "Prompt Writer"
+                implicitHeight: 88
+                padding: 12
+                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
+                background: StyledRect {
+                    variant: choice_prompt_writer.selected ? "focus" : choice_prompt_writer.highlighted ? "common" : "transparent"
+                    radius: Math.max(0, Config.roundness)
+                    border.width: choice_prompt_writer.selected ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, 0.3)
+                }
+                contentItem: ColumnLayout {
+                    spacing: 4
+                    RowLayout {
+                        spacing: 8
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: choice_prompt_writer.text
+                            color: Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: choice_prompt_writer.free
+                            text: "FREE"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(-4)
+                            font.weight: Font.DemiBold
+                        }
+                        StyledText {
+                            visible: choice_prompt_writer.selected
+                            text: "✓"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(0)
+                        }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: choice_prompt_writer.subtitle
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-3)
+                        elide: Text.ElideRight
+                    }
+                    RowLayout {
+                        spacing: 6
+                        Repeater {
+                            model: [{id: "claude", label: "Claude"}, {id: "deepseek", label: "DeepSeek"}, {id: "codex", label: "OpenAI"}]
+                            delegate: StyledRect {
+                                required property var modelData
+                                implicitWidth: chipLabel.implicitWidth + 16
+                                implicitHeight: chipLabel.implicitHeight + 6
+                                radius: Math.max(0, Config.roundness)
+                                variant: (choice_prompt_writer.selected ? Ai.activeSession.currentAgentId === modelData.id : choice_prompt_writer.engine === modelData.id) ? "focus" : "common"
+                                Accessible.name: "Prompt Writer on " + modelData.label
+                                StyledText {
+                                    id: chipLabel
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: Colors.overSurface
+                                    font.pixelSize: Styling.fontSize(-4)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        choice_prompt_writer.engine = modelData.id;
+                                        choice_prompt_writer.triggered();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                onTriggered: {
+                    StateService.set("lastPromptWriterEngine", engine);
+                    if (!Ai.activeSession.promptWriter || Ai.activeSession.currentAgentId !== engine) Ai.newSession(engine, true);
+                }
+            }
+            MenuItem {
+                id: choice_opencode
+                property string agentId: "opencode"
+                property string subtitle: "OpenCode Go open models plan and review · OpenCode modes write the code"
+                property bool free: false
+                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                text: "OpenCode"
+                implicitHeight: 66
+                padding: 12
+                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
+                background: StyledRect {
+                    variant: choice_opencode.selected ? "focus" : choice_opencode.highlighted ? "common" : "transparent"
+                    radius: Math.max(0, Config.roundness)
+                    border.width: choice_opencode.selected ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, 0.3)
+                }
+                contentItem: ColumnLayout {
+                    spacing: 4
+                    RowLayout {
+                        spacing: 8
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: choice_opencode.text
+                            color: Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: choice_opencode.free
+                            text: "FREE"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(-4)
+                            font.weight: Font.DemiBold
+                        }
+                        StyledText {
+                            visible: choice_opencode.selected
+                            text: "✓"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(0)
+                        }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: choice_opencode.subtitle
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-3)
+                        elide: Text.ElideRight
+                    }
+                }
+                onTriggered: {
                     if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
                 }
             }
@@ -2908,7 +3424,7 @@ Item {
                 background: StyledRect {
                     variant: choice_google.selected ? "focus" : choice_google.highlighted ? "common" : "transparent"
                     radius: Math.max(0, Config.roundness)
-                    border.width: choice_google.selected ? 1 : 0
+                    border.width: choice_google.selected ? Config.controlBorderWidth : 0
                     border.color: Qt.alpha(Colors.primary, 0.3)
                 }
                 contentItem: ColumnLayout {
@@ -2950,19 +3466,19 @@ Item {
                 }
             }
             MenuItem {
-                id: choice_distill
-                property string agentId: "distill"
-                property string subtitle: "ChatGPT with efficient modes"
+                id: choice_deepseek
+                property string agentId: "deepseek"
+                property string subtitle: "DeepSeek V4 Flash / Pro · DeepSeek API key"
                 property bool free: false
-                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
-                text: "Distill"
+                readonly property bool selected: !Ai.activeSession.promptWriter && Ai.activeSession.currentAgentId === agentId
+                text: "DeepSeek"
                 implicitHeight: 66
                 padding: 12
                 Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
                 background: StyledRect {
-                    variant: choice_distill.selected ? "focus" : choice_distill.highlighted ? "common" : "transparent"
+                    variant: choice_deepseek.selected ? "focus" : choice_deepseek.highlighted ? "common" : "transparent"
                     radius: Math.max(0, Config.roundness)
-                    border.width: choice_distill.selected ? 1 : 0
+                    border.width: choice_deepseek.selected ? Config.controlBorderWidth : 0
                     border.color: Qt.alpha(Colors.primary, 0.3)
                 }
                 contentItem: ColumnLayout {
@@ -2971,21 +3487,21 @@ Item {
                         spacing: 8
                         StyledText {
                             Layout.fillWidth: true
-                            text: choice_distill.text
+                            text: choice_deepseek.text
                             color: Colors.overSurface
                             font.pixelSize: Styling.fontSize(-1)
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
                         StyledText {
-                            visible: choice_distill.free
+                            visible: choice_deepseek.free
                             text: "FREE"
                             color: Colors.primary
                             font.pixelSize: Styling.fontSize(-4)
                             font.weight: Font.DemiBold
                         }
                         StyledText {
-                            visible: choice_distill.selected
+                            visible: choice_deepseek.selected
                             text: "✓"
                             color: Colors.primary
                             font.pixelSize: Styling.fontSize(0)
@@ -2993,14 +3509,68 @@ Item {
                     }
                     StyledText {
                         Layout.fillWidth: true
-                        text: choice_distill.subtitle
+                        text: choice_deepseek.subtitle
                         color: Colors.outline
                         font.pixelSize: Styling.fontSize(-3)
                         elide: Text.ElideRight
                     }
                 }
                 onTriggered: {
-                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google") Ai.newSession(agentId);
+                    if (Ai.activeSession.promptWriter || Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google" || agentId === "deepseek") Ai.newSession(agentId);
+                }
+            }
+            MenuItem {
+                id: choice_ollama
+                property string agentId: "ollama"
+                property string subtitle: "Local Ollama models · no API key needed"
+                property bool free: false
+                readonly property bool selected: Ai.activeSession.currentAgentId === agentId
+                text: "Ollama Local"
+                implicitHeight: 66
+                padding: 12
+                Accessible.name: text + (free ? ", free" : "") + (selected ? ", selected" : "")
+                background: StyledRect {
+                    variant: choice_ollama.selected ? "focus" : choice_ollama.highlighted ? "common" : "transparent"
+                    radius: Math.max(0, Config.roundness)
+                    border.width: choice_ollama.selected ? Config.controlBorderWidth : 0
+                    border.color: Qt.alpha(Colors.primary, 0.3)
+                }
+                contentItem: ColumnLayout {
+                    spacing: 4
+                    RowLayout {
+                        spacing: 8
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: choice_ollama.text
+                            color: Colors.overSurface
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: choice_ollama.free
+                            text: "FREE"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(-4)
+                            font.weight: Font.DemiBold
+                        }
+                        StyledText {
+                            visible: choice_ollama.selected
+                            text: "✓"
+                            color: Colors.primary
+                            font.pixelSize: Styling.fontSize(0)
+                        }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: choice_ollama.subtitle
+                        color: Colors.outline
+                        font.pixelSize: Styling.fontSize(-3)
+                        elide: Text.ElideRight
+                    }
+                }
+                onTriggered: {
+                    if (Ai.activeSession.currentAgentId !== agentId || agentId.startsWith("free-") || agentId === "google" || agentId === "deepseek" || agentId === "ollama") Ai.newSession(agentId);
                 }
             }
         }

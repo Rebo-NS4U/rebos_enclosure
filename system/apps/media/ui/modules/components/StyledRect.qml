@@ -99,7 +99,7 @@ ClippingRectangle {
         gradientStops && gradientStops.length > 7 ? gradientStops[7][1] : 0
     )
 
-    radius: variantConfig.radius !== undefined ? variantConfig.radius : Styling.radius(0)
+    radius: Styling.radius(0)
 
     readonly property real effectiveCornerRadius: Math.max(0, Math.min(radius, width / 2, height / 2))
 
@@ -397,16 +397,49 @@ ClippingRectangle {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        active: (root.styleOverride || Styling.shellStyle) === "glyph" && !root.hasFillColor
+            && !root.controlSurface && root.rectOpacity > 0
+            && (root.materialPreview || (width >= 160 && height >= 80))
+            && ["bg", "popup", "pane", "surface", "surfaceContainer"].includes(root.variant)
+        sourceComponent: Image {
+            objectName: "glyph-orbit-background"
+            source: Qt.resolvedUrl("glyph-orbits.png")
+            fillMode: Image.PreserveAspectCrop
+            horizontalAlignment: Image.AlignRight
+            opacity: root.rectOpacity
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        anchors.margins: 4
+        active: (root.styleOverride || Styling.shellStyle) === "orbital"
+            && root.variant === "popup" && root.enableBorder && root.border.width > 0
+            && root.rectOpacity > 0 && !root.hasFillColor && width > 8 && height > 8
+        sourceComponent: Rectangle {
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.alpha(root.itemColor, 0.18 * root.rectOpacity)
+            radius: root.themeInsetRadius(4)
+            topLeftRadius: root.topLeftRadius < 0 ? radius : Math.max(0, root.topLeftRadius - 4)
+            topRightRadius: root.topRightRadius < 0 ? radius : Math.max(0, root.topRightRadius - 4)
+            bottomLeftRadius: root.bottomLeftRadius < 0 ? radius : Math.max(0, root.bottomLeftRadius - 4)
+            bottomRightRadius: root.bottomRightRadius < 0 ? radius : Math.max(0, root.bottomRightRadius - 4)
+        }
+    }
+
     // Wallpaper architecture, using the selected semantic colors throughout.
     Loader {
         anchors.fill: parent
         readonly property string material: root.styleOverride || Styling.shellStyle
-        active: !root.hasFillColor && root.rectOpacity > 0 && (["canopy", "metropolis"].includes(material)
-            ? !root.controlSurface && ["bg", "popup", "pane", "surface", "surfaceContainer", "bar"].includes(root.variant)
-            : material === "orbital"
-                && ["bg", "popup", "pane", "surface", "surfaceContainer", "internalbg", "focus"].includes(root.variant))
+        active: !root.hasFillColor && root.rectOpacity > 0 && !root.controlSurface
+            && ["canopy", "metropolis"].includes(material)
+            && ["bg", "popup", "pane", "surface", "surfaceContainer", "bar"].includes(root.variant)
         sourceComponent: Canvas {
             anchors.fill: parent
+            id: materialCanvas
             objectName: "wallpaper-theme-canvas"
             readonly property bool barSurface: root.barSurface
             onBarSurfaceChanged: requestPaint()
@@ -618,59 +651,13 @@ ClippingRectangle {
             onPaint: {
                 const ctx=getContext("2d");ctx.clearRect(0,0,width,height);
                 if(width<24||height<24)return;
-                const ink=a=>Qt.rgba(pigment.r,pigment.g,pigment.b,a);
                 ctx.lineWidth=1;
-                const safe=Math.max(18,cornerRadius+6);
                 // Clip every material layer to the shared rounded surface.
                 ctx.save();
                 if(root.traceThemeFrame(ctx,0))ctx.clip();
                 if (finish === "canopy") {
                     paintCanopy(ctx)
-                }else if(finish === "orbital"){
-                    // Elliptical orbital tracks wrap a quiet, recessed space capsule.
-                    ctx.strokeStyle=ink(0.20);ctx.lineWidth=1;
-                    if(root.traceThemeFrame(ctx,outer?6:3))ctx.stroke();
-                    if(inset){
-                        ctx.strokeStyle=ink(0.08);
-                        if(root.traceThemeFrame(ctx,6))ctx.stroke();
-                    }
-                    // Deterministic jitter spreads a stable star field over the entire surface.
-                    // Low opacity keeps stars behind content, with occasional brighter points.
-                    for(let row=0;row<Math.ceil(height/46);row++){
-                        for(let col=0;col<Math.ceil(width/54);col++){
-                            const seed=Math.abs(Math.sin((col+1)*127.1+(row+1)*311.7)*43758.5453);
-                            const fraction=seed-Math.floor(seed);
-                            const x=col*54+7+fraction*38;
-                            const y=row*46+6+((fraction*7.31)%1)*32;
-                            const bright=fraction>0.88;
-                            ctx.fillStyle=ink(bright?0.40:0.14+fraction*0.12);
-                            ctx.beginPath();ctx.arc(x,y,bright?1.15:0.55,0,Math.PI*2);ctx.fill();
-                            if(bright){
-                                ctx.strokeStyle=ink(0.16);ctx.lineWidth=0.7;
-                                ctx.beginPath();ctx.moveTo(x-3,y);ctx.lineTo(x+3,y);
-                                ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.stroke();
-                            }
-                        }
-                    }
-                    if(outer){
-                        for(const bottom of [false,true]){
-                            ctx.save();
-                            ctx.translate(bottom?width-safe:safe,bottom?height-8:8);
-                            ctx.rotate(bottom?-0.24:0.24);
-                            ctx.scale(1,0.32);
-                            for(let ring=0;ring<3;ring++){
-                                ctx.strokeStyle=Qt.rgba(accent.r,accent.g,accent.b,0.34-ring*0.07);
-                                ctx.beginPath();ctx.arc(0,0,24+ring*15,0,Math.PI*2);ctx.stroke();
-                            }
-                            ctx.restore();
-                        }
-                        // Satellites remain attached to the perimeter orbit tracks.
-                        ctx.fillStyle=Qt.rgba(accent.r,accent.g,accent.b,0.8);
-                        for(const point of [[safe+35,14],[width-safe-35,height-14]]){
-                            ctx.beginPath();ctx.arc(point[0],point[1],2.5,0,Math.PI*2);ctx.fill();
-                        }
 
-                    }
                 } else {
                     paintMetropolis(ctx)
                 }
@@ -1088,6 +1075,32 @@ ClippingRectangle {
     }
 
     border.color: Config.resolveColor(borderData?.[0] ?? "transparent")
-    border.width: root.enableBorder ? (borderData?.[1] ?? 0) : 0
+    border.width: !root.enableBorder || !(borderData?.[1] > 0) ? 0
+        : (root.variant === "popup" || root.variant === "bg") ? borderData[1] : Config.controlBorderWidth
+
+    Loader {
+        active: (root.styleOverride || Styling.shellStyle) === "glyph"
+            && ["common", "focus", "primary", "primaryfocus", "overprimary"].includes(root.variant)
+            && root.width >= 24 && root.height >= 16 && root.rectOpacity > 0
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: 6
+        opacity: root.rectOpacity
+        sourceComponent: Grid {
+            columns: 3
+            spacing: 1
+            Repeater {
+                model: 9
+                delegate: Rectangle {
+                    required property int index
+                    width: 2
+                    height: 2
+                    radius: 1
+                    color: root.controlPressed && index === 4 ? Colors.primary : root.itemColor
+                    opacity: index === 4 || index === 2 || index === 6 ? 0.85 : 0.22
+                }
+            }
+        }
+    }
 
 }

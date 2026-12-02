@@ -11,6 +11,7 @@ import qs.config
 import qs.modules.globals
 import "SettingsCrawler.js" as SettingsCrawler
 import "SettingsSearch.js" as SettingsSearch
+import "SettingsIndexCache.js" as SettingsIndexCache
 
 Item {
     id: root
@@ -26,10 +27,10 @@ Item {
     property string appearanceTab: "style"
     function themeTabFor(section, subSection) {
         if (section === 6) return "panels";
-        if (subSection === "wallpaper") return "wallpaper";
+        if (["wallpaper", "orbit-wallpaper"].includes(subSection)) return "wallpaper";
         if (["colors", "palette", "picker", "presets", "apps"].includes(subSection)) return "colors";
         if (subSection === "general") return "typography";
-        if (["performance", "motion", "blur", "shadow", "variants"].includes(subSection)) return "effects";
+        if (["performance", "motion", "blur", "liquid-glass", "shadow", "variants"].includes(subSection)) return "effects";
         return "style";
     }
     readonly property var appearancePages: [
@@ -146,20 +147,33 @@ Item {
                 // Done
                 if (isIndexing) {
                     isIndexing = false;
+                    SettingsIndexCache.items = aggregatedItems;
                     searchIndex.addDynamicItems(aggregatedItems);
                 }
             }
         }
 
         Component.onCompleted: {
-            // Start indexing after a short delay to allow UI to settle
+            if (SettingsIndexCache.items) {
+                searchIndex.addDynamicItems(SettingsIndexCache.items);
+                return;
+            }
+            // Indexing instantiates every panel, so wait until the visible
+            // panels have finished loading and the UI has settled.
             indexingTimer.start();
         }
 
         Timer {
             id: indexingTimer
-            interval: 500
+            interval: 1500
+            repeat: true
             onTriggered: {
+                for (let i = 0; i < categoryPanels.count; i++) {
+                    const loader = categoryPanels.itemAt(i);
+                    if (!loader || loader.status === Loader.Loading)
+                        return;
+                }
+                stop();
                 settingsIndexer.isIndexing = true;
             }
         }
@@ -317,7 +331,7 @@ Item {
         spacing: 16
         RowLayout {
             Layout.fillWidth: true
-            StyledText { text: "Settings"; font.pixelSize: Styling.fontSize(14); font.bold: true; Layout.fillWidth: true }
+            StyledText { text: "Settings"; font.family: Styling.titleFont; font.pixelSize: Styling.fontSize(14); font.bold: true; Layout.fillWidth: true }
             SearchInput {
                 id: searchInput
                 Layout.preferredWidth: Math.min(380, root.width * 0.5)
@@ -477,7 +491,7 @@ Item {
                 visible: true
                 width: parent.width
                 spacing: 6
-                StyledText { text: root.activeCategory.label; font.pixelSize: Styling.fontSize(10); font.bold: true }
+                StyledText { text: root.activeCategory.label; font.family: Styling.titleFont; font.pixelSize: Styling.fontSize(10); font.bold: true }
                 StyledText { text: root.activeCategory.subLabel; color: Colors.overSurfaceVariant; width: parent.width; wrapMode: Text.WordWrap }
                 Flow {
                     width: parent.width

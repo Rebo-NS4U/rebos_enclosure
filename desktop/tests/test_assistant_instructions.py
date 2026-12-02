@@ -36,7 +36,7 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["codex", "distill", "google"]), "only Codex, Distill and Gemini are offered");
+            check(JSON.stringify(session.builtInAgents.map(agent => agent.id).sort()) === JSON.stringify(["claude", "claude-opencode", "codex", "deepseek", "google", "ollama", "opencode"]), "registered backend list");
             let stock = session.builtInAgents.find(item => item.id === "codex");
             let oldCommand = ["sh", "-lc", "CODEX_PATH=\"$(command -v codex)\" exec npx -y @agentclientprotocol/codex-acp"];
             check(JSON.stringify(session.normalizeAgent({command: oldCommand}, stock).command) === JSON.stringify(stock.command), "older stock launch commands adopt the current network settings");
@@ -67,19 +67,19 @@ ShellRoot {
                 check(session.standingInstructions(role, true)[0].text.includes(roleMarkers[role.id]), role.id + " guidance restored for forced delivery");
             }
             let deep = session.codexPresets.find(item => item.id === "deep");
-            check(deep && deep.model === "gpt-6.2-astra" && deep.effort === "high", "Deep offers Astra 6.2 with high reasoning");
+            check(deep && deep.model === "gpt-6.2-astra" && deep.effort === "medium", "Deep offers Astra 6.2 with medium reasoning");
+            session.sessionConfigOptions = [
+                {id: "model", currentValue: deep.model},
+                {id: "reasoning_effort", currentValue: "low"}
+            ];
+            check(!session.codexPresetMatches(deep), "low reasoning does not match Deep");
             session.sessionConfigOptions = [
                 {id: "model", currentValue: deep.model},
                 {id: "reasoning_effort", currentValue: "medium"}
             ];
-            check(!session.codexPresetMatches(deep), "medium reasoning does not match Deep");
-            session.sessionConfigOptions = [
-                {id: "model", currentValue: deep.model},
-                {id: "reasoning_effort", currentValue: "high"}
-            ];
-            check(session.codexPresetMatches(deep), "confirmed high reasoning matches Deep");
+            check(session.codexPresetMatches(deep), "confirmed medium reasoning matches Deep");
             let deepGuidance = session.standingInstructions(deep, false)[0].text;
-            check(deepGuidance.includes("deep-investigation/SKILL.md") && deepGuidance.includes("two most plausible causes") && deepGuidance.includes("symptom, evidence and remaining uncertainty"), "Deep switch carries evidence into investigation");
+            check(deepGuidance.includes("deep-investigation/SKILL.md") && deepGuidance.includes("smallest check that distinguishes plausible causes") && deepGuidance.includes("symptom, evidence and remaining uncertainty"), "Deep switch carries evidence into investigation");
             let symphony = session.codexPresets.find(item => item.id === "symphony");
             check(symphony && symphony.model === defaultMode.model, "Symphony uses the existing Codex backend");
             session.currentSessionId = "symphony-test";
@@ -129,12 +129,6 @@ ShellRoot {
             check(session.instructionSessionId === "quick-session", "failed transport does not consume delivery");
             session.syntheticTransportWorks = true;
             check(compact(send("Try again")), "retry receives compact context");
-            session.currentAgentId = "distill";
-            session.distillPresetReady = true;
-            session.distillNeedsChatGPT = false;
-            session.currentSessionId = "distill-session";
-            check(compact(send("Other backend")), "Distill receives compact context");
-            check(send("Backend follow up").length === 1, "Distill does not repeat shared context");
             session.currentAgentId = "free-code";
             session.currentSessionId = "free-model-policy-test";
             let freePrompt = send("Say hello");
@@ -145,6 +139,94 @@ ShellRoot {
             let configuration = session.syntheticEnvelope.params;
             check(configuration.systemPrompt.mode === "append", "free backend receives standing instructions separately");
             check(compact([{text: configuration.systemPrompt.content.map(item => item.text).join("\n")}]), "free system prompt routes task-specific procedures");
+            session.currentAgentId = "claude";
+            let claude = session.findAgent("claude");
+            check(claude && claude.command[2].includes("@agentclientprotocol/claude-agent-acp@"), "Claude Code backend runs the pinned ACP adapter");
+            check(session.chooseAuthMethod({authMethods: [{id: "claude-login"}, {id: "console-login"}]}) === "", "Claude Code reuses the saved CLI login");
+            session.currentSessionId = "claude-session";
+            let slash = send("/compact keep the plan");
+            check(slash.length === 1 && slash[0].text === "/compact keep the plan", "Claude Code slash commands stay the first prompt block");
+            session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
+            session.performSessionAction();
+            configuration = session.syntheticEnvelope.params;
+            check(configuration.systemPrompt.mode === "append"
+                && compact([{text: configuration.systemPrompt.content.map(item => item.text).join("\n")}]), "Claude Code receives standing instructions as a system-prompt append");
+            check(!configuration.systemPrompt.content.some(item => item.text.includes("opencode run")), "plain Claude Code has no OpenCode workflow");
+            session.currentAgentId = "claude-opencode";
+            let pair = session.findAgent("claude-opencode");
+            check(pair && pair.command.join(" ").includes("claude-agent-acp") && pair.command.join(" ").includes("ANTHROPIC_MODEL") && session.isClaude && session.isClaudeOpenCode, "Claude + OpenCode reuses the Claude Code backend");
+            session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
+            session.performSessionAction();
+            let pairPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
+            check(pairPrompt.indexOf("You are running inside Dweebo") === 0
+                && compact([{text: pairPrompt.slice(0, pairPrompt.indexOf("Claude + OpenCode workflow:"))}]) && pairPrompt.includes("opencode run --standalone --agent <mode>") && pairPrompt.includes(".plans/") && ["executor", "ui", "quick", "research", "(design)", "Escalate to Opus", "Agent tool"].every(word => pairPrompt.includes(word)), "Claude + OpenCode adds the planner/executor workflow");
+            session.promptWriter = true;
+            session.currentAgentId = "claude";
+            check(session.isPromptWriter && session.isClaude, "Prompt Writer is a role on the Claude Code backend");
+            session.pendingSessionAction = {kind: "new", cwd: "/tmp"};
+            session.performSessionAction();
+            let writerPrompt = session.syntheticEnvelope.params.systemPrompt.content.map(item => item.text).join("\n");
+            check(writerPrompt.includes("Prompt Writer:") && !writerPrompt.includes("SKILL.md") && !writerPrompt.includes("opencode run"), "Prompt Writer on Claude Code receives only its prompt-drafting instructions");
+            session.currentAgentId = "deepseek";
+            session.sessionReady = true;
+            let writerTurn = send("draft a prompt");
+            let writerJoined = writerTurn.map(item => item.text || "").join("\n");
+            check(writerJoined.includes("Prompt Writer:") && !writerJoined.includes("SKILL.md") && writerTurn[writerTurn.length - 1].text === "draft a prompt", "Prompt Writer on DeepSeek carries the workflow with every turn");
+            session.currentAgentId = "ollama";
+            session.promptWriter = true;
+            check(session.isPromptWriter === false, "Prompt Writer stays off unsupported engines");
+            session.promptWriter = false;
+            session.currentAgentId = "claude-opencode";
+            session.applyPlanUsage({kind: "claude-opencode", checkedAt: 1795640000, errors: {},
+                claude: {plan: "subscription", windows: [{label: "5-hour session", usedPercent: 59, resets: "6pm"}, {label: "Weekly (all models)", usedPercent: 6, resets: "Thu"}], tips: [], requests24h: 9, sessions24h: 2},
+                opencode: {windows: [{label: "5-hour", usedPercent: 2, limited: false, resetsAt: 1795656563000}, {label: "Weekly", usedPercent: 1, limited: false, resetsAt: 1795996800000}]},
+                today: {sessions: 2, steps: 30, input: 1200, output: 300, reasoning: 0, cacheRead: 5000, toolCalls: 10, toolFailures: 1,
+                    models: [{id: "opencode-go/glm-5.3", name: "GLM-5.3", steps: 30, input: 1200, output: 300, reasoning: 0, cacheRead: 5000}]},
+                modes: {executor: {model: "opencode-go/glm-5.3", name: "GLM-5.3"}, ui: {model: "opencode-go/kimi-k2.7-code", name: "Kimi K2.7 Code"}, "design-step": {model: "opencode-go/kimi-k3.1-pro", name: "Kimi K3.1 Pro"}}});
+            check(session.planUsageSummary === "Claude 5h 41% left · wk 94% · Go 5h 98% left · wk 99%", "Claude + OpenCode usage summary shows both plans");
+            check(session.planUsageDetails.includes("Weekly (all models)") && session.planUsageDetails.includes("GLM-5.3 (Code) — 30 steps")
+                && session.planUsageDetails.includes("(design) steps → Kimi K3.1 Pro"), "Claude + OpenCode usage details list windows, models and modes");
+            check(session.openCodeModeText === "Code · GLM-5.3" && session.openCodeModeState === "Idle", "OpenCode mode shows the default mode model");
+            session.trackOpenCodeRun({toolCallId: "t1", status: "pending", rawInput: {command: "cd /r && opencode run --standalone --agent ui \"Execute .plans/a.md\""}});
+            check(session.openCodeActiveMode === "ui" && session.openCodeModeText === "UI · Kimi K2.7 Code" && session.openCodeModeState.startsWith("Running"), "OpenCode mode follows the active run");
+            session.applyOpenCodeProcesses("123 /usr/bin/bash -c opencode run --agent quick x");
+            check(session.openCodeActiveMode === "ui", "only real opencode processes change the mode");
+            session.openCodeActiveSince = 0;
+            session.applyOpenCodeProcesses("");
+            check(session.openCodeActiveMode === "" && session.openCodeLastMode === "ui" && session.openCodeModeState === "Last run", "finished runs keep the last mode");
+            session.currentAgentId = "opencode";
+            session.currentSessionId = "opencode-session";
+            let openAgent = session.findAgent("opencode");
+            let launch = openAgent.command.join(" ");
+            check(launch.includes("opencode_launch.py") && launch.includes("-- opencode acp"), "OpenCode backend launches through the wrapper: " + launch.slice(0, 80));
+            let instructionsArg = openAgent.command[openAgent.command.indexOf("--instructions") + 1];
+            check(instructionsArg.indexOf("You are running inside Dweebo") === 0
+                && instructionsArg.includes("Task outcome: Positive")
+                && instructionsArg.includes("OpenCode workflow: You are the planner, reviewer and debugger")
+                && instructionsArg.includes("opencode run --standalone --agent <mode>")
+                && instructionsArg.includes(".plans/") && instructionsArg.includes("executor")
+                && instructionsArg.includes("ui") && instructionsArg.includes("quick") && instructionsArg.includes("research")
+                && instructionsArg.includes("(hard)") && instructionsArg.includes("(design)")
+                && !instructionsArg.includes("Claude") && !instructionsArg.includes("@HOME@"), "launch instructions carry the standing preferences, workflow and Task outcome line");
+            const openWork = send("Fix the layout bug");
+            check(openWork.length === 1 && openWork[0].text === "Fix the layout bug", "OpenCode turns carry no standing preferences or workflow block");
+            const openFollow = send("Next step");
+            check(openFollow.length === 1 && openFollow[0].text === "Next step", "OpenCode follow-up turns stay clean");
+            session.trackOpenCodeRun({toolCallId: "t2", status: "pending", rawInput: {command: "opencode run --standalone --agent ui \"Execute .plans/b.md\""}});
+            check(session.openCodeActiveMode === "ui" && session.isOpenCode && session.usesOpenCodeModes, "OpenCode backend mode tracking follows delegated runs");
+            session.currentAgentId = "claude";
+            session.sessionReady = true;
+            session.sessionConfigOptions = [
+                {id: "model", category: "model", type: "select", currentValue: "default", options: [{value: "default", name: "Default"}, {value: "opus", name: "Opus"}]},
+                {id: "mode", category: "mode", type: "select", currentValue: "default", options: [{value: "default", name: "Manual"}, {value: "acceptEdits", name: "Accept edits"}, {value: "plan", name: "Plan"}]},
+                {id: "effort", type: "select", currentValue: "high", options: [{group: "levels", name: "Levels", options: [{value: "low", name: "Low"}, {value: "high", name: "High"}]}]}
+            ];
+            check(JSON.stringify(session.extraConfigOptions.map(option => option.id)) === JSON.stringify(["mode", "effort"]), "session options exclude the model picker");
+            check(session.flatConfigChoices(session.extraConfigOptions[1]).length === 2, "grouped option choices are flattened");
+            check(session.handleLocalCommand("/mode plan") && session.syntheticEnvelope.method === "session/set_config_option"
+                && session.syntheticEnvelope.params.configId === "mode" && session.syntheticEnvelope.params.value === "plan", "/mode switches the Claude Code permission mode");
+            session.pendingConfigOptionId = "";
+            session.sessionReady = false;
             session.currentAgentId = "google";
             let google = session.findAgent("google");
             check(google && google.command[2].includes("google_agent.py"), "Google backend is registered");
@@ -164,7 +246,7 @@ class AssistantInstructionsTest(unittest.TestCase):
             base = Path(temporary)
             package = base / "package"
             shutil.copytree(Path(__file__).parent / "fixtures/ai_sidebar", package)
-            for relative in ("modules/services/AiSession.qml", "modules/services/AiQuestions.js", "modules/services/DweeboDefaults.js"):
+            for relative in ("modules/services/AiSession.qml", "modules/services/AiQuestions.js", "modules/services/DweeboDefaults.js", "modules/services/AutoModel.js"):
                 target = package / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / relative, target)

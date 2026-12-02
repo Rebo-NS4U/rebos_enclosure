@@ -151,8 +151,17 @@ Singleton {
 
             root._state = "launching";
             root.launching();
-            // quit=true: greetd expects the greeter to exit immediately.
-            Greetd.launch(command, Sessions.env, true);
+            // Give the theme time to fade out before the greeter exits.
+            launchTimer.command = command;
+            launchTimer.start();
         }
+    }
+
+    Timer {
+        id: launchTimer
+        property var command: []
+        interval: 450
+        // quit=true: greetd expects the greeter to exit immediately.
+        onTriggered: Greetd.launch(command, Sessions.env, true)
     }
 }

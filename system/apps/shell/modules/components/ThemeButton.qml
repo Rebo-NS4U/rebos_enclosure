@@ -7,6 +7,8 @@ import qs.modules.theme
 Button {
     id: root
     readonly property bool hardware: Styling.shellStyle === "terminal-hardware"
+    readonly property bool glyphStyle: Styling.shellStyle === "glyph"
+    readonly property bool orbital: Styling.shellStyle === "orbital"
     property string glyph: ""
     property int glyphSize: Styling.fontSize(2)
     property bool glyphSpinning: false
@@ -27,11 +29,18 @@ Button {
         controlPressed: root.down
         variant: root.danger && (root.engaged || root.hovered || root.down || root.activeFocus) ? "error"
             : root.engaged ? (root.hovered || root.down ? "primaryfocus" : "primary")
-            : root.hardware && root.down ? "internalbg"
+            : (root.hardware || root.orbital) && root.down ? "internalbg"
             : root.hovered || root.down ? "focus" : "common"
-        radius: Styling.radius(-4)
-        border.width: root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? (root.danger || root.engaged ? itemColor : Colors.primary) : root.hardware ? Config.resolveColor(borderData?.[0] ?? "transparent") : Qt.alpha(Colors.outline, 0.3)
+        radius: Styling.radius(0)
+        border.pixelAligned: !root.orbital
+        border.width: Config.controlBorderWidth
+        border.color: root.orbital && !root.visualFocus
+            ? (root.engaged || root.danger && (root.hovered || root.down) ? Qt.alpha(itemColor, root.down ? 0.7 : root.hovered ? 0.48 : 0.24)
+                : root.down || root.hovered ? Qt.alpha(Colors.primary, root.down ? 0.82 : 0.62)
+                : Qt.alpha(Colors.outline, 0.36))
+            : root.activeFocus ? (root.danger || root.engaged ? itemColor : Colors.primary)
+            : root.hardware || root.glyphStyle ? Config.resolveColor(borderData?.[0] ?? "transparent")
+            : Qt.alpha(Colors.outline, 0.3)
     }
     contentItem: RowLayout {
         spacing: Styling.spacing(6)

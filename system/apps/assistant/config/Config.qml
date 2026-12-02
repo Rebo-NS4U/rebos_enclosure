@@ -118,6 +118,7 @@ Singleton {
             property int ditherStrength: 20
             property bool oledMode: false
             property bool lightMode: false
+            property int controlBorderWidth: 2
             property int roundness: 16
             property string font: "JetBrains Mono"
             property int fontSize: 14
@@ -713,7 +714,7 @@ Singleton {
         adapter: JsonAdapter {
             property bool enabled: true
             property bool sidebarEnabled: true
-            property string defaultAgent: "codex"
+            property string defaultAgent: "claude-opencode"
             property string workingDirectory: ""
             property list<var> agents: [
                 {
@@ -725,7 +726,11 @@ Singleton {
             ]
             property int sidebarWidth: 400
             property string sidebarPosition: "right"
+            property string sidebarStyle: ""
             property bool sidebarPinnedOnStartup: false
+            property bool autoModelClaude: false
+            property bool autoModelCodex: false
+            property bool autoModelOpenCode: false
         }
     }
 
@@ -741,7 +746,7 @@ Singleton {
                     break;
                 }
             }
-            aiLoader.adapter.defaultAgent = "codex";
+            if (!aiLoader.adapter.defaultAgent || aiLoader.adapter.defaultAgent === "codex") aiLoader.adapter.defaultAgent = "claude-opencode";
             aiLoader.adapter.agents = [Object.assign({}, codex, {authMethod: "chat-gpt"})];
         });
     }
@@ -790,7 +795,9 @@ Singleton {
     property bool oledMode: lightMode ? false : theme.oledMode
     property bool lightMode: theme.lightMode
 
-    property int roundness: theme.roundness
+    readonly property int controlBorderWidth: Math.max(0, Math.min(6, theme.controlBorderWidth))
+    // Orbit Dither keeps square pixel corners across Dweebo.
+    property int roundness: ai.sidebarStyle === "orbit-dither" ? 0 : theme.roundness
     property string defaultFont: theme.font
     property int animDuration: theme.animDuration
     property bool tintIcons: theme.tintIcons
@@ -833,6 +840,17 @@ Singleton {
 
     function setAiWorkingDirectory(path) {
         aiLoader.adapter.workingDirectory = path || "";
+    }
+
+    // Per-backend "Auto model" opt-in. Claude Code and Claude+OpenCode share
+    // the Claude key; Codex and OpenCode use their own.
+    function setAiAutoModel(agentId, enabled) {
+        if (agentId === "codex")
+            aiLoader.adapter.autoModelCodex = !!enabled;
+        else if (agentId === "opencode")
+            aiLoader.adapter.autoModelOpenCode = !!enabled;
+        else
+            aiLoader.adapter.autoModelClaude = !!enabled;
     }
 
     // Color helpers

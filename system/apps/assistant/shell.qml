@@ -48,9 +48,9 @@ ShellRoot {
         function repairFreeConnections(): string {
             let repaired = [];
             for (let session of Ai.sessions) {
-                if (!session.currentAgentId.startsWith("free-") || session.isBusy
+                if ((!session.currentAgentId.startsWith("free-") && session.currentAgentId !== "deepseek") || session.isBusy
                     || session.questionRequests.length || Object.keys(session.pendingPermissions).length) continue;
-                if (!/This chat uses dweebo_openrouter, but your current provider is openai/.test(session.agentStderrTail)) continue;
+                if (!/This chat uses (dweebo_openrouter|dweebo_deepseek), but your current provider is openai/.test(session.agentStderrTail)) continue;
                 session.reconnectAgent();
                 repaired.push(session.channelId);
             }
@@ -64,7 +64,7 @@ ShellRoot {
             return true;
         }
         function backendErrors(): string {
-            return JSON.stringify(Ai.sessions.filter(session => (session.currentAgentId.startsWith("free-") || session.currentAgentId === "google")).map(session => ({
+            return JSON.stringify(Ai.sessions.filter(session => (session.currentAgentId.startsWith("free-") || session.currentAgentId === "google" || session.currentAgentId === "deepseek" || session.currentAgentId === "ollama" || session.currentAgentId === "opencode" || session.isClaude)).map(session => ({
                 channel: session.channelId, agent: session.currentAgentId, error: session.lastError,
                 connected: session.sessionReady, busy: session.isBusy,
                 pendingMethods: Object.values(session.pendingRpc).map(request => request.method),
